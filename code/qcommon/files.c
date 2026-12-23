@@ -1334,6 +1334,9 @@ long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, fileHandle_
 		if(!unpure && fs_numServerPaks)
 		{
 			if(!FS_IsExt(filename, ".cfg", len) &&		// for config files
+#ifdef __SWITCH__
+			   Q_stricmp(filename, "vm/ui.qvm") != 0 &&	// our menus, so they also work on pure servers
+#endif
 			   !FS_IsExt(filename, ".menu", len) &&		// menu files
 			   !FS_IsExt(filename, ".game", len) &&		// menu files
 			   !FS_IsExt(filename, ".dat", len) &&		// for journal files
@@ -1448,6 +1451,27 @@ Return the searchpath in "startSearch".
 =================
 */
 
+#ifdef __SWITCH__
+/*
+Opens the ui.qvm inside a pak once, so that pak counts as the one the menus
+came from. A pure server checks for that, and our loose ui.qvm replaces it.
+*/
+static void FS_MarkPakUIReferenced(const char *qvmName)
+{
+	searchpath_t *search;
+	fileHandle_t h;
+
+	for(search = fs_searchpaths; search; search = search->next)
+	{
+		if(search->pack && FS_FOpenFileReadDir(qvmName, search, &h, qfalse, qtrue) > 0)
+		{
+			FS_FCloseFile(h);
+			break;
+		}
+	}
+}
+#endif
+
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll)
 {
 	searchpath_t *search, *lastSearch;
@@ -1463,6 +1487,23 @@ int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, i
 		Com_sprintf(dllName, sizeof(dllName), "%s" ARCH_STRING DLL_EXT, name);
 
 	Com_sprintf(qvmName, sizeof(qvmName), "vm/%s.qvm", name);
+
+#ifdef __SWITCH__
+	// Our menus come from the loose ui.qvm even on pure servers, where the
+	// paks would otherwise be searched first and the stock menus loaded.
+	if(*startSearch == NULL && !strcmp(name, "ui"))
+	{
+		for(search = fs_searchpaths; search; search = search->next)
+		{
+			if(search->dir && FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qtrue) > 0)
+			{
+				FS_MarkPakUIReferenced(qvmName);
+				*startSearch = search;
+				return VMI_COMPILED;
+			}
+		}
+	}
+#endif
 
 	lastSearch = *startSearch;
 	if(*startSearch == NULL)

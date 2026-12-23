@@ -269,6 +269,9 @@ void IN_Button15Up(void) {IN_KeyUp(&in_buttons[15]);}
 
 void IN_CenterView (void) {
 	cl.viewangles[PITCH] = -SHORT2ANGLE(cl.snap.ps.delta_angles[PITCH]);
+#ifdef __SWITCH__
+	Cbuf_AddText( "gyrorecenter\n" ); // the wii-style turning pointer too
+#endif
 }
 
 
@@ -774,6 +777,9 @@ CL_MouseMove
 // added to the next mouse move so slow movements aren't rounded away
 float cl_gyroX = 0.0f, cl_gyroY = 0.0f;
 
+// pointer-style gyro aiming turns the view by this many degrees (left and down are positive)
+float cl_gyroTurnYaw = 0.0f, cl_gyroTurnPitch = 0.0f;
+
 void CL_MouseMove(usercmd_t *cmd)
 {
 	float mx, my;
@@ -797,6 +803,14 @@ void CL_MouseMove(usercmd_t *cmd)
 	mx += cl_gyroX;
 	my += cl_gyroY;
 	cl_gyroX = cl_gyroY = 0.0f;
+
+	if (cl_gyroTurnYaw != 0.0f || cl_gyroTurnPitch != 0.0f)
+	{
+		cl.viewangles[YAW] += cl_gyroTurnYaw * cl.cgameSensitivity;
+		if (in_mlooking || cl_freelook->integer)
+			cl.viewangles[PITCH] += cl_gyroTurnPitch * cl.cgameSensitivity;
+		cl_gyroTurnYaw = cl_gyroTurnPitch = 0.0f;
+	}
 
 	if (mx == 0.0f && my == 0.0f)
 		return;

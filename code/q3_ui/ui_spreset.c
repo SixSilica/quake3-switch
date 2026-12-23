@@ -40,6 +40,7 @@ typedef struct
 	menuframework_s menu;
 	menutext_s		no;
 	menutext_s		yes;
+	menubitmap_s	frame;	// not drawn: tells tap-outside where the oval is
 	int				slashX;
 } resetMenu_t;
 
@@ -187,6 +188,15 @@ void UI_ResetMenu(void) {
 
 	Menu_AddItem( &s_reset.menu,	&s_reset.yes );             
 	Menu_AddItem( &s_reset.menu,	&s_reset.no );
+
+	s_reset.frame.generic.type	= MTYPE_BITMAP;
+	s_reset.frame.generic.flags	= QMF_INACTIVE|QMF_HIDDEN;
+	s_reset.frame.generic.name	= ART_FRAME;
+	s_reset.frame.generic.x		= 142;
+	s_reset.frame.generic.y		= 118;
+	s_reset.frame.width			= 359;
+	s_reset.frame.height			= 256;
+	Menu_AddItem( &s_reset.menu, &s_reset.frame );
 
 	UI_PushMenu( &s_reset.menu );
 

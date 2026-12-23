@@ -106,7 +106,7 @@ extern vmCvar_t	ui_ioq3;
 #define	MAX_EDIT_LINE			256
 
 #define MAX_MENUDEPTH			8
-#define MAX_MENUITEMS			64
+#define MAX_MENUITEMS			128
 
 #define MTYPE_NULL				0
 #define MTYPE_SLIDER			1	
@@ -205,6 +205,7 @@ typedef struct
 	float curvalue;
 
 	float range;
+	float step;		// arrow key step; when set the slider also shows its value
 } menuslider_s;
 
 typedef struct

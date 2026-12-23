@@ -83,6 +83,8 @@ void UI_PushMenu( menuframework_s *menu )
 	int				i;
 	menucommon_s*	item;
 
+	trap_Cvar_Set( "ui_waitingforkey", "0" );
+
 	// avoid stacking menus invoked by hotkeys
 	for (i=0 ; i<uis.menusp ; i++)
 	{
@@ -134,6 +136,7 @@ UI_PopMenu
 void UI_PopMenu (void)
 {
 	trap_S_StartLocalSound( menu_out_sound, CHAN_LOCAL_SOUND );
+	trap_Cvar_Set( "ui_waitingforkey", "0" );
 
 	uis.menusp--;
 
@@ -153,6 +156,7 @@ void UI_ForceMenuOff (void)
 {
 	uis.menusp     = 0;
 	uis.activemenu = NULL;
+	trap_Cvar_Set( "ui_waitingforkey", "0" );
 
 	trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
 	trap_Key_ClearStates();
@@ -848,6 +852,41 @@ void UI_SetActiveMenu( uiMenuCommand_t menu ) {
 UI_KeyEvent
 =================
 */
+// true if the menu has an oval pop-up frame and the cursor is outside it, and
+// not on anything that can be pressed
+static qboolean UI_OutsideFrame( menuframework_s *menu ) {
+	menucommon_s	*item;
+	menubitmap_s	*frame;
+	float			dx, dy;
+	int				i;
+
+	frame = NULL;
+	for (i = 0; i < menu->nitems; i++) {
+		item = (menucommon_s *)menu->items[i];
+		if (item->type == MTYPE_BITMAP && item->name &&
+			(!Q_stricmp( item->name, "menu/art/addbotframe" ) || !Q_stricmp( item->name, "menu/art/cut_frame" ))) {
+			frame = (menubitmap_s *)item;
+			continue;
+		}
+		if (item->flags & (QMF_INACTIVE|QMF_GRAYED|QMF_HIDDEN)) {
+			continue;
+		}
+		if (uis.cursorx >= item->left && uis.cursorx <= item->right &&
+			uis.cursory >= item->top && uis.cursory <= item->bottom) {
+			return qfalse;
+		}
+	}
+
+	if (!frame) {
+		return qfalse;
+	}
+
+	dx = (uis.cursorx - (frame->generic.x + frame->width * 0.5f)) / (frame->width * 0.5f);
+	dy = (uis.cursory - (frame->generic.y + frame->height * 0.5f)) / (frame->height * 0.5f);
+
+	return dx * dx + dy * dy > 1.0f;
+}
+
 void UI_KeyEvent( int key, int down ) {
 	sfxHandle_t		s;
 
@@ -857,6 +896,14 @@ void UI_KeyEvent( int key, int down ) {
 
 	if (!down) {
 		return;
+	}
+
+	// a tap on the touchscreen outside a pop-up menu closes it
+	if (key == K_MOUSE1 && trap_Cvar_VariableValue( "nx_tap" )) {
+		trap_Cvar_Set( "nx_tap", "0" );
+		if (UI_OutsideFrame( uis.activemenu )) {
+			key = K_ESCAPE;
+		}
 	}
 
 	if (uis.activemenu->key)

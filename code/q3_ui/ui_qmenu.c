@@ -576,6 +576,9 @@ static sfxHandle_t Slider_Key( menuslider_s *s, int key )
 			oldvalue    = s->curvalue;
 			s->curvalue = (x/(float)(SLIDER_RANGE*SMALLCHAR_WIDTH)) * (s->maxvalue-s->minvalue) + s->minvalue;
 
+			if (s->step > 0)
+				s->curvalue = s->minvalue + (int)((s->curvalue - s->minvalue)/s->step + 0.5f) * s->step;
+
 			if (s->curvalue < s->minvalue)
 				s->curvalue = s->minvalue;
 			else if (s->curvalue > s->maxvalue)
@@ -590,7 +593,9 @@ static sfxHandle_t Slider_Key( menuslider_s *s, int key )
 		case K_LEFTARROW:
 			if (s->curvalue > s->minvalue)
 			{
-				s->curvalue--;
+				s->curvalue -= (s->step > 0) ? s->step : 1;
+				if (s->curvalue < s->minvalue)
+					s->curvalue = s->minvalue;
 				sound = menu_move_sound;
 			}
 			else
@@ -601,7 +606,9 @@ static sfxHandle_t Slider_Key( menuslider_s *s, int key )
 		case K_RIGHTARROW:
 			if (s->curvalue < s->maxvalue)
 			{
-				s->curvalue++;
+				s->curvalue += (s->step > 0) ? s->step : 1;
+				if (s->curvalue > s->maxvalue)
+					s->curvalue = s->maxvalue;
 				sound = menu_move_sound;
 			}
 			else
@@ -682,6 +689,11 @@ static void Slider_Draw( menuslider_s *s ) {
 	}
 
 	UI_DrawHandlePic( (int)( x + 2*SMALLCHAR_WIDTH + (SLIDER_RANGE-1)*SMALLCHAR_WIDTH* s->range ) - 2, y - 2, 12, 20, button );
+
+	// sliders with a step show their value next to the bar
+	if( s->step > 0 ) {
+		UI_DrawString( x + (SLIDER_RANGE+4)*SMALLCHAR_WIDTH, y, va( "%d", (int)( s->curvalue < 0 ? s->curvalue - 0.5f : s->curvalue + 0.5f ) ), UI_LEFT|UI_SMALLFONT, color );
+	}
 }
 #else
 /*
@@ -1608,6 +1620,79 @@ sfxHandle_t Menu_ActivateItem( menuframework_s *s, menucommon_s* item ) {
 
 /*
 =================
+Menu_FindInDirection
+
+The nearest selectable item from the cursor in the direction (dx, dy), going
+by where the items are on screen. With nothing that way it wraps to the far
+end of the same row or column. Returns -1 if there is nowhere to go.
+=================
+*/
+static int Menu_FindInDirection( menuframework_s *m, int dx, int dy )
+{
+	menucommon_s	*from, *item;
+	int				i, best, score, bestScore, wrap, wrapScore;
+	int				ahead, aside, gap, along, size, fromSize;
+
+	from = (menucommon_s *)Menu_ItemAtCursor( m );
+	best = wrap = -1;
+	bestScore = wrapScore = 0x7fffffff;
+
+	for ( i = 0; i < m->nitems; i++ )
+	{
+		item = (menucommon_s *)m->items[i];
+		if ( i == m->cursor || (item->flags & (QMF_GRAYED|QMF_MOUSEONLY|QMF_INACTIVE|QMF_HIDDEN)) )
+			continue;
+
+		// distances are between centres, doubled to stay in whole numbers
+		ahead = (item->left + item->right - from->left - from->right) * dx
+			+ (item->top + item->bottom - from->top - from->bottom) * dy;
+
+		if ( dx ) {
+			aside = item->top + item->bottom - from->top - from->bottom;
+			gap = item->top > from->bottom ? item->top - from->bottom : from->top - item->bottom;
+			size = item->right - item->left;
+			fromSize = from->right - from->left;
+		}
+		else {
+			aside = item->left + item->right - from->left - from->right;
+			gap = item->left > from->right ? item->left - from->right : from->left - item->right;
+			size = item->bottom - item->top;
+			fromSize = from->bottom - from->top;
+		}
+		if ( aside < 0 )
+			aside = -aside;
+		if ( gap < 0 )
+			gap = 0;
+		size = (size + fromSize) / 2;
+
+		// otherwise the two are side by side, or in the same row
+		along = ahead > size;
+
+		if ( along ) {
+			score = ahead + gap * 6 + aside / 2;
+			if ( score < bestScore ) {
+				bestScore = score;
+				best = i;
+			}
+		}
+		else if ( -ahead > size && !gap ) {
+			// behind, in line: the furthest one is where wrapping goes
+			score = ahead + aside / 2;
+			if ( score < wrapScore ) {
+				wrapScore = score;
+				wrap = i;
+			}
+		}
+	}
+
+	if ( best < 0 && m->wrapAround )
+		best = wrap;
+
+	return best;
+}
+
+/*
+=================
 Menu_DefaultKey
 =================
 */
@@ -1616,6 +1701,7 @@ sfxHandle_t Menu_DefaultKey( menuframework_s *m, int key )
 	sfxHandle_t		sound = 0;
 	menucommon_s	*item;
 	int				cursor_prev;
+	int				dx, dy, next;
 
 	// menu system keys
 	switch ( key )
@@ -1656,10 +1742,56 @@ sfxHandle_t Menu_DefaultKey( menuframework_s *m, int key )
 				break;
 		}
 
-		if (sound) {
+		// a list that can't go any further lets the cursor leave it
+		if (sound && !(item->type == MTYPE_SCROLLLIST && (sound == menu_buzz_sound || sound == menu_null_sound))) {
 			// key was handled
 			return sound;		
 		}
+	}
+
+	// arrows move to the item that is that way on screen
+	dx = dy = 0;
+	switch ( key )
+	{
+		case K_KP_LEFTARROW:
+		case K_LEFTARROW:
+			dx = -1;
+			break;
+		case K_KP_RIGHTARROW:
+		case K_RIGHTARROW:
+			dx = 1;
+			break;
+		case K_KP_UPARROW:
+		case K_UPARROW:
+			dy = -1;
+			break;
+		case K_KP_DOWNARROW:
+		case K_DOWNARROW:
+			dy = 1;
+			break;
+	}
+	// left and right move the caret in a text field
+	if (dx && item && item->type == MTYPE_FIELD)
+		dx = 0;
+
+	if (dx || dy)
+	{
+		next = -1;
+		if (item && !(item->flags & (QMF_GRAYED|QMF_MOUSEONLY|QMF_INACTIVE|QMF_HIDDEN)))
+		{
+			next = Menu_FindInDirection( m, dx, dy );
+			if (next < 0)
+				return sound;
+		}
+
+		if (next >= 0)
+		{
+			m->cursor_prev = m->cursor;
+			m->cursor      = next;
+			Menu_CursorMoved( m );
+			return menu_move_sound;
+		}
+		// the cursor isn't on anything yet: step through the items below
 	}
 
 	// default handling

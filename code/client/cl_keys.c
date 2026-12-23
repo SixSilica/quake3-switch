@@ -316,6 +316,19 @@ keyname_t keynames[] =
 	{"PAD0_LEFTTRIGGER", K_PAD0_LEFTTRIGGER },
 	{"PAD0_RIGHTTRIGGER", K_PAD0_RIGHTTRIGGER },
 
+	{"LJC_FLICK_UP", K_LJC_FLICK_UP },
+	{"LJC_FLICK_DOWN", K_LJC_FLICK_DOWN },
+	{"LJC_FLICK_LEFT", K_LJC_FLICK_LEFT },
+	{"LJC_FLICK_RIGHT", K_LJC_FLICK_RIGHT },
+	{"LJC_TWIST_LEFT", K_LJC_TWIST_LEFT },
+	{"LJC_TWIST_RIGHT", K_LJC_TWIST_RIGHT },
+	{"RJC_FLICK_UP", K_RJC_FLICK_UP },
+	{"RJC_FLICK_DOWN", K_RJC_FLICK_DOWN },
+	{"RJC_FLICK_LEFT", K_RJC_FLICK_LEFT },
+	{"RJC_FLICK_RIGHT", K_RJC_FLICK_RIGHT },
+	{"RJC_TWIST_LEFT", K_RJC_TWIST_LEFT },
+	{"RJC_TWIST_RIGHT", K_RJC_TWIST_RIGHT },
+
 	{NULL,0}
 };
 
@@ -1146,8 +1159,8 @@ static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
 	{ "PAD0_RIGHTSHOULDER",   "togglegyro" },
 	{ "PAD0_DPAD_UP",         "+zoom" },
-	{ "PAD0_LEFTSTICK_CLICK", "turn180" },
-	{ "PAD0_RIGHTSTICK_CLICK","+zoom" },
+	{ "PAD0_LEFTSTICK_CLICK", "+zoom" },
+	{ "PAD0_RIGHTSTICK_CLICK","turn180" },
 	{ "PAD0_DPAD_LEFT",       "weapprev" },
 	{ "PAD0_DPAD_RIGHT",      "weapnext" },
 	{ "PAD0_LEFTSTICK_LEFT",  "+moveleft" },
@@ -1165,6 +1178,28 @@ static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "AUX16",                "toggleaimassist" },	// right Joy-Con SR
 };
 
+// defaults that changed: in a config from before "version" (nx_padbinds), a
+// key still on the old one moves to the new one
+static const struct { int version; const char *key; const char *was; const char *cmd; } switchPadMoves[] = {
+	{ 3, "PAD0_LEFTSTICK_CLICK",  "turn180",      "+zoom" },
+	{ 3, "PAD0_RIGHTSTICK_CLICK", "+zoom",        "turn180" },
+	{ 4, "AUX13",                 "gyrorecenter", "" },	// left Joy-Con SL
+};
+
+static void Key_BindIfEmpty( const char *key, const char *cmd ) {
+	char *current;
+	int k = Key_StringToKeynum( (char *)key );
+
+	if ( k < 0 ) {
+		return;
+	}
+	current = Key_GetBinding( k );
+	if ( current && current[0] ) {
+		return;
+	}
+	Key_SetBinding( k, cmd );
+}
+
 /*
 ===================
 Key_SwitchPadBinds_f
@@ -1180,25 +1215,27 @@ static void Key_SwitchPadBinds_f( void ) {
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
 	int i;
 
-	if ( done->integer && !force ) {
+	if ( done->integer >= 4 && !force ) {
 		return;
 	}
 
-	for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
-		char *current;
-		int k = Key_StringToKeynum( (char *)switchPadBinds[i].key );
+	if ( !done->integer || force ) {
+		for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
+			Key_BindIfEmpty( switchPadBinds[i].key, switchPadBinds[i].cmd );
+		}
+	}
+	if ( !force ) {
+		for ( i = 0; i < ARRAY_LEN( switchPadMoves ); i++ ) {
+			int k = Key_StringToKeynum( (char *)switchPadMoves[i].key );
 
-		if ( k < 0 ) {
-			continue;
+			if ( done->integer < switchPadMoves[i].version && k >= 0
+				&& !Q_stricmp( Key_GetBinding( k ), switchPadMoves[i].was ) ) {
+				Key_SetBinding( k, switchPadMoves[i].cmd );
+			}
 		}
-		current = Key_GetBinding( k );
-		if ( current && current[0] ) {
-			continue;
-		}
-		Key_SetBinding( k, switchPadBinds[i].cmd );
 	}
 
-	if ( !force ) {
+	if ( !force && done->integer < 2 ) {
 		// The original game wrote in_joystick 0 into its configs, which would
 		// keep the controller from ever being opened.
 		Cvar_Set( "in_joystick", "1" );
@@ -1210,8 +1247,10 @@ static void Key_SwitchPadBinds_f( void ) {
 
 			Cvar_SetValue( "m_pitch", pitch > 0.0f ? pitch : 0.022f );
 		}
+	}
 
-		Cvar_Set( "nx_padbinds", "1" );
+	if ( !force ) {
+		Cvar_Set( "nx_padbinds", "4" );
 	}
 }
 #endif

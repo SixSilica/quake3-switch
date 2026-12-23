@@ -44,6 +44,7 @@ typedef struct {
 	menutext_s		no;
 	menutext_s		yes;
 
+	menubitmap_s	frame;	// not drawn: tells tap-outside where the oval is
 	int				slashX;
 	const char *	question;
 	void			(*draw)( void );
@@ -228,6 +229,15 @@ void UI_ConfirmMenu_Style( const char *question, int style, void (*draw)( void )
 	Menu_AddItem( &s_confirm.menu,	&s_confirm.yes );             
 	Menu_AddItem( &s_confirm.menu,	&s_confirm.no );
 
+	s_confirm.frame.generic.type	= MTYPE_BITMAP;
+	s_confirm.frame.generic.flags	= QMF_INACTIVE|QMF_HIDDEN;
+	s_confirm.frame.generic.name	= ART_CONFIRM_FRAME;
+	s_confirm.frame.generic.x		= 142;
+	s_confirm.frame.generic.y		= 118;
+	s_confirm.frame.width			= 359;
+	s_confirm.frame.height			= 256;
+	Menu_AddItem( &s_confirm.menu, &s_confirm.frame );
+
 	UI_PushMenu( &s_confirm.menu );
 
 	Menu_SetCursorToItem( &s_confirm.menu, &s_confirm.no );
@@ -287,6 +297,15 @@ void UI_Message( const char **lines ) {
 
 	Menu_AddItem( &s_confirm.menu,	&s_confirm.yes );
 	
+	s_confirm.frame.generic.type	= MTYPE_BITMAP;
+	s_confirm.frame.generic.flags	= QMF_INACTIVE|QMF_HIDDEN;
+	s_confirm.frame.generic.name	= ART_CONFIRM_FRAME;
+	s_confirm.frame.generic.x		= 142;
+	s_confirm.frame.generic.y		= 118;
+	s_confirm.frame.width			= 359;
+	s_confirm.frame.height			= 256;
+	Menu_AddItem( &s_confirm.menu, &s_confirm.frame );
+
 	UI_PushMenu( &s_confirm.menu );
 
 	Menu_SetCursorToItem( &s_confirm.menu, &s_confirm.yes );

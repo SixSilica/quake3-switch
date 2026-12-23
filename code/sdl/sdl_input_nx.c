@@ -51,7 +51,6 @@ static cvar_t *in_gyromouse_pitch    = NULL; // Negative values invert
 static cvar_t *in_gyromouse_yaw      = NULL; // Negative values invert
 static cvar_t *in_gyromouse_pitch_ui = NULL; // Negative values invert (in-menu)
 static cvar_t *in_gyromouse_yaw_ui   = NULL; // Negative values invert (in-menu)
-static cvar_t *in_gyromouse_yaw_axis     = NULL; // 0 = .y is yaw, 1 = .z is yaw, 2 = around gravity (any hold)
 static cvar_t *in_gyromouse_debug    = NULL;
 static HidSixAxisSensorHandle sixAxisSensorHandles[4];
 static PadState gyroPad;
@@ -60,19 +59,39 @@ static PadState gyroPad;
 #define GYRO_REFERENCE_FPS  60.0f
 
 extern float cl_gyroX, cl_gyroY;
+extern float cl_gyroTurnYaw, cl_gyroTurnPitch; // degrees, applied straight to the view
+
+static cvar_t *in_gyromouse_mode      = NULL; // 0 = normal, 1 = pointer style: the further off centre, the faster it turns
+static cvar_t *in_gyromouse_edge      = NULL; // pointer style: degrees from centre to the edge of the screen
+static cvar_t *in_gyromouse_inner     = NULL; // pointer style: percent of that around the centre that does not turn
+static cvar_t *in_gyromouse_turnspeed_yaw   = NULL; // pointer style: turn speed at the edge, degrees per second
+static cvar_t *in_gyromouse_turnspeed_pitch = NULL;
+static cvar_t *in_gyromouse_turnsens_yaw    = NULL; // pointer style: 2 = half the movement reaches the edge
+static cvar_t *in_gyromouse_turnsens_pitch  = NULL;
+static float gyroPtrX = 0.0f, gyroPtrY = 0.0f; // pointer offset in turns, +x right, +y down
+
+static cvar_t *in_twist_left   = NULL; // 1 = twisting the left Joy-Con turns you
+static cvar_t *in_twist_right  = NULL; // 1 = twisting the right Joy-Con turns you
+static cvar_t *in_twist_angle  = NULL; // degrees of twist that count; negative flips the direction, 0 = off
+static cvar_t *in_twist_debug  = NULL;
+static cvar_t *in_twist_sens   = NULL; // 2 = half the twist is needed
+static cvar_t *in_twist_offset = NULL; // degrees the twist centre is turned counter-clockwise (the wrist's resting position)
+static cvar_t *in_joycon_aim_angle = NULL; // tilts the Joy-Con laser from its long axis towards the buttons
+static cvar_t *in_twist_speed  = NULL; // turn speed at the twist angle, degrees per second; grows the further you twist
+static cvar_t *in_flick_speed_left  = NULL; // degrees per second a flick has to reach
+static cvar_t *in_flick_speed_right = NULL;
 
 static cvar_t *in_gyromouse_deadzone = NULL; // resting drift to ignore, in turns per second
 static u64 gyroLastSample = 0;
 static qboolean gyroHaveLast = qfalse;
-static float gyroUp[3];          // which way is up in the sensor's own axes
-static qboolean gyroHaveUp = qfalse;
 static int gyroHandle = -1;
+static float gyroAim[3];          // which way the "laser" leaves the controller, in the sensor's own axes
+static qboolean gyroHaveAim = qfalse;
 static float gyroUiX = 0.0f, gyroUiY = 0.0f;
 
 // true while keyboard/mouse was the last input used; read by the aim assist
 qboolean in_kbmActive = qfalse;
 
-static cvar_t *in_joystick          = NULL;
 static cvar_t *in_joystickThreshold = NULL;
 static cvar_t *in_joystickNo        = NULL;
 static cvar_t *in_joystickUseAnalog = NULL;
@@ -590,12 +609,6 @@ static void IN_InitJoystick( void )
 
 	Cvar_Get( "in_availableJoysticks", buf, CVAR_ROM );
 
-	if( !in_joystick->integer ) {
-		Com_DPrintf( "Joystick is not active.\n" );
-		SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
-		return;
-	}
-
 	in_joystickNo = Cvar_Get( "in_joystickNo", "0", CVAR_ARCHIVE );
 	if( in_joystickNo->integer < 0 || in_joystickNo->integer >= total )
 		Cvar_Set( "in_joystickNo", "0" );
@@ -948,6 +961,18 @@ static void IN_GamepadMove( void )
 	{
 		int mousedx = stick_state.oldaaxes[0];
 		int mousedy = stick_state.oldaaxes[1];
+		// while the Controls menu waits for a new key, a press is only that key
+		const qboolean binding = ( Key_GetCatcher( ) & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "ui_waitingforkey" );
+
+		// (releases still go through, so nothing is left held down)
+		if ( binding )
+		{
+			for ( i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++ )
+			{
+				if ( stick_state.buttons[i] )
+					changed[i] = qfalse;
+			}
+		}
 
 		if ( !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && ( abs(mousedx) > 32 || abs(mousedy) > 32 ) )
 			Com_QueueEvent( in_eventTime, SE_MOUSE, mousedx / 4096, mousedy / 4096, 0, NULL );
@@ -988,7 +1013,8 @@ static void IN_GamepadMove( void )
 			}
 			else if (zr != zrDown)
 			{
-				Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE1, zr, 0, NULL );
+				if (!( binding && zr ))
+					Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE1, zr, 0, NULL );
 				zrDown = zr;
 			}
 		}
@@ -1494,6 +1520,8 @@ static void IN_PollTouch( void )
 	} else if ( touchHeld ) {
 		touchHeld = qfalse;
 		if ( menu && !touchSkipped ) {
+			// lets the menu treat a tap outside its frame as "back"
+			Cvar_Set( "nx_tap", "1" );
 			Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE1, qtrue, 0, NULL );
 			Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE1, qfalse, 0, NULL );
 		}
@@ -1670,8 +1698,7 @@ static void IN_ProcessEvents( void )
 
 			case SDL_CONTROLLERDEVICEADDED:
 			case SDL_CONTROLLERDEVICEREMOVED:
-				if (in_joystick->integer)
-					IN_InitJoystick();
+				IN_InitJoystick();
 				break;
 
 			case SDL_QUIT:
@@ -1745,6 +1772,144 @@ void IN_InitGyro( void )
 
 /*
 ===============
+Laser pointer aiming
+
+Gyro aiming works like holding a laser pointer: what counts is where its dot
+on a wall moves, so twisting the wrist changes nothing. down is the direction
+gravity pulls and aim is the direction the laser leaves the controller, both
+in the sensor's own axes.
+===============
+*/
+
+// which way gravity pulls, in the sensor's own axes
+typedef struct {
+  float down[3];
+  qboolean have;
+  float still; // how long the controller has been held still, in seconds
+} gravity_t;
+
+static gravity_t gyroGrav;    // for gyro aiming
+
+// The gyro turns the estimate with the controller. The accelerometer can't tell
+// gravity from your arm moving, so it is only really listened to once the
+// controller has been still for a moment, and barely at all otherwise
+static void IN_TrackGravity( const HidSixAxisSensorState *st, float dt, gravity_t *g )
+{
+  const float a[3] = { st->acceleration.x, st->acceleration.y, st->acceleration.z };
+  const float amag = sqrtf( a[0] * a[0] + a[1] * a[1] + a[2] * a[2] );
+  const float wx = st->angular_velocity.x * 6.2831853f * dt; // turns/s to radians
+  const float wy = st->angular_velocity.y * 6.2831853f * dt;
+  const float wz = st->angular_velocity.z * 6.2831853f * dt;
+  float d[3], len, k = 0.0f;
+  int i;
+
+  if ( !g->have ) {
+    if ( amag > 0.85f && amag < 1.15f ) {
+      for ( i = 0; i < 3; i++ )
+        g->down[i] = a[i] / amag;
+      g->have = qtrue;
+      g->still = 0.0f;
+    }
+    return;
+  }
+
+  // gravity stays put in the room, so seen from the controller it turns backwards
+  d[0] = g->down[0] - ( wy * g->down[2] - wz * g->down[1] );
+  d[1] = g->down[1] - ( wz * g->down[0] - wx * g->down[2] );
+  d[2] = g->down[2] - ( wx * g->down[1] - wy * g->down[0] );
+
+  // turning slower than about 10 degrees a second and reading 1G
+  if ( sqrtf( wx * wx + wy * wy + wz * wz ) < 0.17f * dt && amag > 0.95f && amag < 1.05f )
+    g->still += dt;
+  else
+    g->still = 0.0f;
+
+  if ( g->still > 0.25f )
+    k = dt / 0.3f;
+  else if ( amag > 0.95f && amag < 1.05f )
+    k = dt / 8.0f; // in case it is never held still
+
+  if ( k > 0.0f ) {
+    for ( i = 0; i < 3; i++ )
+      d[i] += k * ( a[i] / amag - d[i] );
+  }
+
+  len = sqrtf( d[0] * d[0] + d[1] * d[1] + d[2] * d[2] );
+  if ( len > 0.0001f ) {
+    for ( i = 0; i < 3; i++ )
+      g->down[i] = d[i] / len;
+  }
+}
+
+// take the laser as level and straight out from the controller's sides (its x
+// axis), which works for any grip. Rolled onto its side that says nothing, so
+// flatten the way the triggers point instead
+static qboolean IN_GyroTakeAim( const float down[3], float aim[3] )
+{
+  float len = sqrtf( down[1] * down[1] + down[2] * down[2] );
+
+  if ( len >= 0.5f ) {
+    aim[0] = 0.0f;
+    aim[1] = -down[2] / len;
+    aim[2] = down[1] / len;
+  } else {
+    // +y less whatever part of it is vertical
+    len = sqrtf( 1.0f - down[1] * down[1] );
+    aim[0] = -down[1] * down[0] / len;
+    aim[1] = ( 1.0f - down[1] * down[1] ) / len;
+    aim[2] = -down[1] * down[2] / len;
+  }
+  return qtrue;
+}
+
+// how fast the dot moves for a spin of w: positive yaw is left, positive pitch is up
+static void IN_GyroLaserRates( const float w[3], const float down[3], const float aim[3], float *yaw, float *pitch )
+{
+  const float elevation = -( down[0] * aim[0] + down[1] * aim[1] + down[2] * aim[2] ); // its sine
+  const float flat = 1.0f - elevation * elevation;
+  // the level axis running across the laser, to the player's right
+  const float rx = down[1] * aim[2] - down[2] * aim[1];
+  const float ry = down[2] * aim[0] - down[0] * aim[2];
+  const float rz = down[0] * aim[1] - down[1] * aim[0];
+  const float rlen = sqrtf( rx * rx + ry * ry + rz * rz );
+
+  // the spin about the vertical, less whatever only rolls the laser about itself
+  *yaw = ( -( w[0] * down[0] + w[1] * down[1] + w[2] * down[2] )
+         - elevation * ( w[0] * aim[0] + w[1] * aim[1] + w[2] * aim[2] ) ) / ( flat > 0.1f ? flat : 0.1f );
+  *pitch = rlen > 0.3f ? ( w[0] * rx + w[1] * ry + w[2] * rz ) / rlen : 0.0f;
+}
+
+// A detached Joy-Con's "laser" leaves the end with the triggers, along its
+// length, so twisting it can't move the dot. in_joycon_aim_angle tilts it for a
+// wrist that twists around a slightly different line. Stood nearly upright that
+// direction has no left or right, so it leaves out of the back instead
+static void IN_JoyConAim( const float down[3], float aim[3] )
+{
+  const float a = Com_Clamp( -45.0f, 45.0f, in_joycon_aim_angle->value ) * 0.01745329f;
+  const float tilt = fabsf( down[1] * cosf( a ) + down[2] * sinf( a ) );
+  qboolean back = aim[2] == -1.0f;
+
+  if ( tilt > 0.94f )      // 70 degrees from level
+    back = qtrue;
+  else if ( tilt < 0.87f ) // 60
+    back = qfalse;
+
+  aim[0] = 0.0f;
+  aim[1] = back ? 0.0f : cosf( a );
+  aim[2] = back ? -1.0f : sinf( a );
+}
+
+// how fast a detached Joy-Con's left-right axis is being tipped, in turns per
+// second: twisting does that, pointing hardly does
+static float IN_JoyConTwistRate( const float w[3], const float down[3] )
+{
+  const float len = sqrtf( down[1] * down[1] + down[2] * down[2] );
+
+  return len > 0.5f ? fabsf( down[1] * w[2] - down[2] * w[1] ) / len : 0.0f;
+}
+
+/*
+===============
 IN_ProcessGyro
 ===============
 */
@@ -1759,6 +1924,12 @@ void IN_ProcessGyro( void )
   int handle = -1;
   size_t count, i;
   u64 newest = 0;
+
+  menu = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
+
+  if( menu || !in_gyromouse->integer || !in_gyromouse_mode->integer || clc.state != CA_ACTIVE ) {
+    gyroPtrX = gyroPtrY = 0.0f;
+  }
 
   if( !in_gyromouse->integer ) {
     gyroHaveLast = qfalse;
@@ -1797,7 +1968,8 @@ void IN_ProcessGyro( void )
   // instead of replaying whatever the sensor had buffered
   if ( !gyroHaveLast || handle != gyroHandle || newest < gyroLastSample ) {
     gyroHaveLast = qtrue;
-    gyroHaveUp = qfalse;
+    gyroGrav.have = qfalse;
+    gyroHaveAim = qfalse;
     gyroHandle = handle;
     gyroLastSample = newest;
     return;
@@ -1810,7 +1982,8 @@ void IN_ProcessGyro( void )
   // add up every sample since the last frame, weighted by how long each lasted,
   // instead of using only the newest one
   for ( i = 0; i < count; i++ ) {
-    const HidSixAxisSensorState *st = &states[i];
+    // oldest first, as the gravity estimate has to follow along in order
+    const HidSixAxisSensorState *st = &states[states[0].sampling_number > states[count - 1].sampling_number ? count - 1 - i : i];
     double dt;
 
     if ( st->sampling_number <= gyroLastSample )
@@ -1820,50 +1993,30 @@ void IN_ProcessGyro( void )
     if ( dt <= 0.0 || dt > 0.05 )
       dt = 0.005;
 
-    float yawRate;
+    float w[3], yawRate, pitchRate;
 
-    // keep track of which way is up: held still the accelerometer reads
-    // straight up, while the controller is being swung it is unreliable, so
-    // the last good direction is kept
-    {
-      const float ax = st->acceleration.x, ay = st->acceleration.y, az = st->acceleration.z;
-      const float amag = sqrtf( ax * ax + ay * ay + az * az );
+    IN_TrackGravity( st, (float)dt, &gyroGrav );
 
-      if ( amag > 0.85f && amag < 1.15f ) {
-        float len;
+    w[0] = st->angular_velocity.x;
+    w[1] = st->angular_velocity.y;
+    w[2] = st->angular_velocity.z;
 
-        if ( !gyroHaveUp ) {
-          gyroUp[0] = ax / amag;
-          gyroUp[1] = ay / amag;
-          gyroUp[2] = az / amag;
-          gyroHaveUp = qtrue;
-        } else {
-          gyroUp[0] = 0.8f * gyroUp[0] + 0.2f * ax / amag;
-          gyroUp[1] = 0.8f * gyroUp[1] + 0.2f * ay / amag;
-          gyroUp[2] = 0.8f * gyroUp[2] + 0.2f * az / amag;
-          len = sqrtf( gyroUp[0] * gyroUp[0] + gyroUp[1] * gyroUp[1] + gyroUp[2] * gyroUp[2] );
-          if ( len > 0.0001f ) {
-            gyroUp[0] /= len;
-            gyroUp[1] /= len;
-            gyroUp[2] /= len;
-          }
-        }
-      }
+    yawRate = w[1];
+    pitchRate = w[0];
+
+    if ( gyroGrav.have && handle <= 1 ) {
+      IN_JoyConAim( gyroGrav.down, gyroAim );
+      IN_GyroLaserRates( w, gyroGrav.down, gyroAim, &yawRate, &pitchRate );
+    } else if ( gyroGrav.have ) {
+      // handheld and Pro Controller: where the laser leaves is taken again in
+      // the menus, and if it ends up pointing nearly straight up or down
+      if ( menu || !gyroHaveAim ||
+           fabsf( gyroGrav.down[0] * gyroAim[0] + gyroGrav.down[1] * gyroAim[1] + gyroGrav.down[2] * gyroAim[2] ) > 0.9f )
+        gyroHaveAim = IN_GyroTakeAim( gyroGrav.down, gyroAim );
+      IN_GyroLaserRates( w, gyroGrav.down, gyroAim, &yawRate, &pitchRate );
     }
 
-    // turning left and right is the spin around the way gravity points, so
-    // pointing the controller left or right turns the view, but rolling it
-    // like a steering wheel does not
-    // (negated: the accelerometer reads the direction gravity pulls, so this would
-    // otherwise turn the wrong way)
-    if ( in_gyromouse_yaw_axis->integer >= 2 && gyroHaveUp )
-      yawRate = -( st->angular_velocity.x * gyroUp[0] + st->angular_velocity.y * gyroUp[1] + st->angular_velocity.z * gyroUp[2] );
-    else if ( in_gyromouse_yaw_axis->integer == 1 )
-      yawRate = st->angular_velocity.z;
-    else
-      yawRate = st->angular_velocity.y;
-
-    pitchAngle += st->angular_velocity.x * dt;
+    pitchAngle += pitchRate * dt;
     yawAngle += yawRate * dt;
     elapsed += dt;
   }
@@ -1873,28 +2026,18 @@ void IN_ProcessGyro( void )
   if ( elapsed <= 0.0 )
     return;
 
-  // ignore the tiny drift a resting controller reports, and fade movement in
-  // above it so there is no sudden step
+  // ignore the tiny drift a resting controller reports. Faster movement counts
+  // in full, so the aim comes back to where it started
   {
-    double dead = in_gyromouse_deadzone->value;
-    double yawRate = yawAngle / elapsed;
-    double pitchRate = pitchAngle / elapsed;
-    double mag = sqrt( yawRate * yawRate + pitchRate * pitchRate );
+    const double dead = in_gyromouse_deadzone->value;
+    const double mag = sqrt( yawAngle * yawAngle + pitchAngle * pitchAngle ) / elapsed;
 
-    if ( dead > 0.0 ) {
-      if ( mag <= dead ) {
-        yawAngle = pitchAngle = 0.0;
-      } else {
-        double k = ( mag - dead ) / mag;
-        yawAngle *= k;
-        pitchAngle *= k;
-      }
-    }
+    if ( mag <= dead )
+      yawAngle = pitchAngle = 0.0;
   }
 
   // angle is in turns; the speed cvars are per frame at 60fps, so the feel
   // matches what it was but no longer depends on the frame rate
-  menu = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
   if( menu ) {
     pitchCounts = (float)( pitchAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_pitch_ui->value;
     yawCounts = (float)( yawAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_yaw_ui->value;
@@ -1911,6 +2054,39 @@ void IN_ProcessGyro( void )
       if ( dx || dy )
         Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
     }
+  } else if ( clc.state == CA_ACTIVE && in_gyromouse_mode->integer ) {
+    // pointer style: the controller moves an invisible pointer, and the view
+    // turns faster the closer the pointer gets to the edge of the screen
+    const float edge = Com_Clamp( 5.0f, 90.0f, in_gyromouse_edge->value ) / 360.0f;
+    const float inner = Com_Clamp( 0.0f, 90.0f, in_gyromouse_inner->value ) / 100.0f;
+    const float yawSign = in_gyromouse_yaw->value < 0.0f ? -1.0f : 1.0f;   // keeps the invert settings
+    const float pitchSign = in_gyromouse_pitch->value < 0.0f ? -1.0f : 1.0f;
+    float turn[2] = { 0.0f, 0.0f };
+    float x, y, r;
+
+    gyroPtrX += (float)yawAngle * yawSign;
+    gyroPtrY += (float)pitchAngle * pitchSign;
+    // like a laser dot it can leave the screen, and comes back where you point
+    gyroPtrX = Com_Clamp( -0.25f, 0.25f, gyroPtrX );
+    gyroPtrY = Com_Clamp( -0.25f, 0.25f, gyroPtrY );
+
+    // how far out the pointer is, 1 being the edge. The dead middle and the edge
+    // are ovals, as wide and tall as the yaw and pitch sensitivity make them
+    x = gyroPtrX * in_gyromouse_turnsens_yaw->value / edge;
+    y = gyroPtrY * in_gyromouse_turnsens_pitch->value / edge;
+    r = sqrtf( x * x + y * y );
+
+    if ( r > inner ) {
+      const float t = ( Com_Clamp( 0.0f, 1.0f, r ) - inner ) / ( 1.0f - inner );
+      const float scale = t * t * (float)elapsed / r; // turns the way the pointer is
+
+      turn[0] = x * scale * in_gyromouse_turnspeed_yaw->value;
+      turn[1] = y * scale * in_gyromouse_turnspeed_pitch->value;
+    }
+
+    // right and down are positive here; the view turns left with positive yaw
+    cl_gyroTurnYaw -= turn[0];
+    cl_gyroTurnPitch += turn[1];
   } else if ( clc.state == CA_ACTIVE ) {
     pitchCounts = (float)( pitchAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_pitch->value;
     yawCounts = (float)( yawAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_yaw->value;
@@ -1919,6 +2095,243 @@ void IN_ProcessGyro( void )
     cl_gyroX += yawCounts;
     cl_gyroY += pitchCounts;
   }
+}
+
+/*
+===============
+Joy-Con motion gestures
+
+Flicks and wrist twists of each detached Joy-Con are sent as keys (LJC_* and
+RJC_*), so they can be bound to anything. A flick taps its key; a twist holds
+its key for as long as the controller stays twisted past in_twist_angle.
+===============
+*/
+enum {
+	GESTURE_FLICK_UP, GESTURE_FLICK_DOWN, GESTURE_FLICK_LEFT, GESTURE_FLICK_RIGHT,
+	GESTURE_TWIST_LEFT, GESTURE_TWIST_RIGHT, GESTURE_COUNT
+};
+
+#define GESTURE_SAMPLES   16
+#define FLICK_TAP_MS      100
+#define FLICK_LOCK_SEC    0.4
+
+typedef struct {
+	qboolean haveLast;
+	u64 lastSample;
+	gravity_t grav;
+	float aim[3];
+	double clock;           // sensor time in seconds
+	double lockUntil;       // no new flick before this
+	int releaseAt[4];       // when a tapped flick key lets go, 0 = not held
+	int twist;              // -1 left, 0 none, 1 right
+} gestureState_t;
+
+static gestureState_t gestures[2];  // 0 = left Joy-Con, 1 = right
+
+static void IN_GestureKey( int hand, int gesture, qboolean down )
+{
+	Com_QueueEvent( in_eventTime, SE_KEY, K_LJC_FLICK_UP + hand * GESTURE_COUNT + gesture, down, 0, NULL );
+}
+
+static void IN_GestureReset( int hand )
+{
+	gestureState_t *gs = &gestures[hand];
+	int i;
+
+	for ( i = 0; i < 4; i++ ) {
+		if ( gs->releaseAt[i] ) {
+			IN_GestureKey( hand, i, qfalse );
+			gs->releaseAt[i] = 0;
+		}
+	}
+	if ( gs->twist ) {
+		IN_GestureKey( hand, gs->twist < 0 ? GESTURE_TWIST_LEFT : GESTURE_TWIST_RIGHT, qfalse );
+		gs->twist = 0;
+	}
+	gs->haveLast = qfalse;
+	gs->grav.have = qfalse;
+}
+
+// degrees of twist that count, after the sensitivity setting
+static float IN_TwistLimit( void )
+{
+	return fabsf( in_twist_angle->value ) / Com_Clamp( 0.7f, 2.0f, in_twist_sens->value );
+}
+
+static void IN_ProcessGestures( void )
+{
+	HidSixAxisSensorState states[GESTURE_SAMPLES];
+	const int now = Sys_Milliseconds( );
+	qboolean dual;
+	u32 attrs;
+	int hand;
+
+	static int lastTurnTime = 0;
+	float turnSec = ( now - lastTurnTime ) * 0.001f;
+
+	if ( turnSec < 0.0f || turnSec > 0.1f )
+		turnSec = 0.0f;
+	lastTurnTime = now;
+
+	padUpdate( &gyroPad );
+	dual = ( padGetStyleSet( &gyroPad ) & HidNpadStyleTag_NpadJoyDual ) != 0;
+	attrs = padGetAttributes( &gyroPad );
+
+	for ( hand = 0; hand < 2; hand++ ) {
+		gestureState_t *gs = &gestures[hand];
+		const float flickSpeed = ( hand ? in_flick_speed_right : in_flick_speed_left )->value / 360.0f;   // turns per second
+		const qboolean connected = dual && ( attrs & ( hand ? HidNpadAttribute_IsRightConnected : HidNpadAttribute_IsLeftConnected ) );
+		const qboolean twistOn = in_twist_angle->value != 0.0f;                              // the keys
+		const qboolean twistTurns = ( hand ? in_twist_right : in_twist_left )->integer != 0; // and turning
+		size_t count, i;
+		u64 newest = 0;
+		int newTwist = 0;
+		int g;
+		float twistDeg = 0.0f;
+
+		for ( g = 0; g < 4; g++ ) {
+			if ( gs->releaseAt[g] && now >= gs->releaseAt[g] ) {
+				IN_GestureKey( hand, g, qfalse );
+				gs->releaseAt[g] = 0;
+			}
+		}
+
+		if ( !connected ) {
+			IN_GestureReset( hand );
+			continue;
+		}
+
+		count = hidGetSixAxisSensorStates( sixAxisSensorHandles[hand], states, GESTURE_SAMPLES );
+		if ( count == 0 )
+			continue;
+
+		for ( i = 0; i < count; i++ ) {
+			if ( states[i].sampling_number > newest )
+				newest = states[i].sampling_number;
+		}
+
+		// first reading: start from now instead of replaying what was buffered
+		if ( !gs->haveLast || newest < gs->lastSample ) {
+			gs->haveLast = qtrue;
+			gs->lastSample = newest;
+			gs->grav.have = qfalse;
+			continue;
+		}
+
+		for ( i = 0; i < count; i++ ) {
+			const HidSixAxisSensorState *st = &states[states[0].sampling_number > states[count - 1].sampling_number ? count - 1 - i : i];
+			const float omega[3] = { st->angular_velocity.x, st->angular_velocity.y, st->angular_velocity.z };
+			float yawRate, pitchRate, ap, ay2, roll;
+			double dt;
+
+			if ( st->sampling_number <= gs->lastSample )
+				continue;
+
+			dt = (double)st->delta_time * 1e-9;
+			if ( dt <= 0.0 || dt > 0.05 )
+				dt = 0.005;
+			gs->clock += dt;
+
+			IN_TrackGravity( st, (float)dt, &gs->grav );
+
+			// same directions as gyro aiming: positive pitch is up, positive yaw is left
+			yawRate = pitchRate = roll = 0.0f;
+			if ( gs->grav.have ) {
+				IN_JoyConAim( gs->grav.down, gs->aim );
+				IN_GyroLaserRates( omega, gs->grav.down, gs->aim, &yawRate, &pitchRate );
+				roll = IN_JoyConTwistRate( omega, gs->grav.down );
+			}
+			ap = fabsf( pitchRate );
+			ay2 = fabsf( yawRate );
+
+			// while the wrist is twisting, and just after, nothing is a flick
+			if ( roll > 0.4f * flickSpeed && roll > ( ap > ay2 ? ap : ay2 )
+				&& gs->lockUntil < gs->clock + 0.25 )
+				gs->lockUntil = gs->clock + 0.25;
+
+			if ( gs->clock >= gs->lockUntil ) {
+				g = -1;
+				if ( ap >= flickSpeed && ap >= ay2 )
+					g = pitchRate > 0.0f ? GESTURE_FLICK_UP : GESTURE_FLICK_DOWN;
+				else if ( ay2 >= flickSpeed )
+					g = yawRate > 0.0f ? GESTURE_FLICK_LEFT : GESTURE_FLICK_RIGHT;
+
+				// a fast twist of the wrist is not a flick
+				if ( g >= 0 && roll > ( ap > ay2 ? ap : ay2 ) )
+					g = -1;
+
+				if ( g >= 0 ) {
+					if ( !gs->releaseAt[g] ) {
+						IN_GestureKey( hand, g, qtrue );
+						gs->releaseAt[g] = now + FLICK_TAP_MS;
+					}
+					gs->lockUntil = gs->clock + FLICK_LOCK_SEC;
+				}
+			} else if ( ap >= flickSpeed || ay2 >= flickSpeed ) {
+				// still swinging: stay locked until it settles
+				gs->lockUntil = gs->clock + FLICK_LOCK_SEC;
+			}
+		}
+
+		gs->lastSample = newest;
+
+		// twist: how far the Joy-Con's left-right axis is tipped from level,
+		// which works however it is held
+		if ( twistOn && gs->grav.have ) {
+			const float limit = IN_TwistLimit( );
+			const float release = limit - ( limit * 0.5f < 5.0f ? limit * 0.5f : 5.0f );
+			// positive = twisted right; negative in_twist_angle flips it
+			float deg = atan2f( gs->grav.down[0], sqrtf( gs->grav.down[1] * gs->grav.down[1] + gs->grav.down[2] * gs->grav.down[2] ) ) * 57.29578f;
+
+			// the resting wrist is already a little twisted: move the centre
+			// that way (mirrored for the left hand)
+			deg += hand ? in_twist_offset->value : -in_twist_offset->value;
+
+			if ( in_twist_angle->value < 0.0f )
+				deg = -deg;
+			twistDeg = deg;
+
+			if ( in_twist_debug->integer )
+				Com_Printf( "twist %s: % .1f\n", hand ? "right" : "left", deg );
+
+			if ( deg > limit || ( gs->twist > 0 && deg > release ) )
+				newTwist = 1;
+			else if ( deg < -limit || ( gs->twist < 0 && deg < -release ) )
+				newTwist = -1;
+		}
+
+		// twist aiming: while twisted past the angle (and gyro aiming is on),
+		// the view keeps turning, faster the further you twist
+		if ( gs->twist && twistTurns && in_gyromouse->integer && clc.state == CA_ACTIVE
+			&& !( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) )
+			&& hand == ( ( attrs & HidNpadAttribute_IsRightConnected ) ? 1 : 0 ) ) {
+			const float limit = IN_TwistLimit( );
+			float over = fabsf( twistDeg ) - limit;
+			float speed;
+
+			if ( over < 0.0f )
+				over = 0.0f;
+			speed = in_twist_speed->value * ( 1.0f + ( over > 3.0f * limit ? 3.0f : over / limit ) );
+			if ( twistDeg > 0.0f )
+				cl_gyroTurnYaw -= speed * turnSec;
+			else
+				cl_gyroTurnYaw += speed * turnSec;
+		}
+
+		if ( newTwist != gs->twist ) {
+			if ( gs->twist )
+				IN_GestureKey( hand, gs->twist < 0 ? GESTURE_TWIST_LEFT : GESTURE_TWIST_RIGHT, qfalse );
+			if ( newTwist )
+				IN_GestureKey( hand, newTwist < 0 ? GESTURE_TWIST_LEFT : GESTURE_TWIST_RIGHT, qtrue );
+			gs->twist = newTwist;
+		}
+	}
+}
+
+static void IN_GyroRecenter_f( void )
+{
+	gyroPtrX = gyroPtrY = 0.0f;
+	gyroHaveAim = qfalse; // and take the laser again from how it is held now
 }
 
 /*
@@ -1941,9 +2354,8 @@ Joy-Con pointer
 With both Joy-Cons detached, waving the right one around moves the menu cursor
 like a Wii remote. It goes by how fast the controller is turning, so the cursor
 moves while you turn it and stays put when you stop (the Joy-Con has no sensor
-bar to find an absolute position from). Yaw is the turn around the way gravity
-points, so it works however the Joy-Con is held; pitch is the turn around one
-of the controller's own axes.
+bar to find an absolute position from). Like gyro aiming it works as a laser
+pointer, so it goes where you point however the Joy-Con is tilted.
 ===============
 */
 #define POINTER_SAMPLES 16
@@ -1951,12 +2363,12 @@ of the controller's own axes.
 static cvar_t *in_pointer = NULL;          // 1 = right Joy-Con moves the menu cursor
 static cvar_t *in_pointer_yaw = NULL;      // menu cursor units per full turn, negative inverts
 static cvar_t *in_pointer_pitch = NULL;    // menu cursor units per full turn, negative inverts
-static cvar_t *in_pointer_pitch_axis = NULL; // sensor axis that pitch turns around: 0 = x, 1 = y
 static cvar_t *in_pointer_deadzone = NULL; // slowest turn that counts, in turns per second
 static u64 pointerLastSample = 0;
 static qboolean pointerHaveLast = qfalse;
 static qboolean pointerCmdAdded = qfalse;
-static float pointerUp[3] = { 0.0f, 0.0f, 1.0f };
+static gravity_t pointerGrav;
+static float pointerAim[3] = { 0.0f, 1.0f, 0.0f };
 static float pointerRemX = 0.0f, pointerRemY = 0.0f;
 
 static void IN_TogglePointer_f( void )
@@ -2005,15 +2417,14 @@ static void IN_ProcessPointer( void )
 	// first reading: start from now instead of replaying whatever was buffered
 	if ( !pointerHaveLast || newest < pointerLastSample ) {
 		pointerHaveLast = qtrue;
+		pointerGrav.have = qfalse;
 		pointerLastSample = newest;
 		return;
 	}
 
 	for ( i = 0; i < count; i++ ) {
-		const HidSixAxisSensorState *st = &states[i];
-		const float ax = st->acceleration.x, ay = st->acceleration.y, az = st->acceleration.z;
-		const float mag = sqrtf( ax * ax + ay * ay + az * az );
-		float omega[3], up, len;
+		const HidSixAxisSensorState *st = &states[states[0].sampling_number > states[count - 1].sampling_number ? count - 1 - i : i];
+		float omega[3], yawRate, pitchRate;
 		double dt;
 
 		if ( st->sampling_number <= pointerLastSample ) {
@@ -2025,29 +2436,19 @@ static void IN_ProcessPointer( void )
 			dt = 0.005;
 		}
 
-		// held still the accelerometer reads straight up; while it is being
-		// swung the reading is unreliable, so keep the last good direction
-		if ( mag > 0.85f && mag < 1.15f ) {
-			pointerUp[0] = 0.8f * pointerUp[0] + 0.2f * ax / mag;
-			pointerUp[1] = 0.8f * pointerUp[1] + 0.2f * ay / mag;
-			pointerUp[2] = 0.8f * pointerUp[2] + 0.2f * az / mag;
-			len = sqrtf( pointerUp[0] * pointerUp[0] + pointerUp[1] * pointerUp[1] + pointerUp[2] * pointerUp[2] );
-			if ( len > 0.0001f ) {
-				pointerUp[0] /= len;
-				pointerUp[1] /= len;
-				pointerUp[2] /= len;
-			}
+		IN_TrackGravity( st, (float)dt, &pointerGrav );
+		if ( !pointerGrav.have ) {
+			continue;
 		}
 
 		omega[0] = st->angular_velocity.x;
 		omega[1] = st->angular_velocity.y;
 		omega[2] = st->angular_velocity.z;
 
-		// turning left is a turn counter-clockwise around up (negated: the
-		// accelerometer reads the direction gravity pulls, so the sign is reversed)
-		up = -( omega[0] * pointerUp[0] + omega[1] * pointerUp[1] + omega[2] * pointerUp[2] );
-		yawTurns += up * dt;
-		pitchTurns += omega[in_pointer_pitch_axis->integer ? 1 : 0] * dt;
+		IN_JoyConAim( pointerGrav.down, pointerAim );
+		IN_GyroLaserRates( omega, pointerGrav.down, pointerAim, &yawRate, &pitchRate );
+		yawTurns += yawRate * dt;
+		pitchTurns += pitchRate * dt;
 		elapsed += dt;
 	}
 
@@ -2059,26 +2460,16 @@ static void IN_ProcessPointer( void )
 
 	// ignore slow drift
 	{
-		const double dead = in_pointer_deadzone->value;
-		const double yawRate = yawTurns / elapsed;
-		const double pitchRate = pitchTurns / elapsed;
-		const double mag = sqrt( yawRate * yawRate + pitchRate * pitchRate );
+		const double mag = sqrt( yawTurns * yawTurns + pitchTurns * pitchTurns ) / elapsed;
 
-		if ( dead > 0.0 ) {
-			if ( mag <= dead ) {
-				yawTurns = pitchTurns = 0.0;
-			} else {
-				const double k = ( mag - dead ) / mag;
-
-				yawTurns *= k;
-				pitchTurns *= k;
-			}
+		if ( mag <= in_pointer_deadzone->value ) {
+			yawTurns = pitchTurns = 0.0;
 		}
 	}
 
 	if ( in_gyromouse_debug->integer ) {
 		Com_Printf( "Pointer: up=% .2f % .2f % .2f  yaw=% .4f pitch=% .4f turns\n",
-			pointerUp[0], pointerUp[1], pointerUp[2], yawTurns, pitchTurns );
+			pointerGrav.down[0], pointerGrav.down[1], pointerGrav.down[2], yawTurns, pitchTurns );
 	}
 
 	// turning left or tipping the end up moves the cursor left or up
@@ -2122,9 +2513,45 @@ static void IN_ProcessSideButtons( void )
 	}
 }
 
+/*
+===============
+IN_DropTwistBinds
+
+Twisting now turns you by itself, so remove the old default binds of the twist
+keys to +left/+right (once; anything else you bound stays).
+===============
+*/
+static void IN_DropTwistBinds( void )
+{
+	static const struct { const char *key; const char *cmd; } old[] = {
+		{ "RJC_TWIST_LEFT", "+left" },
+		{ "RJC_TWIST_RIGHT", "+right" },
+	};
+	cvar_t *done = Cvar_Get( "nx_twistbinds", "0", CVAR_ARCHIVE );
+	int i;
+
+	if ( done->integer )
+		return;
+
+	for ( i = 0; i < ARRAY_LEN( old ); i++ ) {
+		const int k = Key_StringToKeynum( (char *)old[i].key );
+		const char *bound = Key_GetBinding( k );
+
+		if ( k >= 0 && bound && !Q_stricmp( bound, old[i].cmd ) )
+			Key_SetBinding( k, "" );
+	}
+	Cvar_Set( "nx_twistbinds", "1" );
+}
+
 void IN_Frame( void )
 {
+	static qboolean twistBindsChecked = qfalse;
 	qboolean loading;
+
+	if ( !twistBindsChecked ) {
+		twistBindsChecked = qtrue;
+		IN_DropTwistBinds( );
+	}
 
 	IN_JoyMove( );
 
@@ -2161,6 +2588,8 @@ void IN_Frame( void )
 	IN_ProcessEvents( );
 
 	IN_ProcessGyro( );
+
+	IN_ProcessGestures( );
 
 	IN_ProcessPointer( );
 
@@ -2359,6 +2788,7 @@ static void IN_ToggleGyro_f( void )
 	} else {
 		Cvar_Set( "in_gyromouse", "1" );
 	}
+	gyroPtrX = gyroPtrY = 0.0f;
 	SCR_ShowToastState( "Gyro Aiming", in_gyromouse->integer != 0 );
 }
 
@@ -2385,6 +2815,7 @@ void IN_Init( void *windowData )
 	{
 		Cmd_AddCommand( "showosk", IN_ShowOSK_f );
 		Cmd_AddCommand( "togglegyro", IN_ToggleGyro_f );
+		Cmd_AddCommand( "gyrorecenter", IN_GyroRecenter_f );
 		Cmd_AddCommand( "rumbletest", IN_RumbleTest_f );
 	}
 
@@ -2402,14 +2833,34 @@ void IN_Init( void *windowData )
 
 	in_gyromouse = Cvar_Get( "in_gyromouse", "0", CVAR_ARCHIVE );
 	in_gyromouse_debug = Cvar_Get( "in_gyromouse_debug", "0", CVAR_ARCHIVE );
-	in_gyromouse_yaw_axis = Cvar_Get( "in_gyromouse_yaw_axis", "2", CVAR_ARCHIVE );
 	in_gyromouse_pitch = Cvar_Get( "in_gyromouse_pitch", "-27.0", CVAR_ARCHIVE );
 	in_gyromouse_yaw = Cvar_Get( "in_gyromouse_yaw", "-30.0", CVAR_ARCHIVE );
 	in_gyromouse_pitch_ui = Cvar_Get( "in_gyromouse_pitch_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_yaw_ui = Cvar_Get( "in_gyromouse_yaw_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_deadzone = Cvar_Get( "in_gyromouse_deadzone", "0.005", CVAR_ARCHIVE );
+	in_gyromouse_mode = Cvar_Get( "in_gyromouse_mode", "0", CVAR_ARCHIVE );
+	in_gyromouse_edge = Cvar_Get( "in_gyromouse_edge", "30", CVAR_ARCHIVE );
+	in_gyromouse_inner = Cvar_Get( "in_gyromouse_inner", "25", CVAR_ARCHIVE );
+	in_gyromouse_turnspeed_yaw = Cvar_Get( "in_gyromouse_turnspeed_yaw", "180", CVAR_ARCHIVE );
+	in_gyromouse_turnspeed_pitch = Cvar_Get( "in_gyromouse_turnspeed_pitch", "180", CVAR_ARCHIVE );
+	in_gyromouse_turnsens_yaw = Cvar_Get( "in_gyromouse_turnsens_yaw", "1", CVAR_ARCHIVE );
+	in_gyromouse_turnsens_pitch = Cvar_Get( "in_gyromouse_turnsens_pitch", "1", CVAR_ARCHIVE );
 
-	in_joystick = Cvar_Get( "in_joystick", "1", CVAR_ARCHIVE|CVAR_LATCH );
+	in_twist_left = Cvar_Get( "in_twist_left", "1", CVAR_ARCHIVE );
+	in_twist_right = Cvar_Get( "in_twist_right", "1", CVAR_ARCHIVE );
+	in_twist_angle = Cvar_Get( "in_twist_angle", "30", CVAR_ARCHIVE );
+	in_twist_debug = Cvar_Get( "in_twist_debug", "0", 0 );
+	in_twist_speed = Cvar_Get( "in_twist_speed", "196", CVAR_ARCHIVE );
+	if ( in_twist_speed->value == 280.0f ) {
+		// the old default was too fast
+		Cvar_SetValue( "in_twist_speed", 196 );
+	}
+	in_twist_offset = Cvar_Get( "in_twist_offset", "20", CVAR_ARCHIVE );
+	in_twist_sens = Cvar_Get( "in_twist_sens", "1", CVAR_ARCHIVE );
+	in_joycon_aim_angle = Cvar_Get( "in_joycon_aim_angle", "0", CVAR_ARCHIVE );
+	in_flick_speed_left = Cvar_Get( "in_flick_speed_left", "300", CVAR_ARCHIVE );
+	in_flick_speed_right = Cvar_Get( "in_flick_speed_right", "420", CVAR_ARCHIVE );
+
 	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE );
 
 	in_joystickSnap = Cvar_Get( "in_joystickSnap", "15", CVAR_ARCHIVE );
@@ -2429,7 +2880,6 @@ void IN_Init( void *windowData )
 	in_pointer = Cvar_Get( "in_pointer", "0", CVAR_ARCHIVE );
 	in_pointer_yaw = Cvar_Get( "in_pointer_yaw", "10400", CVAR_ARCHIVE );
 	in_pointer_pitch = Cvar_Get( "in_pointer_pitch", "10400", CVAR_ARCHIVE );
-	in_pointer_pitch_axis = Cvar_Get( "in_pointer_pitch_axis", "0", CVAR_ARCHIVE );
 	in_pointer_deadzone = Cvar_Get( "in_pointer_deadzone", "0.01", CVAR_ARCHIVE );
 	if ( !pointerCmdAdded ) {
 		Cmd_AddCommand( "togglepointer", IN_TogglePointer_f );

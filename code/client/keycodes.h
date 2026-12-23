@@ -293,6 +293,21 @@ typedef enum {
 	// Pseudo-key that brings the console down
 	K_CONSOLE,
 
+	// Joy-Con motion gestures (Switch). Per Joy-Con: flick up/down/left/right,
+	// then twist left/right. Left Joy-Con first, then right.
+	K_LJC_FLICK_UP,
+	K_LJC_FLICK_DOWN,
+	K_LJC_FLICK_LEFT,
+	K_LJC_FLICK_RIGHT,
+	K_LJC_TWIST_LEFT,
+	K_LJC_TWIST_RIGHT,
+	K_RJC_FLICK_UP,
+	K_RJC_FLICK_DOWN,
+	K_RJC_FLICK_LEFT,
+	K_RJC_FLICK_RIGHT,
+	K_RJC_TWIST_LEFT,
+	K_RJC_TWIST_RIGHT,
+
 	MAX_KEYS
 } keyNum_t;
 
