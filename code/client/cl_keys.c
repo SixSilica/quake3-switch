@@ -1152,8 +1152,8 @@ static void Key_CompleteBind( char *args, int argNum )
 // controls. Keep in sync with misc/switch/baseq3/q3config.cfg.
 static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_X",               "+button3" },		// Y: gesture
-	{ "PAD0_B",               "+button2" },			// A: use held item
-	{ "PAD0_Y",               "centerview; gyrorecenter" },	// X
+	{ "PAD0_A",               "centerview; gyrorecenter" },	// B
+	{ "PAD0_Y",               "+button2" },			// X: use held item
 	{ "PAD0_BACK",            "+scores" },
 	{ "PAD0_START",           "togglemenu" },
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
@@ -1216,7 +1216,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
 	int i;
 
-	if ( done->integer >= 6 && !force ) {
+	if ( done->integer >= 8 && !force ) {
 		return;
 	}
 
@@ -1236,19 +1236,25 @@ static void Key_SwitchPadBinds_f( void ) {
 		}
 	}
 
-	// version 6: centering moved from B to X, and use item from X to A. Only
-	// when X still has use item and A is free, so nothing of the player's is lost
-	if ( !force && done->integer < 6 ) {
+	// version 8: centering is on B and use item on X, as before versions 6 and 7
+	// moved them. Only configs from those versions (or with none) can need it,
+	// and nothing the player bound is replaced
+	if ( !force && done->integer < 8 && ( !done->integer || done->integer >= 6 ) ) {
 		const char *a = Key_GetBinding( K_PAD0_B );		// SDL's names are swapped
 		const char *b = Key_GetBinding( K_PAD0_A );
 		const char *x = Key_GetBinding( K_PAD0_Y );
 
-		if ( x && !Q_stricmp( x, "+button2" ) && ( !a || !a[0] || !Q_stricmp( a, "+button2" ) ) ) {
-			if ( b && !Q_stricmp( b, "centerview; gyrorecenter" ) ) {
-				Key_SetBinding( K_PAD0_A, "" );
-			}
-			Key_SetBinding( K_PAD0_B, "+button2" );
-			Key_SetBinding( K_PAD0_Y, "centerview; gyrorecenter" );
+		if ( !b || !b[0] ) {
+			Key_SetBinding( K_PAD0_A, "centerview; gyrorecenter" );
+			b = Key_GetBinding( K_PAD0_A );
+		}
+
+		// X was left with centering or with nothing, and A with use item
+		if ( !Q_stricmp( b, "centerview; gyrorecenter" )
+			&& ( !x || !x[0] || !Q_stricmp( x, b ) )
+			&& a && !Q_stricmp( a, "+button2" ) ) {
+			Key_SetBinding( K_PAD0_Y, "+button2" );
+			Key_SetBinding( K_PAD0_B, "" );
 		}
 	}
 
@@ -1267,7 +1273,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	}
 
 	if ( !force ) {
-		Cvar_Set( "nx_padbinds", "6" );
+		Cvar_Set( "nx_padbinds", "8" );
 	}
 }
 #endif
