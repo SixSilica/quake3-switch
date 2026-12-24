@@ -13,27 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install libraries
-        shell: bash
-        run: |
-          # pkg.devkitpro.org sometimes answers 403 to shared CI addresses, so retry with a pause
-          retry() {
-            for i in 1 2 3 4 5 6; do
-              "$@" && return 0
-              echo "attempt $i failed, waiting $((i * 30))s"
-              sleep $((i * 30))
-            done
-            return 1
-          }
-          retry dkp-pacman -Syu --noconfirm
-          retry dkp-pacman -S --noconfirm switch-dev switch-openal-soft switch-sdl2 switch-mesa switch-libdrm_nouveau \
-            switch-libjpeg-turbo switch-zlib switch-libogg switch-libvorbis switch-curl
-          command -v git >/dev/null || (apt-get update && apt-get install -y git)
-
+      # The devkitA64 image already has libnx and every Switch library, so nothing is
+      # installed from pkg.devkitpro.org (it often answers 403 to GitHub's servers)
       - name: Build
         shell: bash
         run: |
-          source "$DEVKITPRO/switchvars.sh"
           make -f Makefile.nx -j"$(nproc)"
 
       # The menus (ui.qvm) and game code (cgame, qagame) are separate programs that are not
