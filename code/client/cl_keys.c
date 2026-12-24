@@ -1152,8 +1152,8 @@ static void Key_CompleteBind( char *args, int argNum )
 // controls. Keep in sync with misc/switch/baseq3/q3config.cfg.
 static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_X",               "+button3" },		// Y: gesture
-	{ "PAD0_A",               "centerview" },	// B
-	{ "PAD0_Y",               "+button2" },
+	{ "PAD0_B",               "+button2" },			// A: use held item
+	{ "PAD0_Y",               "centerview; gyrorecenter" },	// X
 	{ "PAD0_BACK",            "+scores" },
 	{ "PAD0_START",           "togglemenu" },
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
@@ -1184,6 +1184,7 @@ static const struct { int version; const char *key; const char *was; const char 
 	{ 3, "PAD0_LEFTSTICK_CLICK",  "turn180",      "+zoom" },
 	{ 3, "PAD0_RIGHTSTICK_CLICK", "+zoom",        "turn180" },
 	{ 4, "AUX13",                 "gyrorecenter", "" },	// left Joy-Con SL
+	{ 5, "PAD0_A",                "centerview",   "centerview; gyrorecenter" },
 };
 
 static void Key_BindIfEmpty( const char *key, const char *cmd ) {
@@ -1215,7 +1216,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
 	int i;
 
-	if ( done->integer >= 4 && !force ) {
+	if ( done->integer >= 6 && !force ) {
 		return;
 	}
 
@@ -1235,6 +1236,22 @@ static void Key_SwitchPadBinds_f( void ) {
 		}
 	}
 
+	// version 6: centering moved from B to X, and use item from X to A. Only
+	// when X still has use item and A is free, so nothing of the player's is lost
+	if ( !force && done->integer < 6 ) {
+		const char *a = Key_GetBinding( K_PAD0_B );		// SDL's names are swapped
+		const char *b = Key_GetBinding( K_PAD0_A );
+		const char *x = Key_GetBinding( K_PAD0_Y );
+
+		if ( x && !Q_stricmp( x, "+button2" ) && ( !a || !a[0] || !Q_stricmp( a, "+button2" ) ) ) {
+			if ( b && !Q_stricmp( b, "centerview; gyrorecenter" ) ) {
+				Key_SetBinding( K_PAD0_A, "" );
+			}
+			Key_SetBinding( K_PAD0_B, "+button2" );
+			Key_SetBinding( K_PAD0_Y, "centerview; gyrorecenter" );
+		}
+	}
+
 	if ( !force && done->integer < 2 ) {
 		// The original game wrote in_joystick 0 into its configs, which would
 		// keep the controller from ever being opened.
@@ -1250,7 +1267,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	}
 
 	if ( !force ) {
-		Cvar_Set( "nx_padbinds", "4" );
+		Cvar_Set( "nx_padbinds", "6" );
 	}
 }
 #endif

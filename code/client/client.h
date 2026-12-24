@@ -527,6 +527,15 @@ extern int cl_connectedToCheatServer;
 void CL_Voip_f( void );
 #endif
 
+// wii-style aiming: the crosshair follows the pointer and shots go there,
+// while the view stays put (cl_input.c)
+extern float	cl_pointerX, cl_pointerY;			// pointer, 1 = where turning is fastest
+extern float	cl_pointerFovX, cl_pointerFovY;		// of the last view drawn
+extern float	cl_pointerCrossX, cl_pointerCrossY;	// crosshair, -1 to 1 from the middle of the screen
+extern vec3_t	cl_pointerAim;						// degrees the aim is turned from the view
+void		CL_PointerOffset( float pitch, float x, float y, float fovX, float fovY, vec3_t out );
+extern qboolean	cl_pointerActive;			// wii-style aiming is on right now
+
 void CL_SystemInfoChanged( void );
 void CL_ParseServerMessage( msg_t *msg );
 

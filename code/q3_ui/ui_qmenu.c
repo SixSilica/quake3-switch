@@ -558,6 +558,40 @@ static void Slider_Init( menuslider_s *s )
 	s->generic.bottom = s->generic.y + SMALLCHAR_HEIGHT;
 }
 
+// slider being held down with a finger or ZR
+static menuslider_s *heldSlider;
+
+/*
+=================
+Slider_SetFromCursor
+
+Puts the thumb under the cursor.
+=================
+*/
+static sfxHandle_t Slider_SetFromCursor( menuslider_s *s )
+{
+	float	oldvalue;
+	float	x;
+
+	// the thumb's centre travels from 20 to 20 + 9 characters right of the slider's x
+	x           = uis.cursorx - s->generic.x - 2*SMALLCHAR_WIDTH - 4;
+	oldvalue    = s->curvalue;
+	s->curvalue = (x/(float)((SLIDER_RANGE-1)*SMALLCHAR_WIDTH)) * (s->maxvalue-s->minvalue) + s->minvalue;
+
+	if (s->curvalue < s->minvalue)
+		s->curvalue = s->minvalue;
+	else if (s->curvalue > s->maxvalue)
+		s->curvalue = s->maxvalue;
+
+	if (s->step > 0)
+		s->curvalue = s->minvalue + (int)((s->curvalue - s->minvalue)/s->step + 0.5f) * s->step;
+
+	if (s->curvalue > s->maxvalue)
+		s->curvalue = s->maxvalue;
+
+	return (s->curvalue != oldvalue) ? menu_move_sound : 0;
+}
+
 /*
 =================
 Slider_Key
@@ -566,27 +600,18 @@ Slider_Key
 static sfxHandle_t Slider_Key( menuslider_s *s, int key )
 {
 	sfxHandle_t	sound;
-	int			x;
-	int			oldvalue;
 
 	switch (key)
 	{
 		case K_MOUSE1:
-			x           = uis.cursorx - s->generic.x - 2*SMALLCHAR_WIDTH;
-			oldvalue    = s->curvalue;
-			s->curvalue = (x/(float)(SLIDER_RANGE*SMALLCHAR_WIDTH)) * (s->maxvalue-s->minvalue) + s->minvalue;
-
-			if (s->step > 0)
-				s->curvalue = s->minvalue + (int)((s->curvalue - s->minvalue)/s->step + 0.5f) * s->step;
-
-			if (s->curvalue < s->minvalue)
-				s->curvalue = s->minvalue;
-			else if (s->curvalue > s->maxvalue)
-				s->curvalue = s->maxvalue;
-			if (s->curvalue != oldvalue)
-				sound = menu_move_sound;
-			else
+			if (!(s->generic.flags & QMF_HASMOUSEFOCUS))
+			{
 				sound = 0;
+				break;
+			}
+
+			heldSlider = s;
+			sound = Slider_SetFromCursor( s );
 			break;
 
 		case K_KP_LEFTARROW:
@@ -810,9 +835,13 @@ static sfxHandle_t SpinControl_Key( menulist_s *s, int key )
 	sound = 0;
 	switch (key)
 	{
+		case K_MOUSE1:
+			// not for a click on empty space while this is highlighted
+			if (!(s->generic.flags & QMF_HASMOUSEFOCUS))
+				break;
+
 		case K_KP_RIGHTARROW:
 		case K_RIGHTARROW:
-		case K_MOUSE1:
 			s->curvalue++;
 			if (s->curvalue >= s->numitems)
 				s->curvalue = 0;
@@ -1907,3 +1936,123 @@ void Menu_Cache( void )
 	sliderButton_1 = trap_R_RegisterShaderNoMip( "menu/art/sliderbutt_1" );
 }
 	
+
+/*
+=================
+Menu_SliderDrag
+
+Called every frame: the held slider follows the cursor until it is let go.
+=================
+*/
+void Menu_SliderDrag( void )
+{
+	static qboolean	wasTouching;
+	qboolean		touching;
+	menucommon_s	*item;
+	sfxHandle_t		sound;
+
+	// a finger on the screen only points (no key is down), so the engine says so
+	touching = trap_Cvar_VariableValue( "nx_touch" ) != 0;
+	if (touching && !wasTouching && uis.activemenu && !trap_Cvar_VariableValue( "ui_waitingforkey" ))
+	{
+		item = (menucommon_s *)Menu_ItemAtCursor( uis.activemenu );
+		if (item && item->type == MTYPE_SLIDER && (item->flags & QMF_HASMOUSEFOCUS)
+			&& !(item->flags & (QMF_GRAYED|QMF_INACTIVE|QMF_HIDDEN)))
+			heldSlider = (menuslider_s *)item;
+	}
+	wasTouching = touching;
+
+	if (!heldSlider)
+		return;
+
+	if ((!touching && !trap_Key_IsDown( K_MOUSE1 )) || heldSlider->generic.parent != uis.activemenu
+		|| (heldSlider->generic.flags & (QMF_GRAYED|QMF_HIDDEN)))
+	{
+		heldSlider = NULL;
+		return;
+	}
+
+	sound = Slider_SetFromCursor( heldSlider );
+	if (sound)
+	{
+		trap_S_StartLocalSound( sound, CHAN_LOCAL_SOUND );
+		if (heldSlider->generic.callback)
+			heldSlider->generic.callback( heldSlider, QM_ACTIVATED );
+	}
+}
+
+/*
+=================
+Menu_SliderHeld
+=================
+*/
+qboolean Menu_SliderHeld( void )
+{
+	return heldSlider != NULL && heldSlider->generic.parent == uis.activemenu;
+}
+
+/*
+=================
+Menu_PageKey
+
+For a page of pictures in rows of "cols": left on a picture in the left column
+turns back a page, and right in the right column goes on. The highlight carries
+on along the same row. If "prev" and "next" are given, pressing an arrow's own
+direction on it turns the page too. Returns qfalse if the key was none of those.
+=================
+*/
+qboolean Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, int cols, int perPage, int total,
+	int *page, menubitmap_s *prev, menubitmap_s *next, void (*update)( void ) )
+{
+	menucommon_s	*item;
+	int				dir, slot, target, onPage, i;
+
+	if (key == K_LEFTARROW || key == K_KP_LEFTARROW)
+		dir = -1;
+	else if (key == K_RIGHTARROW || key == K_KP_RIGHTARROW)
+		dir = 1;
+	else
+		return qfalse;
+
+	// no page that way
+	if (*page + dir < 0 || (*page + dir) * perPage >= total)
+		return qfalse;
+
+	item = (menucommon_s *)Menu_ItemAtCursor( menu );
+	slot = -1;
+	for (i = 0; i < perPage; i++)
+	{
+		if (item == (menucommon_s *)&buttons[i])
+			slot = i;
+	}
+
+	if (slot >= 0)
+	{
+		if (slot % cols != (dir < 0 ? 0 : cols - 1))
+			return qfalse;
+	}
+	else if (!item || item != (menucommon_s *)(dir < 0 ? prev : next))
+	{
+		return qfalse;
+	}
+
+	*page += dir;
+	update();
+
+	if (slot >= 0)
+	{
+		target = slot - slot % cols + (dir < 0 ? cols - 1 : 0);
+		// the last page may not reach that far
+		onPage = total - *page * perPage;
+		if (target >= onPage)
+			target = (onPage - 1) - (onPage - 1) % cols;
+		Menu_SetCursorToItem( menu, &buttons[target] );
+	}
+	else if (item->flags & (QMF_INACTIVE|QMF_HIDDEN))
+	{
+		// that was the last arrow this way
+		Menu_SetCursorToItem( menu, &buttons[0] );
+	}
+
+	return qtrue;
+}

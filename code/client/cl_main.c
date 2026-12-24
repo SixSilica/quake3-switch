@@ -3585,6 +3585,8 @@ void CL_Init( void ) {
 	// init autoswitch so the ui will have it correctly even
 	// if the cgame hasn't been started
 	Cvar_Get ("cg_autoswitch", "1", CVAR_ARCHIVE);
+	// same for the FOV slider
+	Cvar_Get ("cg_fov", "90", CVAR_ARCHIVE);
 
 #ifdef __SWITCH__
 	m_pitch = Cvar_Get ("m_pitch", "0.022", CVAR_ARCHIVE);

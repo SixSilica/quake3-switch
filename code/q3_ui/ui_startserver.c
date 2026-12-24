@@ -383,6 +383,34 @@ static void StartServer_LevelshotDraw( void *self ) {
 
 /*
 =================
+StartServer_Key
+
+Left and right at the edges of the maps turn the page. Left on the left page
+arrow goes to Back, and right on the right one goes to Next.
+=================
+*/
+static sfxHandle_t StartServer_Key( int key ) {
+	void	*item;
+
+	item = Menu_ItemAtCursor( &s_startserver.menu );
+	if( item == &s_startserver.prevpage && ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) ) {
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.back );
+		return menu_move_sound;
+	}
+	if( item == &s_startserver.nextpage && ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) ) {
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.next );
+		return menu_move_sound;
+	}
+	if( Menu_PageKey( &s_startserver.menu, key, s_startserver.mapbuttons, MAX_MAPCOLS, MAX_MAPSPERPAGE,
+		s_startserver.nummaps, &s_startserver.page, NULL, NULL, StartServer_Update ) ) {
+		return menu_move_sound;
+	}
+	return Menu_DefaultKey( &s_startserver.menu, key );
+}
+
+
+/*
+=================
 StartServer_MenuInit
 =================
 */
@@ -398,6 +426,7 @@ static void StartServer_MenuInit( void ) {
 	StartServer_Cache();
 
 	s_startserver.menu.wrapAround = qtrue;
+	s_startserver.menu.key = StartServer_Key;
 	s_startserver.menu.fullscreen = qtrue;
 
 	s_startserver.banner.generic.type  = MTYPE_BTEXT;
@@ -1833,6 +1862,46 @@ static void UI_BotSelectMenu_SelectEvent( void* ptr, int event ) {
 
 /*
 =================
+UI_BotSelectMenu_PageTurned
+=================
+*/
+static void UI_BotSelectMenu_PageTurned( void ) {
+	// like the page arrows, start with the first bot of the new page
+	botSelectInfo.selectedmodel = botSelectInfo.modelpage * MAX_MODELSPERPAGE;
+	UI_BotSelectMenu_UpdateGrid();
+}
+
+
+/*
+=================
+UI_BotSelectMenu_Key
+
+Left and right at the edges of the bots turn the page. Left on the left page
+arrow goes to Back, and right on the right one goes to Accept.
+=================
+*/
+static sfxHandle_t UI_BotSelectMenu_Key( int key ) {
+	void	*item;
+
+	item = Menu_ItemAtCursor( &botSelectInfo.menu );
+	if( item == &botSelectInfo.left && ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) ) {
+		Menu_SetCursorToItem( &botSelectInfo.menu, &botSelectInfo.back );
+		return menu_move_sound;
+	}
+	if( item == &botSelectInfo.right && ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) ) {
+		Menu_SetCursorToItem( &botSelectInfo.menu, &botSelectInfo.go );
+		return menu_move_sound;
+	}
+	if( Menu_PageKey( &botSelectInfo.menu, key, botSelectInfo.picbuttons, PLAYERGRID_COLS, MAX_MODELSPERPAGE,
+		botSelectInfo.numBots, &botSelectInfo.modelpage, NULL, NULL, UI_BotSelectMenu_PageTurned ) ) {
+		return menu_move_sound;
+	}
+	return Menu_DefaultKey( &botSelectInfo.menu, key );
+}
+
+
+/*
+=================
 UI_BotSelectMenu_Cache
 =================
 */
@@ -1855,6 +1924,7 @@ static void UI_BotSelectMenu_Init( char *bot ) {
 
 	memset( &botSelectInfo, 0 ,sizeof(botSelectInfo) );
 	botSelectInfo.menu.wrapAround = qtrue;
+	botSelectInfo.menu.key = UI_BotSelectMenu_Key;
 	botSelectInfo.menu.fullscreen = qtrue;
 
 	UI_BotSelectMenu_Cache();

@@ -901,6 +901,10 @@ void UI_KeyEvent( int key, int down ) {
 	// a tap on the touchscreen outside a pop-up menu closes it
 	if (key == K_MOUSE1 && trap_Cvar_VariableValue( "nx_tap" )) {
 		trap_Cvar_Set( "nx_tap", "0" );
+		// lifting a finger off a dragged slider is not another click
+		if (Menu_SliderHeld()) {
+			return;
+		}
 		if (UI_OutsideFrame( uis.activemenu )) {
 			key = K_ESCAPE;
 		}
@@ -944,6 +948,10 @@ void UI_MouseEvent( int dx, int dy )
 		uis.cursory = 0;
 	else if (uis.cursory > SCREEN_HEIGHT)
 		uis.cursory = SCREEN_HEIGHT;
+
+	// a slider being dragged stays highlighted, whatever the cursor passes over
+	if (Menu_SliderHeld())
+		return;
 
 	// region test the active menu items
 	for (i=0; i<uis.activemenu->nitems; i++)
@@ -1254,6 +1262,15 @@ void UI_Refresh( int realtime )
 	}
 
 	UI_UpdateCvars();
+
+	Menu_SliderDrag();
+
+	// tells the engine whether X deletes text or centres the cursor
+	{
+		menucommon_s *item = uis.activemenu ? (menucommon_s *)Menu_ItemAtCursor( uis.activemenu ) : NULL;
+
+		trap_Cvar_SetValue( "nx_textfield", item && item->type == MTYPE_FIELD );
+	}
 
 	if ( uis.activemenu )
 	{

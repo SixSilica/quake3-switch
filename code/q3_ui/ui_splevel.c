@@ -451,6 +451,39 @@ static void UI_SPLevelMenu_RightArrowEvent( void* ptr, int notification ) {
 
 /*
 =================
+UI_SPLevelMenu_Key
+
+Pressing left on the left arrow, or right on the right one, turns the page.
+=================
+*/
+static sfxHandle_t UI_SPLevelMenu_Key( int key ) {
+	menubitmap_s	*arrow;
+	void			*item;
+
+	item = Menu_ItemAtCursor( &levelMenuInfo.menu );
+	arrow = NULL;
+	if ( item == &levelMenuInfo.item_leftarrow && ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) ) {
+		arrow = &levelMenuInfo.item_leftarrow;
+	}
+	else if ( item == &levelMenuInfo.item_rightarrow && ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) ) {
+		arrow = &levelMenuInfo.item_rightarrow;
+	}
+
+	if ( !arrow || ( arrow->generic.flags & ( QMF_HIDDEN|QMF_INACTIVE|QMF_GRAYED ) ) ) {
+		return Menu_DefaultKey( &levelMenuInfo.menu, key );
+	}
+
+	arrow->generic.callback( arrow, QM_ACTIVATED );
+
+	// carry on from the other side of the new page
+	Menu_SetCursorToItem( &levelMenuInfo.menu,
+		arrow == &levelMenuInfo.item_leftarrow ? &levelMenuInfo.item_rightarrow : &levelMenuInfo.item_leftarrow );
+	return menu_move_sound;
+}
+
+
+/*
+=================
 UI_SPLevelMenu_PlayerEvent
 =================
 */
@@ -898,6 +931,8 @@ static void UI_SPLevelMenu_Init( void ) {
 	levelMenuInfo.item_null.generic.y				= 0;
 	levelMenuInfo.item_null.width					= 640;
 	levelMenuInfo.item_null.height					= 480;
+
+	levelMenuInfo.menu.key = UI_SPLevelMenu_Key;
 
 	Menu_AddItem( &levelMenuInfo.menu, &levelMenuInfo.item_banner );
 

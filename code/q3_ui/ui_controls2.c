@@ -67,7 +67,8 @@ typedef struct
 #define C_MISC			3
 #define C_JOYCON		4
 #define C_GYRO			5
-#define C_MAX			6
+#define C_GYRO2			6
+#define C_MAX			7
 
 #define ID_MOVEMENT		100
 #define ID_LOOKING		101
@@ -79,6 +80,10 @@ typedef struct
 #define ID_EXIT			107
 #define ID_JOYCON		108
 #define ID_GYROTAB		109
+#define ID_GYRO2TAB		110
+
+// top of the tab list, which is centred on the screen
+#define TABS_Y			( 240 - 7 * PROP_HEIGHT / 2 )
 
 // bindable actions
 #define ID_SHOWSCORES	0
@@ -121,6 +126,7 @@ typedef struct
 #define ID_TOGGLEAIMASSIST	36
 #define ID_TURN180		37
 #define ID_GYRORECENTER	38
+#define ID_CENTERBOTH	39
 
 // all others
 #define ID_FREELOOK		40
@@ -131,7 +137,6 @@ typedef struct
 #define ID_JOYTHRESHOLD	46
 #define ID_SMOOTHMOUSE	47
 #define ID_GYROENABLE	48
-#define ID_INVERTGYRO	49
 #define ID_STICKYAW		50
 #define ID_STICKPITCH	51
 #define ID_ZOOMSCALE	52
@@ -152,7 +157,13 @@ typedef struct
 #define ID_TURNSPEEDYAW	68
 #define ID_TURNSPEEDPITCH	69
 #define ID_TWISTSENS	70
+#define ID_TWISTSENSLEFT	75
+#define ID_CROSSAIM		71
+#define ID_INNERYAW		72
+#define ID_INNERPITCH		73
+#define ID_TURNZOOM		74
 #define ID_TWISTOFFSET	65
+#define ID_TWISTOFFSETLEFT	76
 
 #define ANIM_IDLE		0
 #define ANIM_RUN		1
@@ -193,6 +204,7 @@ typedef struct
 	menutext_s			movement;
 	menutext_s			joycon;
 	menutext_s			gyrotab;
+	menutext_s			gyro2tab;
 	menutext_s			looking;
 	menutext_s			weapons;
 	menutext_s			misc;
@@ -242,7 +254,6 @@ typedef struct
 	menuaction_s		togglemenu;
 	menuslider_s		joythreshold;
 	menuradiobutton_s	gyroenable;
-	menuradiobutton_s	gyroinvert;
 	menuslider_s		stickyaw;
 	menuslider_s		stickpitch;
 	menuslider_s		zoomscale;
@@ -256,18 +267,25 @@ typedef struct
 	menuslider_s		rumble;
 	menuradiobutton_s	pointer;
 	menuradiobutton_s	wiiaim;
+	menuradiobutton_s	crossaim;
 	menuslider_s		turnsensyaw;
 	menuslider_s		turnsenspitch;
 	menuslider_s		turnspeedyaw;
 	menuslider_s		turnspeedpitch;
+	menuslider_s		inneryaw;
+	menuslider_s		innerpitch;
+	menuslider_s		turnzoom;
 	menuradiobutton_s	twistleft;
 	menuradiobutton_s	twistright;
+	menuslider_s		twistsensleft;
+	menuslider_s		twistoffsetleft;
 	menuslider_s		twistsens;
 	menuslider_s		twistoffset;
 	menuaction_s		togglegyro;
 	menuaction_s		toggleaimassist;
 	menuaction_s		turn180;
 	menuaction_s		gyrorecenter;
+	menuaction_s		centerboth;
 	int					section;
 	qboolean			waitingforkey;
 	char				playerModel[64];
@@ -326,7 +344,8 @@ static bind_t g_bindings[] =
 	{"togglegyro",		"toggle gyro aim",	ID_TOGGLEGYRO,	ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"toggleaimassist",	"toggle aim assist",ID_TOGGLEAIMASSIST,	ANIM_IDLE,	-1,				-1,		-1, -1},
 	{"turn180",			"turn 180",			ID_TURN180,		ANIM_IDLE,		-1,				-1,		-1, -1},
-	{"gyrorecenter",	"recenter gyro",	ID_GYRORECENTER,ANIM_IDLE,		-1,				-1,		-1, -1},
+	{"gyrorecenter",	"center gyro",		ID_GYRORECENTER,ANIM_IDLE,		-1,				-1,		-1, -1},
+	{"centerview; gyrorecenter",	"center both",	ID_CENTERBOTH,	ANIM_IDLE,	-1,			-1,		-1, -1},
 	{(char*)NULL,		(char*)NULL,		0,				0,				-1,				-1,		-1,	-1},
 };
 
@@ -353,14 +372,20 @@ static configcvar_t g_configcvars[] =
 	{"in_rumble",		0,					0},
 	{"in_pointer",		0,					0},
 	{"in_gyromouse_mode",	0,				0},
+	{"in_gyromouse_freeaim",	0,			0},
 	{"in_gyromouse_turnsens_yaw",	0,			0},
 	{"in_gyromouse_turnsens_pitch",	0,			0},
 	{"in_gyromouse_turnspeed_yaw",	0,			0},
 	{"in_gyromouse_turnspeed_pitch",	0,		0},
+	{"in_gyromouse_inner_yaw",	0,		0},
+	{"in_gyromouse_inner_pitch",	0,		0},
+	{"in_gyromouse_zoomscale",	0,		0},
 	{"in_twist_left",	0,					0},
 	{"in_twist_right",	0,					0},
-	{"in_twist_sens",	0,					0},
-	{"in_twist_offset",	0,					0},
+	{"in_twist_sens_left",	0,				0},
+	{"in_twist_offset_left",	0,			0},
+	{"in_twist_sens_right",	0,				0},
+	{"in_twist_offset_right",	0,			0},
 	{NULL,				0,					0}
 };
 
@@ -406,11 +431,12 @@ static menucommon_s *g_looking_controls[] = {
 	(menucommon_s *)&s_controls.mouselook,
 	(menucommon_s *)&s_controls.freelook,
 	(menucommon_s *)&s_controls.centerview,
+	(menucommon_s *)&s_controls.gyrorecenter,
+	(menucommon_s *)&s_controls.centerboth,
 	(menucommon_s *)&s_controls.zoomview,
 	(menucommon_s *)&s_controls.togglegyro,
 	(menucommon_s *)&s_controls.toggleaimassist,
 	(menucommon_s *)&s_controls.turn180,
-	(menucommon_s *)&s_controls.gyrorecenter,
 	NULL,
 };
 
@@ -430,19 +456,28 @@ static menucommon_s *g_joycon_controls[] = {
 
 static menucommon_s *g_gyro_controls[] = {
 	(menucommon_s *)&s_controls.gyroenable,
-	(menucommon_s *)&s_controls.wiiaim,
-	(menucommon_s *)&s_controls.turnsensyaw,
-	(menucommon_s *)&s_controls.turnsenspitch,
-	(menucommon_s *)&s_controls.turnspeedyaw,
-	(menucommon_s *)&s_controls.turnspeedpitch,
-	(menucommon_s *)&s_controls.gyroinvert,
 	(menucommon_s *)&s_controls.gyroyaw,
 	(menucommon_s *)&s_controls.gyropitch,
 	(menucommon_s *)&s_controls.gyrodeadzone,
 	(menucommon_s *)&s_controls.twistleft,
 	(menucommon_s *)&s_controls.twistright,
+	(menucommon_s *)&s_controls.twistsensleft,
+	(menucommon_s *)&s_controls.twistoffsetleft,
 	(menucommon_s *)&s_controls.twistsens,
 	(menucommon_s *)&s_controls.twistoffset,
+	NULL,
+};
+
+static menucommon_s *g_gyro2_controls[] = {
+	(menucommon_s *)&s_controls.wiiaim,
+	(menucommon_s *)&s_controls.crossaim,
+	(menucommon_s *)&s_controls.turnsensyaw,
+	(menucommon_s *)&s_controls.turnsenspitch,
+	(menucommon_s *)&s_controls.turnspeedyaw,
+	(menucommon_s *)&s_controls.turnspeedpitch,
+	(menucommon_s *)&s_controls.inneryaw,
+	(menucommon_s *)&s_controls.innerpitch,
+	(menucommon_s *)&s_controls.turnzoom,
 	NULL,
 };
 
@@ -465,6 +500,7 @@ static menucommon_s **g_controls[] = {
 	g_misc_controls,
 	g_joycon_controls,
 	g_gyro_controls,
+	g_gyro2_controls,
 };
 
 /*
@@ -914,7 +950,6 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.zoomscale.curvalue    = Controls_Round( Controls_Value( "j_zoomScale", defaults ) * 100, 0, 100 );
 
 	s_controls.gyroenable.curvalue   = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse", defaults ) );
-	s_controls.gyroinvert.curvalue   = Controls_Value( "in_gyromouse_pitch", defaults ) > 0;
 	s_controls.gyroyaw.curvalue      = Controls_Round( fabs( Controls_Value( "in_gyromouse_yaw", defaults ) ), 1, 60 );
 	s_controls.gyropitch.curvalue    = Controls_Round( fabs( Controls_Value( "in_gyromouse_pitch", defaults ) ), 1, 60 );
 	s_controls.gyrodeadzone.curvalue = Controls_Round( Controls_Value( "in_gyromouse_deadzone", defaults ) / GYRO_DEADZONE_UNIT, 0, 30 );
@@ -927,15 +962,21 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.rumble.curvalue       = Controls_Round( Controls_Value( "in_rumble", defaults ) * 100, 0, 100 );
 	s_controls.pointer.curvalue      = UI_ClampCvar( 0, 1, Controls_Value( "in_pointer", defaults ) );
 	s_controls.wiiaim.curvalue       = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_mode", defaults ) );
+	s_controls.crossaim.curvalue     = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_freeaim", defaults ) );
 	s_controls.twistleft.curvalue    = UI_ClampCvar( 0, 1, Controls_Value( "in_twist_left", defaults ) );
 	s_controls.twistright.curvalue   = UI_ClampCvar( 0, 1, Controls_Value( "in_twist_right", defaults ) );
-	s_controls.twistsens.curvalue    = Controls_Round( Controls_Value( "in_twist_sens", defaults ) * 10, 7, 20 ) * 10;
-	s_controls.twistoffset.curvalue  = Controls_Round( Controls_Value( "in_twist_offset", defaults ), -45, 45 );
+	s_controls.twistsensleft.curvalue   = Controls_Round( Controls_Value( "in_twist_sens_left", defaults ) * 10, 7, 20 ) * 10;
+	s_controls.twistoffsetleft.curvalue = Controls_Round( Controls_Value( "in_twist_offset_left", defaults ), -45, 45 );
+	s_controls.twistsens.curvalue       = Controls_Round( Controls_Value( "in_twist_sens_right", defaults ) * 10, 7, 20 ) * 10;
+	s_controls.twistoffset.curvalue     = Controls_Round( Controls_Value( "in_twist_offset_right", defaults ), -45, 45 );
 	// sensitivity is shown in percent
 	s_controls.turnsensyaw.curvalue    = Controls_Round( Controls_Value( "in_gyromouse_turnsens_yaw", defaults ) * 10, 4, 30 ) * 10;
 	s_controls.turnsenspitch.curvalue  = Controls_Round( Controls_Value( "in_gyromouse_turnsens_pitch", defaults ) * 10, 4, 30 ) * 10;
 	s_controls.turnspeedyaw.curvalue   = Controls_Round( Controls_Value( "in_gyromouse_turnspeed_yaw", defaults ) / 10, 3, 60 ) * 10;
 	s_controls.turnspeedpitch.curvalue = Controls_Round( Controls_Value( "in_gyromouse_turnspeed_pitch", defaults ) / 10, 3, 60 ) * 10;
+	s_controls.inneryaw.curvalue = Controls_Round( Controls_Value( "in_gyromouse_inner_yaw", defaults ), 0, 90 );
+	s_controls.innerpitch.curvalue = Controls_Round( Controls_Value( "in_gyromouse_inner_pitch", defaults ), 0, 90 );
+	s_controls.turnzoom.curvalue = Controls_Round( Controls_Value( "in_gyromouse_zoomscale", defaults ) * 100, 0, 100 );
 }
 
 // keeps the sign a cvar already has (a negative speed turns the other way)
@@ -960,7 +1001,7 @@ static void Controls_SetJoycon( void )
 
 	trap_Cvar_SetValue( "in_gyromouse", s_controls.gyroenable.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_yaw", Controls_Signed( "in_gyromouse_yaw", s_controls.gyroyaw.curvalue, -1 ) );
-	trap_Cvar_SetValue( "in_gyromouse_pitch", s_controls.gyroinvert.curvalue ? s_controls.gyropitch.curvalue : -s_controls.gyropitch.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_pitch", Controls_Signed( "in_gyromouse_pitch", s_controls.gyropitch.curvalue, -1 ) );
 	trap_Cvar_SetValue( "in_gyromouse_deadzone", s_controls.gyrodeadzone.curvalue * GYRO_DEADZONE_UNIT );
 
 	trap_Cvar_SetValue( "cl_aimAssist", s_controls.aimmode.curvalue );
@@ -971,14 +1012,20 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "in_rumble", s_controls.rumble.curvalue / 100 );
 	trap_Cvar_SetValue( "in_pointer", s_controls.pointer.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_mode", s_controls.wiiaim.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_freeaim", s_controls.crossaim.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_turnsens_yaw", s_controls.turnsensyaw.curvalue / 100 );
 	trap_Cvar_SetValue( "in_gyromouse_turnsens_pitch", s_controls.turnsenspitch.curvalue / 100 );
 	trap_Cvar_SetValue( "in_gyromouse_turnspeed_yaw", s_controls.turnspeedyaw.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_turnspeed_pitch", s_controls.turnspeedpitch.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_inner_yaw", s_controls.inneryaw.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_inner_pitch", s_controls.innerpitch.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_zoomscale", s_controls.turnzoom.curvalue / 100 );
 	trap_Cvar_SetValue( "in_twist_left", s_controls.twistleft.curvalue );
 	trap_Cvar_SetValue( "in_twist_right", s_controls.twistright.curvalue );
-	trap_Cvar_SetValue( "in_twist_sens", s_controls.twistsens.curvalue / 100 );
-	trap_Cvar_SetValue( "in_twist_offset", s_controls.twistoffset.curvalue );
+	trap_Cvar_SetValue( "in_twist_sens_left", s_controls.twistsensleft.curvalue / 100 );
+	trap_Cvar_SetValue( "in_twist_offset_left", s_controls.twistoffsetleft.curvalue );
+	trap_Cvar_SetValue( "in_twist_sens_right", s_controls.twistsens.curvalue / 100 );
+	trap_Cvar_SetValue( "in_twist_offset_right", s_controls.twistoffset.curvalue );
 }
 
 /*
@@ -1267,6 +1314,14 @@ static void Controls_MenuEvent( void* ptr, int event )
 			}
 			break;
 
+		case ID_GYRO2TAB:
+			if (event == QM_ACTIVATED)
+			{
+				s_controls.section = C_GYRO2;
+				Controls_Update();
+			}
+			break;
+
 		case ID_JOYCON:
 			if (event == QM_ACTIVATED)
 			{
@@ -1338,7 +1393,6 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_AUTOSWITCH:
 		case ID_JOYTHRESHOLD:
 		case ID_GYROENABLE:
-		case ID_INVERTGYRO:
 		case ID_STICKYAW:
 		case ID_STICKPITCH:
 		case ID_ZOOMSCALE:
@@ -1352,12 +1406,18 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_RUMBLE:
 		case ID_POINTER:
 		case ID_WIIAIM:
+		case ID_CROSSAIM:
+		case ID_INNERYAW:
+		case ID_INNERPITCH:
+		case ID_TURNZOOM:
 		case ID_TURNSENSYAW:
 		case ID_TURNSENSPITCH:
 		case ID_TURNSPEEDYAW:
 		case ID_TURNSPEEDPITCH:
 		case ID_TWISTLEFT:
 		case ID_TWISTRIGHT:
+		case ID_TWISTSENSLEFT:
+		case ID_TWISTOFFSETLEFT:
 		case ID_TWISTSENS:
 		case ID_TWISTOFFSET:
 			if (event == QM_ACTIVATED)
@@ -1510,7 +1570,7 @@ static void Controls_MenuInit( void )
 	s_controls.joycon.generic.id	    = ID_JOYCON;
 	s_controls.joycon.generic.callback	= Controls_MenuEvent;
 	s_controls.joycon.generic.x	    = 152;
-	s_controls.joycon.generic.y	    = 240 - 4 * PROP_HEIGHT;
+	s_controls.joycon.generic.y	    = TABS_Y + 0 * PROP_HEIGHT;
 	s_controls.joycon.string			= "JOY-CON";
 	s_controls.joycon.style			= UI_RIGHT;
 	s_controls.joycon.color			= color_red;
@@ -1520,10 +1580,20 @@ static void Controls_MenuInit( void )
 	s_controls.gyrotab.generic.id	    = ID_GYROTAB;
 	s_controls.gyrotab.generic.callback	= Controls_MenuEvent;
 	s_controls.gyrotab.generic.x	    = 152;
-	s_controls.gyrotab.generic.y	    = 240 - 3 * PROP_HEIGHT;
+	s_controls.gyrotab.generic.y	    = TABS_Y + 1 * PROP_HEIGHT;
 	s_controls.gyrotab.string			= "GYRO";
 	s_controls.gyrotab.style			= UI_RIGHT;
 	s_controls.gyrotab.color			= color_red;
+
+	s_controls.gyro2tab.generic.type     = MTYPE_PTEXT;
+	s_controls.gyro2tab.generic.flags    = QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_controls.gyro2tab.generic.id	    = ID_GYRO2TAB;
+	s_controls.gyro2tab.generic.callback	= Controls_MenuEvent;
+	s_controls.gyro2tab.generic.x	    = 152;
+	s_controls.gyro2tab.generic.y	    = TABS_Y + 2 * PROP_HEIGHT;
+	s_controls.gyro2tab.string			= "GYRO 2";
+	s_controls.gyro2tab.style			= UI_RIGHT;
+	s_controls.gyro2tab.color			= color_red;
 
 	g_tabs[C_MOVEMENT] = &s_controls.movement;
 	g_tabs[C_LOOKING]  = &s_controls.looking;
@@ -1531,13 +1601,14 @@ static void Controls_MenuInit( void )
 	g_tabs[C_MISC]     = &s_controls.misc;
 	g_tabs[C_JOYCON]   = &s_controls.joycon;
 	g_tabs[C_GYRO]     = &s_controls.gyrotab;
+	g_tabs[C_GYRO2]    = &s_controls.gyro2tab;
 
 	s_controls.looking.generic.type     = MTYPE_PTEXT;
 	s_controls.looking.generic.flags    = QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_controls.looking.generic.id	    = ID_LOOKING;
 	s_controls.looking.generic.callback	= Controls_MenuEvent;
 	s_controls.looking.generic.x	    = 152;
-	s_controls.looking.generic.y	    = 240 - 2 * PROP_HEIGHT;
+	s_controls.looking.generic.y	    = TABS_Y + 3 * PROP_HEIGHT;
 	s_controls.looking.string			= "LOOK";
 	s_controls.looking.style			= UI_RIGHT;
 	s_controls.looking.color			= color_red;
@@ -1547,7 +1618,7 @@ static void Controls_MenuInit( void )
 	s_controls.movement.generic.id	     = ID_MOVEMENT;
 	s_controls.movement.generic.callback = Controls_MenuEvent;
 	s_controls.movement.generic.x	     = 152;
-	s_controls.movement.generic.y	     = 240 - PROP_HEIGHT;
+	s_controls.movement.generic.y	     = TABS_Y + 4 * PROP_HEIGHT;
 	s_controls.movement.string			= "MOVE";
 	s_controls.movement.style			= UI_RIGHT;
 	s_controls.movement.color			= color_red;
@@ -1557,7 +1628,7 @@ static void Controls_MenuInit( void )
 	s_controls.weapons.generic.id	    = ID_WEAPONS;
 	s_controls.weapons.generic.callback	= Controls_MenuEvent;
 	s_controls.weapons.generic.x	    = 152;
-	s_controls.weapons.generic.y	    = 240;
+	s_controls.weapons.generic.y	    = TABS_Y + 5 * PROP_HEIGHT;
 	s_controls.weapons.string			= "SHOOT";
 	s_controls.weapons.style			= UI_RIGHT;
 	s_controls.weapons.color			= color_red;
@@ -1567,7 +1638,7 @@ static void Controls_MenuInit( void )
 	s_controls.misc.generic.id	     = ID_MISC;
 	s_controls.misc.generic.callback = Controls_MenuEvent;
 	s_controls.misc.generic.x		 = 152;
-	s_controls.misc.generic.y		 = 240 + PROP_HEIGHT;
+	s_controls.misc.generic.y		 = TABS_Y + 6 * PROP_HEIGHT;
 	s_controls.misc.string			= "MISC";
 	s_controls.misc.style			= UI_RIGHT;
 	s_controls.misc.color			= color_red;
@@ -1857,7 +1928,6 @@ static void Controls_MenuInit( void )
 	Controls_InitSlider( &s_controls.zoomscale, "zoom look scale %", ID_ZOOMSCALE, 0, 100, 5 );
 
 	Controls_InitRadio( &s_controls.gyroenable, "gyro aiming", ID_GYROENABLE );
-	Controls_InitRadio( &s_controls.gyroinvert, "invert gyro pitch", ID_INVERTGYRO );
 	Controls_InitSlider( &s_controls.gyroyaw, "gyro yaw speed", ID_GYROYAW, 1, 60, 1 );
 	Controls_InitSlider( &s_controls.gyropitch, "gyro pitch speed", ID_GYROPITCH, 1, 60, 1 );
 	Controls_InitSlider( &s_controls.gyrodeadzone, "gyro deadzone", ID_GYRODEADZONE, 0, 30, 1 );
@@ -1876,20 +1946,27 @@ static void Controls_MenuInit( void )
 
 	Controls_InitSlider( &s_controls.rumble, "damage rumble %", ID_RUMBLE, 0, 100, 10 );
 	Controls_InitRadio( &s_controls.pointer, "joy-con pointer", ID_POINTER );
-	Controls_InitRadio( &s_controls.twistleft, "left twist aim", ID_TWISTLEFT );
-	Controls_InitRadio( &s_controls.twistright, "right twist aim", ID_TWISTRIGHT );
+	Controls_InitRadio( &s_controls.twistleft, "left twist turn", ID_TWISTLEFT );
+	Controls_InitRadio( &s_controls.twistright, "right twist turn", ID_TWISTRIGHT );
 	Controls_InitRadio( &s_controls.wiiaim, "wii-style turning", ID_WIIAIM );
+	Controls_InitRadio( &s_controls.crossaim, "wii-style aiming", ID_CROSSAIM );
 	Controls_InitSlider( &s_controls.turnsensyaw, "turn yaw sens %", ID_TURNSENSYAW, 40, 300, 10 );
 	Controls_InitSlider( &s_controls.turnsenspitch, "turn pitch sens %", ID_TURNSENSPITCH, 40, 300, 10 );
 	Controls_InitSlider( &s_controls.turnspeedyaw, "turn yaw speed", ID_TURNSPEEDYAW, 30, 600, 10 );
 	Controls_InitSlider( &s_controls.turnspeedpitch, "turn pitch speed", ID_TURNSPEEDPITCH, 30, 600, 10 );
-	Controls_InitSlider( &s_controls.twistsens, "twist sens %", ID_TWISTSENS, 70, 200, 10 );
-	Controls_InitSlider( &s_controls.twistoffset, "twist offset (deg)", ID_TWISTOFFSET, -45, 45, 1 );
+	Controls_InitSlider( &s_controls.inneryaw, "yaw dead zone %", ID_INNERYAW, 0, 90, 1 );
+	Controls_InitSlider( &s_controls.innerpitch, "pitch dead zone %", ID_INNERPITCH, 0, 90, 1 );
+	Controls_InitSlider( &s_controls.turnzoom, "zoom turn speed %", ID_TURNZOOM, 0, 100, 1 );
+	Controls_InitSlider( &s_controls.twistsensleft, "left twist sens %", ID_TWISTSENSLEFT, 70, 200, 10 );
+	Controls_InitSlider( &s_controls.twistoffsetleft, "left twist offset", ID_TWISTOFFSETLEFT, -45, 45, 1 );
+	Controls_InitSlider( &s_controls.twistsens, "right twist sens %", ID_TWISTSENS, 70, 200, 10 );
+	Controls_InitSlider( &s_controls.twistoffset, "right twist offset", ID_TWISTOFFSET, -45, 45, 1 );
 
 	Controls_InitAction( &s_controls.togglegyro, ID_TOGGLEGYRO );
 	Controls_InitAction( &s_controls.toggleaimassist, ID_TOGGLEAIMASSIST );
 	Controls_InitAction( &s_controls.turn180, ID_TURN180 );
 	Controls_InitAction( &s_controls.gyrorecenter, ID_GYRORECENTER );
+	Controls_InitAction( &s_controls.centerboth, ID_CENTERBOTH );
 
 	s_controls.name.generic.type	= MTYPE_PTEXT;
 	s_controls.name.generic.flags	= QMF_CENTER_JUSTIFY|QMF_INACTIVE;
@@ -1907,6 +1984,7 @@ static void Controls_MenuInit( void )
 
 	Menu_AddItem( &s_controls.menu, &s_controls.joycon );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrotab );
+	Menu_AddItem( &s_controls.menu, &s_controls.gyro2tab );
 	Menu_AddItem( &s_controls.menu, &s_controls.looking );
 	Menu_AddItem( &s_controls.menu, &s_controls.movement );
 	Menu_AddItem( &s_controls.menu, &s_controls.weapons );
@@ -1933,22 +2011,28 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.pointer );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyroenable );
 	Menu_AddItem( &s_controls.menu, &s_controls.wiiaim );
+	Menu_AddItem( &s_controls.menu, &s_controls.crossaim );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsensyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsenspitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnspeedyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnspeedpitch );
-	Menu_AddItem( &s_controls.menu, &s_controls.gyroinvert );
+	Menu_AddItem( &s_controls.menu, &s_controls.inneryaw );
+	Menu_AddItem( &s_controls.menu, &s_controls.innerpitch );
+	Menu_AddItem( &s_controls.menu, &s_controls.turnzoom );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyroyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyropitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrodeadzone );
 	Menu_AddItem( &s_controls.menu, &s_controls.twistleft );
 	Menu_AddItem( &s_controls.menu, &s_controls.twistright );
+	Menu_AddItem( &s_controls.menu, &s_controls.twistsensleft );
+	Menu_AddItem( &s_controls.menu, &s_controls.twistoffsetleft );
 	Menu_AddItem( &s_controls.menu, &s_controls.twistsens );
 	Menu_AddItem( &s_controls.menu, &s_controls.twistoffset );
 	Menu_AddItem( &s_controls.menu, &s_controls.togglegyro );
 	Menu_AddItem( &s_controls.menu, &s_controls.toggleaimassist );
 	Menu_AddItem( &s_controls.menu, &s_controls.turn180 );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrorecenter );
+	Menu_AddItem( &s_controls.menu, &s_controls.centerboth );
 
 	Menu_AddItem( &s_controls.menu, &s_controls.alwaysrun );
 	Menu_AddItem( &s_controls.menu, &s_controls.run );

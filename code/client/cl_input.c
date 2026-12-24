@@ -269,9 +269,6 @@ void IN_Button15Up(void) {IN_KeyUp(&in_buttons[15]);}
 
 void IN_CenterView (void) {
 	cl.viewangles[PITCH] = -SHORT2ANGLE(cl.snap.ps.delta_angles[PITCH]);
-#ifdef __SWITCH__
-	Cbuf_AddText( "gyrorecenter\n" ); // the wii-style turning pointer too
-#endif
 }
 
 
@@ -913,6 +910,117 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 CL_FinishMove
 ==============
 */
+float cl_pointerX = 0.0f, cl_pointerY = 0.0f;
+float cl_pointerFovX = 90.0f, cl_pointerFovY = 60.0f;
+float cl_pointerCrossX = 0.0f, cl_pointerCrossY = 0.0f;
+vec3_t cl_pointerAim;
+qboolean cl_pointerActive;
+
+static cvar_t *cl_pointerFreeAim;
+
+#define	POINTER_SCREEN	0.9f	// the crosshair stops this far out, so it stays visible
+#define	POINTER_PITCH	87.0f	// as far up or down as a player can look
+
+static qboolean CL_PointerAiming( void ) {
+	const playerState_t	*ps = &cl.snap.ps;
+
+	if ( !cl_pointerFreeAim->integer || !Cvar_VariableIntegerValue( "in_gyromouse" ) ) {
+		return qfalse;
+	}
+	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying
+		|| Cvar_VariableIntegerValue( "cg_thirdPerson" ) ) {
+		return qfalse;
+	}
+	// not when dead, spectating, following or at the intermission
+	return ps->pm_type == PM_NORMAL && !( ps->pm_flags & PMF_FOLLOW );
+}
+
+/*
+=================
+CL_PointerOffset
+
+How far the aim is turned from a view at this pitch for a shot to go through
+the point x, y of the screen (-1 to 1 from the middle, right and down positive).
+=================
+*/
+void CL_PointerOffset( float pitch, float x, float y, float fovX, float fovY, vec3_t out ) {
+	vec3_t	view, aim, axis[3], dir;
+	int		i;
+
+	VectorSet( view, pitch, 0.0f, 0.0f );
+	AnglesToAxis( view, axis );
+	for ( i = 0; i < 3; i++ ) {	// axis[1] is left
+		dir[i] = axis[0][i]
+			- x * tan( DEG2RAD( fovX * 0.5f ) ) * axis[1][i]
+			- y * tan( DEG2RAD( fovY * 0.5f ) ) * axis[2][i];
+	}
+	vectoangles( dir, aim );
+
+	if ( dir[0] <= 0.0f ) {
+		// past straight up or down
+		aim[PITCH] = dir[2] > 0.0f ? -POINTER_PITCH : POINTER_PITCH;
+		aim[YAW] = 0.0f;
+	}
+
+	out[PITCH] = Com_Clamp( -POINTER_PITCH, POINTER_PITCH, AngleNormalize180( aim[PITCH] ) ) - pitch;
+	out[YAW] = AngleNormalize180( aim[YAW] );
+	out[ROLL] = 0.0f;
+}
+
+/*
+=================
+CL_PointerAim
+
+cl.viewangles is where the player is looking. With a pointer aim the command
+sent to the game holds where the crosshair is instead, so shots go there on
+any server. The view is turned back when it is drawn (cl_cgame.c).
+=================
+*/
+static void CL_PointerAim( usercmd_t *cmd ) {
+	float	x, y, delta, pitch, f, r, nf, nr, s, c, max;
+
+	cl_pointerActive = CL_PointerAiming();
+	if ( !cl_pointerActive ) {
+		VectorClear( cl_pointerAim );
+		cl_pointerCrossX = cl_pointerCrossY = 0.0f;
+		return;
+	}
+
+	// a paused view isn't moving, so leave the aim where it was
+	if ( !cl_paused->integer ) {
+		x = Com_Clamp( -1.0f, 1.0f, cl_pointerX ) * POINTER_SCREEN;
+		y = Com_Clamp( -1.0f, 1.0f, cl_pointerY ) * POINTER_SCREEN;
+
+		delta = SHORT2ANGLE( cl.snap.ps.delta_angles[PITCH] );
+		pitch = AngleNormalize180( cl.viewangles[PITCH] + delta );
+		if ( fabs( pitch ) > POINTER_PITCH ) {
+			cl.viewangles[PITCH] += Com_Clamp( -POINTER_PITCH, POINTER_PITCH, pitch ) - pitch;
+			pitch = Com_Clamp( -POINTER_PITCH, POINTER_PITCH, pitch );
+		}
+
+		CL_PointerOffset( pitch, x, y, cl_pointerFovX, cl_pointerFovY, cl_pointerAim );
+		cl_pointerCrossX = x;
+		cl_pointerCrossY = y;
+	}
+
+	cmd->angles[PITCH] = ANGLE2SHORT( cl.viewangles[PITCH] + cl_pointerAim[PITCH] );
+	cmd->angles[YAW] = ANGLE2SHORT( cl.viewangles[YAW] + cl_pointerAim[YAW] );
+
+	// walking stays relative to the view, not to the crosshair
+	f = cmd->forwardmove;
+	r = cmd->rightmove;
+	if ( f != 0.0f || r != 0.0f ) {
+		s = sin( DEG2RAD( cl_pointerAim[YAW] ) );
+		c = cos( DEG2RAD( cl_pointerAim[YAW] ) );
+		nf = f * c - r * s;
+		nr = f * s + r * c;
+		// the biggest of the two sets the speed, so keep it the same size
+		max = MAX( fabs( f ), fabs( r ) ) / MAX( fabs( nf ), fabs( nr ) );
+		cmd->forwardmove = ClampChar( (int)floor( nf * max + 0.5f ) );
+		cmd->rightmove = ClampChar( (int)floor( nr * max + 0.5f ) );
+	}
+}
+
 void CL_FinishMove( usercmd_t *cmd ) {
 	int		i;
 
@@ -926,6 +1034,8 @@ void CL_FinishMove( usercmd_t *cmd ) {
 	for (i=0 ; i<3 ; i++) {
 		cmd->angles[i] = ANGLE2SHORT(cl.viewangles[i]);
 	}
+
+	CL_PointerAim( cmd );
 }
 
 
@@ -1362,6 +1472,7 @@ void CL_InitInput( void ) {
 
 	Cmd_AddCommand ("turn180", IN_Turn180_f);
 	Cmd_AddCommand ("toggleaimassist", CL_ToggleAimAssist_f);
+	cl_pointerFreeAim = Cvar_Get( "in_gyromouse_freeaim", "0", CVAR_ARCHIVE );
 	cl_turn180time = Cvar_Get ("cl_turn180time", "150", CVAR_ARCHIVE);
 	cl_aimAssist = Cvar_Get ("cl_aimAssist", "0", CVAR_ARCHIVE);
 	cl_aimAssistAngle = Cvar_Get ("cl_aimAssistAngle", "15", CVAR_ARCHIVE);

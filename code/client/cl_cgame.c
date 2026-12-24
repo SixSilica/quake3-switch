@@ -402,6 +402,206 @@ static int	FloatAsInt( float f ) {
 
 /*
 ====================
+Wii-style aiming: the game draws the view along the aim (cl_input.c). Turn the
+camera back to where the player is looking, move the crosshair to where the
+aim is and point the gun at it.
+====================
+*/
+#define	MAX_POINTER_HELD	32
+
+static refEntity_t	pointerHeld[MAX_POINTER_HELD];	// the view weapon, until the camera is known
+static int			numPointerHeld;
+static int			drawCrosshairHandle = -1;
+
+static qboolean CL_PointerTurned( void ) {
+	return cl_pointerAim[PITCH] != 0.0f || cl_pointerAim[YAW] != 0.0f;
+}
+
+// "in" looks along the aim. "keep" is how much of that turn to leave in: 0 is the view
+static void CL_PointerAxis( vec3_t in[3], float keep, vec3_t out[3] ) {
+	vec3_t	angles, level[3];
+
+	vectoangles( in[0], angles );
+	angles[PITCH] = AngleNormalize180( angles[PITCH] );
+	angles[ROLL] = 0.0f;
+	AnglesToAxis( angles, level );
+	angles[ROLL] = RAD2DEG( atan2( DotProduct( in[1], level[2] ), DotProduct( in[1], level[1] ) ) );
+
+	angles[PITCH] -= ( 1.0f - keep ) * cl_pointerAim[PITCH];
+	angles[YAW] -= ( 1.0f - keep ) * cl_pointerAim[YAW];
+	AnglesToAxis( angles, out );
+}
+
+// what was at "in" relative to the axis "from", placed the same relative to "to"
+static void CL_PointerRemap( const vec3_t in, vec3_t from[3], vec3_t to[3], vec3_t out ) {
+	float	a = DotProduct( in, from[0] );
+	float	b = DotProduct( in, from[1] );
+	float	c = DotProduct( in, from[2] );
+	int		i;
+
+	for ( i = 0; i < 3; i++ ) {
+		out[i] = a * to[0][i] + b * to[1][i] + c * to[2][i];
+	}
+}
+
+static void CL_PointerAddEntity( const refEntity_t *ent ) {
+	int		i;
+
+	if ( CL_PointerTurned() && numPointerHeld < MAX_POINTER_HELD ) {
+		if ( ent->renderfx & RF_FIRST_PERSON ) {
+			pointerHeld[numPointerHeld++] = *ent;
+			return;
+		}
+		// the lightning gun's beam starts at the muzzle but isn't marked
+		if ( ent->reType == RT_LIGHTNING ) {
+			for ( i = 0; i < numPointerHeld; i++ ) {
+				if ( DistanceSquared( ent->origin, pointerHeld[i].origin ) < 1.0f ) {
+					pointerHeld[numPointerHeld++] = *ent;
+					return;
+				}
+			}
+		}
+	}
+
+	re.AddRefEntityToScene( ent );
+}
+
+// the menus' red cursor, at the same size, where the shots go
+static void CL_PointerCursor( const refdef_t *fd ) {
+	float	size, x, y;
+
+	if ( !cl_pointerActive || ( Key_GetCatcher( ) & KEYCATCH_UI )
+		|| !Cvar_VariableIntegerValue( "cg_draw2D" ) ) {
+		return;
+	}
+
+	size = 32.0f * cls.glconfig.vidHeight / 480.0f;
+	x = fd->x + fd->width * 0.5f * ( 1.0f + cl_pointerCrossX ) - size * 0.5f;
+	y = fd->y + fd->height * 0.5f * ( 1.0f + cl_pointerCrossY ) - size * 0.5f;
+
+	re.SetColor( NULL );
+	re.DrawStretchPic( x, y, size, size, 0, 0, 1, 1, re.RegisterShaderNoMip( "menu/art/3_cursor2" ) );
+}
+
+// Zooming narrows the view around its middle. Turn the view as it does, so what
+// is under the crosshair stays there and the zoom closes in on it
+static void CL_PointerZoom( const refdef_t *fd ) {
+	vec3_t	angles, offset;
+	float	pitch, view;
+	int		i;
+
+	// the underwater wobble changes the fov too, but only very slightly
+	if ( !cl_pointerActive || cl_paused->integer || cl_pointerFovX <= 0.0f
+		|| fabs( fd->fov_x - cl_pointerFovX ) < 0.5f ) {
+		return;
+	}
+
+	vectoangles( fd->viewaxis[0], angles );	// where the aim is
+	pitch = AngleNormalize180( angles[PITCH] );
+
+	view = pitch - cl_pointerAim[PITCH];
+	for ( i = 0; i < 30; i++ ) {
+		CL_PointerOffset( view, cl_pointerCrossX, cl_pointerCrossY, fd->fov_x, fd->fov_y, offset );
+		view = pitch - offset[PITCH];
+	}
+
+	cl.viewangles[PITCH] += cl_pointerAim[PITCH] - offset[PITCH];
+	cl.viewangles[YAW] += AngleSubtract( cl_pointerAim[YAW], offset[YAW] );
+	VectorCopy( offset, cl_pointerAim );
+}
+
+static void CL_PointerRenderScene( const refdef_t *fd ) {
+	static cvar_t	*gunFollow;
+	refdef_t	view;
+	vec3_t		aimAxis[3], gunAxis[3], posAxis[3];
+	vec3_t		pivot, moved, offset, turned;
+	float		follow;
+	int			i, j;
+
+	// HUD models are drawn with their own little scenes
+	if ( fd->rdflags & RDF_NOWORLDMODEL ) {
+		re.RenderScene( fd );
+		return;
+	}
+
+	CL_PointerZoom( fd );
+	cl_pointerFovX = fd->fov_x;
+	cl_pointerFovY = fd->fov_y;
+
+	view = *fd;
+	if ( CL_PointerTurned() ) {
+		for ( i = 0; i < 3; i++ ) {
+			VectorCopy( fd->viewaxis[i], aimAxis[i] );
+		}
+		CL_PointerAxis( aimAxis, 0.0f, view.viewaxis );
+
+		// the gun turns to the aim around the grip, and leans part of the way over
+		if ( !gunFollow ) {
+			// only once: each Cvar_Get of an archived cvar makes the config save again
+			gunFollow = Cvar_Get( "in_gyromouse_gunfollow", "1", CVAR_ARCHIVE );
+		}
+		follow = Com_Clamp( 0.0f, 1.0f, gunFollow->value );
+		CL_PointerAxis( aimAxis, follow, gunAxis );
+		CL_PointerAxis( aimAxis, follow * 0.35f, posAxis );
+
+		for ( i = 0; i < 3; i++ ) {
+			// roughly the grip: forward, right and down from the eyes
+			pivot[i] = 12.0f * aimAxis[0][i] - 6.0f * aimAxis[1][i] - 8.0f * aimAxis[2][i];
+		}
+		CL_PointerRemap( pivot, aimAxis, posAxis, moved );
+
+		for ( i = 0; i < numPointerHeld; i++ ) {
+			refEntity_t	ent = pointerHeld[i];
+
+			VectorSubtract( ent.origin, fd->vieworg, offset );
+			if ( ent.reType == RT_SPRITE ) {
+				// screen effects stay in front of the camera
+				CL_PointerRemap( offset, aimAxis, view.viewaxis, turned );
+				VectorAdd( fd->vieworg, turned, ent.origin );
+			} else {
+				VectorSubtract( offset, pivot, offset );
+				CL_PointerRemap( offset, aimAxis, gunAxis, turned );
+				VectorAdd( fd->vieworg, moved, ent.origin );
+				VectorAdd( ent.origin, turned, ent.origin );
+			}
+
+			if ( ent.reType != RT_LIGHTNING ) {	// its other end stays on the target
+				for ( j = 0; j < 3; j++ ) {
+					CL_PointerRemap( pointerHeld[i].axis[j], aimAxis, gunAxis, ent.axis[j] );
+				}
+				VectorCopy( ent.origin, ent.oldorigin );
+			}
+			re.AddRefEntityToScene( &ent );
+		}
+	}
+	numPointerHeld = 0;
+
+	re.RenderScene( &view );
+	CL_PointerCursor( &view );
+}
+
+static void CL_PointerRespatialize( int entityNum, const vec3_t origin, vec3_t axis[3], int inwater ) {
+	vec3_t	view[3];
+
+	if ( CL_PointerTurned() ) {
+		CL_PointerAxis( axis, 0.0f, view );
+		S_Respatialize( entityNum, origin, view, inwater );
+		return;
+	}
+	S_Respatialize( entityNum, origin, axis, inwater );
+}
+
+// cg_drawCrosshair is read every frame; hand the game a zero while the cursor
+// stands in for its crosshair, without touching the player's setting
+static void CL_PointerCrosshair( vmCvar_t *cvar ) {
+	if ( !cvar || cvar->handle != drawCrosshairHandle ) {
+		return;
+	}
+	cvar->integer = cl_pointerActive ? 0 : Cvar_VariableIntegerValue( "cg_drawCrosshair" );
+}
+
+/*
+====================
 CL_CgameSystemCalls
 
 The cgame module is making a system call
@@ -419,9 +619,13 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return Sys_Milliseconds();
 	case CG_CVAR_REGISTER:
 		Cvar_Register( VMA(1), VMA(2), VMA(3), args[4] ); 
+		if ( args[1] && !Q_stricmp( VMA(2), "cg_drawCrosshair" ) ) {
+			drawCrosshairHandle = ((vmCvar_t *)VMA(1))->handle;
+		}
 		return 0;
 	case CG_CVAR_UPDATE:
 		Cvar_Update( VMA(1) );
+		CL_PointerCrosshair( VMA(1) );
 		return 0;
 	case CG_CVAR_SET:
 		Cvar_SetSafe( VMA(1), VMA(2) );
@@ -521,7 +725,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		S_UpdateEntityPosition( args[1], VMA(2) );
 		return 0;
 	case CG_S_RESPATIALIZE:
-		S_Respatialize( args[1], VMA(2), VMA(3), args[4] );
+		CL_PointerRespatialize( args[1], VMA(2), VMA(3), args[4] );
 		return 0;
 	case CG_S_REGISTERSOUND:
 		return S_RegisterSound( VMA(1), args[2] );
@@ -543,10 +747,11 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		re.RegisterFont( VMA(1), args[2], VMA(3));
 		return 0;
 	case CG_R_CLEARSCENE:
+		numPointerHeld = 0;
 		re.ClearScene();
 		return 0;
 	case CG_R_ADDREFENTITYTOSCENE:
-		re.AddRefEntityToScene( VMA(1) );
+		CL_PointerAddEntity( VMA(1) );
 		return 0;
 	case CG_R_ADDPOLYTOSCENE:
 		re.AddPolyToScene( args[1], args[2], VMA(3), 1 );
@@ -563,7 +768,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		re.AddAdditiveLightToScene( VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;
 	case CG_R_RENDERSCENE:
-		re.RenderScene( VMA(1) );
+		CL_PointerRenderScene( VMA(1) );
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMA(1) );

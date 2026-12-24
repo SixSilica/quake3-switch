@@ -277,6 +277,11 @@ static sfxHandle_t PlayerSettings_MenuKey( int key ) {
 	if( key == K_MOUSE2 || key == K_ESCAPE ) {
 		PlayerSettings_SaveChanges();
 	}
+	// right from Back goes to Model, across the bottom of the screen
+	if( ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) && Menu_ItemAtCursor( &s_playersettings.menu ) == &s_playersettings.back ) {
+		Menu_SetCursorToItem( &s_playersettings.menu, &s_playersettings.model );
+		return menu_move_sound;
+	}
 	return Menu_DefaultKey( &s_playersettings.menu, key );
 }
 

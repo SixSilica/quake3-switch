@@ -63,7 +63,9 @@ extern float cl_gyroTurnYaw, cl_gyroTurnPitch; // degrees, applied straight to t
 
 static cvar_t *in_gyromouse_mode      = NULL; // 0 = normal, 1 = pointer style: the further off centre, the faster it turns
 static cvar_t *in_gyromouse_edge      = NULL; // pointer style: degrees from centre to the edge of the screen
-static cvar_t *in_gyromouse_inner     = NULL; // pointer style: percent of that around the centre that does not turn
+static cvar_t *in_gyromouse_inner_yaw       = NULL; // percent of the way to the edge that does not turn
+static cvar_t *in_gyromouse_inner_pitch     = NULL;
+static cvar_t *in_gyromouse_zoomscale       = NULL; // turn speed while zoomed, as a fraction of normal
 static cvar_t *in_gyromouse_turnspeed_yaw   = NULL; // pointer style: turn speed at the edge, degrees per second
 static cvar_t *in_gyromouse_turnspeed_pitch = NULL;
 static cvar_t *in_gyromouse_turnsens_yaw    = NULL; // pointer style: 2 = half the movement reaches the edge
@@ -74,8 +76,9 @@ static cvar_t *in_twist_left   = NULL; // 1 = twisting the left Joy-Con turns yo
 static cvar_t *in_twist_right  = NULL; // 1 = twisting the right Joy-Con turns you
 static cvar_t *in_twist_angle  = NULL; // degrees of twist that count; negative flips the direction, 0 = off
 static cvar_t *in_twist_debug  = NULL;
-static cvar_t *in_twist_sens   = NULL; // 2 = half the twist is needed
-static cvar_t *in_twist_offset = NULL; // degrees the twist centre is turned counter-clockwise (the wrist's resting position)
+static cvar_t *in_twist_sens[2]   = { NULL, NULL }; // left, right Joy-Con: 2 = half the twist is needed
+static cvar_t *in_twist_offset[2] = { NULL, NULL }; // degrees the twist centre is turned toward the wrist's resting position
+                                                    // (counter-clockwise for the right, mirrored for the left)
 static cvar_t *in_joycon_aim_angle = NULL; // tilts the Joy-Con laser from its long axis towards the buttons
 static cvar_t *in_twist_speed  = NULL; // turn speed at the twist angle, degrees per second; grows the further you twist
 static cvar_t *in_flick_speed_left  = NULL; // degrees per second a flick has to reach
@@ -781,6 +784,27 @@ static void IN_ProcessLeftStick( int rawX, int rawY, int *outX, int *outY )
 
 /*
 ===============
+IN_CentreMenuCursor
+===============
+*/
+static void IN_CentreMenuCursor( void )
+{
+	const float vw = (float)cls.glconfig.vidWidth;
+	const float vh = (float)cls.glconfig.vidHeight;
+	float bias = 0.0f;
+
+	// on a wide screen the menu's cursor can also reach into the side bars
+	if ( vh > 0.0f && vw * 480.0f > vh * 640.0f ) {
+		bias = 0.5f * ( vw - vh * ( 640.0f / 480.0f ) ) / ( vh / 480.0f );
+	}
+
+	// to the top left corner and from there to the middle
+	CL_MouseEvent( -4096, -4096, in_eventTime );
+	CL_MouseEvent( (int)( 320.0f + bias + 0.5f ), 240, in_eventTime );
+}
+
+/*
+===============
 IN_RepeatWhileHeld
 
 Sends a key (or a typed character) again while a button stays held: after
@@ -978,14 +1002,22 @@ static void IN_GamepadMove( void )
 			Com_QueueEvent( in_eventTime, SE_MOUSE, mousedx / 4096, mousedy / 4096, 0, NULL );
 
 		// NOTE: A-B and X-Y are swapped in switch-sdl2, so keep this in mind when reading this code
-		// Same as the console: A is enter (it uses whatever is highlighted), X is backspace,
-		// and B goes back. (While the console is open it handles these itself.)
+		// Same as the console: A is enter (it uses whatever is highlighted) and B goes back.
+		// X deletes while a text box is highlighted (the menu says so), and otherwise
+		// puts the Joy-Con pointer's cursor back in the middle, if the pointer is on.
+		// (While the console is open it handles these itself.)
+		const qboolean typing = Cvar_VariableIntegerValue( "nx_textfield" ) != 0;
 		if (changed[SDL_CONTROLLER_BUTTON_A])
 			Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE2, stick_state.buttons[SDL_CONTROLLER_BUTTON_A], 0, NULL );
 		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_B])
 			Com_QueueEvent( in_eventTime, SE_KEY, K_ENTER, stick_state.buttons[SDL_CONTROLLER_BUTTON_B], 0, NULL );
 		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_Y] && stick_state.buttons[SDL_CONTROLLER_BUTTON_Y])
-			Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
+		{
+			if (typing)
+				Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
+			else if (( Key_GetCatcher( ) & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "in_pointer" ))
+				IN_CentreMenuCursor( );
+		}
 
 		// Y to bring up console
 		if (changed[SDL_CONTROLLER_BUTTON_X])
@@ -1038,7 +1070,7 @@ static void IN_GamepadMove( void )
 			IN_RepeatWhileHeld( &armed[1], &next[1], stick_state.buttons[SDL_CONTROLLER_BUTTON_DPAD_DOWN], changed[SDL_CONTROLLER_BUTTON_DPAD_DOWN], K_DOWNARROW, qfalse );
 			IN_RepeatWhileHeld( &armed[2], &next[2], stick_state.buttons[SDL_CONTROLLER_BUTTON_DPAD_LEFT], changed[SDL_CONTROLLER_BUTTON_DPAD_LEFT], K_LEFTARROW, qfalse );
 			IN_RepeatWhileHeld( &armed[3], &next[3], stick_state.buttons[SDL_CONTROLLER_BUTTON_DPAD_RIGHT], changed[SDL_CONTROLLER_BUTTON_DPAD_RIGHT], K_RIGHTARROW, qfalse );
-			IN_RepeatWhileHeld( &armed[4], &next[4], stick_state.buttons[SDL_CONTROLLER_BUTTON_Y], changed[SDL_CONTROLLER_BUTTON_Y], CTRL('h'), qtrue );
+			IN_RepeatWhileHeld( &armed[4], &next[4], stick_state.buttons[SDL_CONTROLLER_BUTTON_Y] && typing, changed[SDL_CONTROLLER_BUTTON_Y], CTRL('h'), qtrue );
 		}
 	}
 	else
@@ -1512,6 +1544,8 @@ static void IN_PollTouch( void )
 			}
 			// the finger only points; the click happens when it lifts
 			IN_TouchCursor( tx / 1280.0f, ty / 720.0f, qtrue );
+			// lets the menu drag a slider under the finger
+			Cvar_Set( "nx_touch", "1" );
 		} else if ( menu && abs( tx - touchLastX ) + abs( ty - touchLastY ) >= 3 ) {
 			touchLastX = tx;
 			touchLastY = ty;
@@ -1519,6 +1553,7 @@ static void IN_PollTouch( void )
 		}
 	} else if ( touchHeld ) {
 		touchHeld = qfalse;
+		Cvar_Set( "nx_touch", "0" );
 		if ( menu && !touchSkipped ) {
 			// lets the menu treat a tap outside its frame as "back"
 			Cvar_Set( "nx_tap", "1" );
@@ -1918,8 +1953,9 @@ void IN_ProcessGyro( void )
   HidSixAxisSensorState states[GYRO_SAMPLES];
   const HidSixAxisSensorState *latest = NULL;
   double yawAngle = 0.0, pitchAngle = 0.0, elapsed = 0.0;
+  double elevAngle = 0.0; // how far the laser has tipped up, from gravity
   float yawCounts, pitchCounts;
-  qboolean menu;
+  qboolean menu, pointing;
   u32 style;
   int handle = -1;
   size_t count, i;
@@ -1927,8 +1963,13 @@ void IN_ProcessGyro( void )
 
   menu = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
 
-  if( menu || !in_gyromouse->integer || !in_gyromouse_mode->integer || clc.state != CA_ACTIVE ) {
+  // wii-style turning and wii-style aiming both use the pointer. It stays put
+  // while a menu is open in a match, so closing one doesn't move its centre
+  pointing = in_gyromouse_mode->integer || Cvar_VariableIntegerValue( "in_gyromouse_freeaim" );
+
+  if( !in_gyromouse->integer || !pointing || clc.state != CA_ACTIVE ) {
     gyroPtrX = gyroPtrY = 0.0f;
+    cl_pointerX = cl_pointerY = 0.0f;
   }
 
   if( !in_gyromouse->integer ) {
@@ -1994,7 +2035,10 @@ void IN_ProcessGyro( void )
       dt = 0.005;
 
     float w[3], yawRate, pitchRate;
+    float down[3];
+    const qboolean hadDown = gyroGrav.have;
 
+    VectorCopy( gyroGrav.down, down );
     IN_TrackGravity( st, (float)dt, &gyroGrav );
 
     w[0] = st->angular_velocity.x;
@@ -2014,6 +2058,13 @@ void IN_ProcessGyro( void )
            fabsf( gyroGrav.down[0] * gyroAim[0] + gyroGrav.down[1] * gyroAim[1] + gyroGrav.down[2] * gyroAim[2] ) > 0.9f )
         gyroHaveAim = IN_GyroTakeAim( gyroGrav.down, gyroAim );
       IN_GyroLaserRates( w, gyroGrav.down, gyroAim, &yawRate, &pitchRate );
+    }
+
+    // the laser's height can be read off gravity, so the pointer doesn't have to
+    // add up rotations for it, which would slowly move its centre
+    if ( hadDown && gyroGrav.have ) {
+      elevAngle += ( asinf( Com_Clamp( -1.0f, 1.0f, -DotProduct( gyroGrav.down, gyroAim ) ) )
+                   - asinf( Com_Clamp( -1.0f, 1.0f, -DotProduct( down, gyroAim ) ) ) ) / 6.2831853f;
     }
 
     pitchAngle += pitchRate * dt;
@@ -2038,6 +2089,22 @@ void IN_ProcessGyro( void )
 
   // angle is in turns; the speed cvars are per frame at 60fps, so the feel
   // matches what it was but no longer depends on the frame rate
+  if( pointing && clc.state == CA_ACTIVE ) {
+    const float edge = Com_Clamp( 5.0f, 90.0f, in_gyromouse_edge->value ) / 360.0f;
+    const float yawSign = in_gyromouse_yaw->value < 0.0f ? -1.0f : 1.0f;   // keeps the invert settings
+    const float pitchSign = in_gyromouse_pitch->value < 0.0f ? -1.0f : 1.0f;
+
+    gyroPtrX += (float)yawAngle * yawSign;
+    gyroPtrY += (float)( gyroGrav.have ? elevAngle : pitchAngle ) * pitchSign;
+    // like a laser dot it can leave the screen, and comes back where you point
+    gyroPtrX = Com_Clamp( -0.25f, 0.25f, gyroPtrX );
+    gyroPtrY = Com_Clamp( -0.25f, 0.25f, gyroPtrY );
+
+    // how far out the pointer is, 1 being the edge
+    cl_pointerX = gyroPtrX * in_gyromouse_turnsens_yaw->value / edge;
+    cl_pointerY = gyroPtrY * in_gyromouse_turnsens_pitch->value / edge;
+  }
+
   if( menu ) {
     pitchCounts = (float)( pitchAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_pitch_ui->value;
     yawCounts = (float)( yawAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_yaw_ui->value;
@@ -2051,42 +2118,60 @@ void IN_ProcessGyro( void )
 
       gyroUiX -= dx;
       gyroUiY -= dy;
-      if ( dx || dy )
+      if ( ( dx || dy ) && !touchHeld )
         Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
     }
-  } else if ( clc.state == CA_ACTIVE && in_gyromouse_mode->integer ) {
-    // pointer style: the controller moves an invisible pointer, and the view
-    // turns faster the closer the pointer gets to the edge of the screen
-    const float edge = Com_Clamp( 5.0f, 90.0f, in_gyromouse_edge->value ) / 360.0f;
-    const float inner = Com_Clamp( 0.0f, 90.0f, in_gyromouse_inner->value ) / 100.0f;
-    const float yawSign = in_gyromouse_yaw->value < 0.0f ? -1.0f : 1.0f;   // keeps the invert settings
-    const float pitchSign = in_gyromouse_pitch->value < 0.0f ? -1.0f : 1.0f;
-    float turn[2] = { 0.0f, 0.0f };
-    float x, y, r;
+  } else if ( clc.state == CA_ACTIVE && ( in_gyromouse_mode->integer || cl_pointerActive ) ) {
+    // pointer style: with wii-style turning the view turns faster the closer the
+    // pointer gets to the edge of the screen. With wii-style aiming the crosshair
+    // moves instead of the view
+    if ( in_gyromouse_mode->integer ) {
+      // the dead middle and the edge are ovals. The edge is as wide and tall as
+      // the yaw and pitch sensitivity make it, the middle as the dead zones do
+      const float innerYaw = Com_Clamp( 0.1f, 90.0f, in_gyromouse_inner_yaw->value ) / 100.0f;
+      const float innerPitch = Com_Clamp( 0.1f, 90.0f, in_gyromouse_inner_pitch->value ) / 100.0f;
+      const float x = cl_pointerX;
+      const float y = cl_pointerY;
+      const float r = sqrtf( x * x + y * y );
+      float turn[2] = { 0.0f, 0.0f };
 
-    gyroPtrX += (float)yawAngle * yawSign;
-    gyroPtrY += (float)pitchAngle * pitchSign;
-    // like a laser dot it can leave the screen, and comes back where you point
-    gyroPtrX = Com_Clamp( -0.25f, 0.25f, gyroPtrX );
-    gyroPtrY = Com_Clamp( -0.25f, 0.25f, gyroPtrY );
+      if ( r > 0.0f ) {
+        // how far the dead middle reaches in the direction of the pointer
+        const float a = x / ( r * innerYaw ), b = y / ( r * innerPitch );
+        const float inner = 1.0f / sqrtf( a * a + b * b );
 
-    // how far out the pointer is, 1 being the edge. The dead middle and the edge
-    // are ovals, as wide and tall as the yaw and pitch sensitivity make them
-    x = gyroPtrX * in_gyromouse_turnsens_yaw->value / edge;
-    y = gyroPtrY * in_gyromouse_turnsens_pitch->value / edge;
-    r = sqrtf( x * x + y * y );
+        if ( r > inner ) {
+          const float t = ( Com_Clamp( 0.0f, 1.0f, r ) - inner ) / ( 1.0f - inner );
+          float scale = t * t * (float)elapsed / r; // turns the way the pointer is
 
-    if ( r > inner ) {
-      const float t = ( Com_Clamp( 0.0f, 1.0f, r ) - inner ) / ( 1.0f - inner );
-      const float scale = t * t * (float)elapsed / r; // turns the way the pointer is
+          // zoomed in, use the zoom turn speed instead of the slowing by the
+          // zoom itself that CL_MouseMove gives all turning
+          if ( cl.cgameSensitivity > 0.001f && cl.cgameSensitivity < 0.999f ) {
+            scale *= Com_Clamp( 0.0f, 1.0f, in_gyromouse_zoomscale->value ) / cl.cgameSensitivity;
+          }
 
-      turn[0] = x * scale * in_gyromouse_turnspeed_yaw->value;
-      turn[1] = y * scale * in_gyromouse_turnspeed_pitch->value;
+          turn[0] = x * scale * in_gyromouse_turnspeed_yaw->value;
+          turn[1] = y * scale * in_gyromouse_turnspeed_pitch->value;
+        }
+      }
+
+      // right and down are positive here; the view turns left with positive yaw
+      cl_gyroTurnYaw -= turn[0];
+      cl_gyroTurnPitch += turn[1];
+
+      // without wii-style aiming the gyro also aims as usual, so small wrist
+      // movements move the view and turning it further keeps you turning
+      if ( !Cvar_VariableIntegerValue( "in_gyromouse_freeaim" ) ) {
+        pitchCounts = (float)( pitchAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_pitch->value;
+        yawCounts = (float)( yawAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_yaw->value;
+        // pitch the same way as the turning, whichever way the mouse pitch is set
+        if ( Cvar_VariableValue( "m_pitch" ) < 0.0f ) {
+          pitchCounts = -pitchCounts;
+        }
+        cl_gyroX += yawCounts;
+        cl_gyroY += pitchCounts;
+      }
     }
-
-    // right and down are positive here; the view turns left with positive yaw
-    cl_gyroTurnYaw -= turn[0];
-    cl_gyroTurnPitch += turn[1];
   } else if ( clc.state == CA_ACTIVE ) {
     pitchCounts = (float)( pitchAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_pitch->value;
     yawCounts = (float)( yawAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_yaw->value;
@@ -2153,9 +2238,9 @@ static void IN_GestureReset( int hand )
 }
 
 // degrees of twist that count, after the sensitivity setting
-static float IN_TwistLimit( void )
+static float IN_TwistLimit( int hand )
 {
-	return fabsf( in_twist_angle->value ) / Com_Clamp( 0.7f, 2.0f, in_twist_sens->value );
+	return fabsf( in_twist_angle->value ) / Com_Clamp( 0.7f, 2.0f, in_twist_sens[hand]->value );
 }
 
 static void IN_ProcessGestures( void )
@@ -2278,14 +2363,14 @@ static void IN_ProcessGestures( void )
 		// twist: how far the Joy-Con's left-right axis is tipped from level,
 		// which works however it is held
 		if ( twistOn && gs->grav.have ) {
-			const float limit = IN_TwistLimit( );
+			const float limit = IN_TwistLimit( hand );
 			const float release = limit - ( limit * 0.5f < 5.0f ? limit * 0.5f : 5.0f );
 			// positive = twisted right; negative in_twist_angle flips it
 			float deg = atan2f( gs->grav.down[0], sqrtf( gs->grav.down[1] * gs->grav.down[1] + gs->grav.down[2] * gs->grav.down[2] ) ) * 57.29578f;
 
 			// the resting wrist is already a little twisted: move the centre
 			// that way (mirrored for the left hand)
-			deg += hand ? in_twist_offset->value : -in_twist_offset->value;
+			deg += hand ? in_twist_offset[1]->value : -in_twist_offset[0]->value;
 
 			if ( in_twist_angle->value < 0.0f )
 				deg = -deg;
@@ -2305,7 +2390,7 @@ static void IN_ProcessGestures( void )
 		if ( gs->twist && twistTurns && in_gyromouse->integer && clc.state == CA_ACTIVE
 			&& !( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) )
 			&& hand == ( ( attrs & HidNpadAttribute_IsRightConnected ) ? 1 : 0 ) ) {
-			const float limit = IN_TwistLimit( );
+			const float limit = IN_TwistLimit( hand );
 			float over = fabsf( twistDeg ) - limit;
 			float speed;
 
@@ -2331,6 +2416,7 @@ static void IN_ProcessGestures( void )
 static void IN_GyroRecenter_f( void )
 {
 	gyroPtrX = gyroPtrY = 0.0f;
+	cl_pointerX = cl_pointerY = 0.0f;
 	gyroHaveAim = qfalse; // and take the laser again from how it is held now
 }
 
@@ -2482,7 +2568,7 @@ static void IN_ProcessPointer( void )
 	pointerRemX -= dx;
 	pointerRemY -= dy;
 
-	if ( dx || dy ) {
+	if ( ( dx || dy ) && !touchHeld ) {
 		Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
 	}
 }
@@ -2838,16 +2924,60 @@ void IN_Init( void *windowData )
 	in_gyromouse_pitch_ui = Cvar_Get( "in_gyromouse_pitch_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_yaw_ui = Cvar_Get( "in_gyromouse_yaw_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_deadzone = Cvar_Get( "in_gyromouse_deadzone", "0.005", CVAR_ARCHIVE );
-	in_gyromouse_mode = Cvar_Get( "in_gyromouse_mode", "0", CVAR_ARCHIVE );
+	in_gyromouse_mode = Cvar_Get( "in_gyromouse_mode", "1", CVAR_ARCHIVE );
 	in_gyromouse_edge = Cvar_Get( "in_gyromouse_edge", "30", CVAR_ARCHIVE );
-	in_gyromouse_inner = Cvar_Get( "in_gyromouse_inner", "25", CVAR_ARCHIVE );
-	in_gyromouse_turnspeed_yaw = Cvar_Get( "in_gyromouse_turnspeed_yaw", "180", CVAR_ARCHIVE );
-	in_gyromouse_turnspeed_pitch = Cvar_Get( "in_gyromouse_turnspeed_pitch", "180", CVAR_ARCHIVE );
-	in_gyromouse_turnsens_yaw = Cvar_Get( "in_gyromouse_turnsens_yaw", "1", CVAR_ARCHIVE );
-	in_gyromouse_turnsens_pitch = Cvar_Get( "in_gyromouse_turnsens_pitch", "1", CVAR_ARCHIVE );
+	in_gyromouse_inner_yaw = Cvar_Get( "in_gyromouse_inner_yaw", "26", CVAR_ARCHIVE );
+	in_gyromouse_inner_pitch = Cvar_Get( "in_gyromouse_inner_pitch", "26", CVAR_ARCHIVE );
+	in_gyromouse_zoomscale = Cvar_Get( "in_gyromouse_zoomscale", "0.78", CVAR_ARCHIVE );
+	in_gyromouse_turnspeed_yaw = Cvar_Get( "in_gyromouse_turnspeed_yaw", "260", CVAR_ARCHIVE );
+	in_gyromouse_turnspeed_pitch = Cvar_Get( "in_gyromouse_turnspeed_pitch", "260", CVAR_ARCHIVE );
+	in_gyromouse_turnsens_yaw = Cvar_Get( "in_gyromouse_turnsens_yaw", "0.8", CVAR_ARCHIVE );
+	in_gyromouse_turnsens_pitch = Cvar_Get( "in_gyromouse_turnsens_pitch", "0.8", CVAR_ARCHIVE );
+	if ( Cvar_Get( "nx_turndefaults", "0", CVAR_ARCHIVE )->integer < 3 ) {
+		// move a config still on earlier defaults across, once
+		cvar_t *const sens[2] = { in_gyromouse_turnsens_yaw, in_gyromouse_turnsens_pitch };
+		cvar_t *const speed[2] = { in_gyromouse_turnspeed_yaw, in_gyromouse_turnspeed_pitch };
+		cvar_t *const inner[2] = { in_gyromouse_inner_yaw, in_gyromouse_inner_pitch };
+		const int done = Cvar_VariableIntegerValue( "nx_turndefaults" );
+		const char *oldInner = Cvar_VariableString( "in_gyromouse_inner" );
+		int i;
 
-	in_twist_left = Cvar_Get( "in_twist_left", "1", CVAR_ARCHIVE );
-	in_twist_right = Cvar_Get( "in_twist_right", "1", CVAR_ARCHIVE );
+		// the one dead zone setting became one for yaw and one for pitch
+		if ( oldInner[0] && !done ) {
+			Cvar_Set( "in_gyromouse_inner_yaw", oldInner );
+			Cvar_Set( "in_gyromouse_inner_pitch", oldInner );
+		}
+		for ( i = 0; i < 2; i++ ) {
+			// the default sensitivity was 1, then 3, then 1 again
+			if ( sens[i]->value == 1.0f || ( done < 2 && sens[i]->value == 3.0f ) ) {
+				Cvar_Set( sens[i]->name, "0.8" );
+			}
+			if ( done < 2 && ( speed[i]->value == 300.0f || speed[i]->value == 180.0f ) ) {
+				Cvar_SetValue( speed[i]->name, 260 );
+			}
+			if ( inner[i]->value == ( done < 2 ? 25.0f : 16.0f ) ) {
+				Cvar_SetValue( inner[i]->name, 26 );
+			}
+		}
+		if ( done < 2 ) {
+			if ( fabsf( in_gyromouse_zoomscale->value - 0.2f ) < 0.001f ) {
+				Cvar_SetValue( in_gyromouse_zoomscale->name, 0.78f );
+			}
+			if ( !in_gyromouse_mode->integer ) {
+				Cvar_Set( "in_gyromouse_mode", "1" );
+			}
+		}
+		Cvar_Set( "nx_turndefaults", "3" );
+	}
+
+	in_twist_left = Cvar_Get( "in_twist_left", "0", CVAR_ARCHIVE );
+	in_twist_right = Cvar_Get( "in_twist_right", "0", CVAR_ARCHIVE );
+	if ( !Cvar_Get( "nx_twistoff", "0", CVAR_ARCHIVE )->integer ) {
+		// twist turning used to be on by default: turn it off once
+		Cvar_Set( "in_twist_left", "0" );
+		Cvar_Set( "in_twist_right", "0" );
+		Cvar_Set( "nx_twistoff", "1" );
+	}
 	in_twist_angle = Cvar_Get( "in_twist_angle", "30", CVAR_ARCHIVE );
 	in_twist_debug = Cvar_Get( "in_twist_debug", "0", 0 );
 	in_twist_speed = Cvar_Get( "in_twist_speed", "196", CVAR_ARCHIVE );
@@ -2855,8 +2985,30 @@ void IN_Init( void *windowData )
 		// the old default was too fast
 		Cvar_SetValue( "in_twist_speed", 196 );
 	}
-	in_twist_offset = Cvar_Get( "in_twist_offset", "20", CVAR_ARCHIVE );
-	in_twist_sens = Cvar_Get( "in_twist_sens", "1", CVAR_ARCHIVE );
+	in_twist_sens[0] = Cvar_Get( "in_twist_sens_left", "1", CVAR_ARCHIVE );
+	in_twist_sens[1] = Cvar_Get( "in_twist_sens_right", "1", CVAR_ARCHIVE );
+	in_twist_offset[0] = Cvar_Get( "in_twist_offset_left", "15", CVAR_ARCHIVE );
+	in_twist_offset[1] = Cvar_Get( "in_twist_offset_right", "15", CVAR_ARCHIVE );
+	if ( !Cvar_Get( "nx_twistsplit", "0", CVAR_ARCHIVE )->integer ) {
+		// the one sensitivity and offset became one for each Joy-Con
+		const char *sens = Cvar_VariableString( "in_twist_sens" );
+		const char *offset = Cvar_VariableString( "in_twist_offset" );
+		int i;
+
+		// (an offset of 20 that was never converted is the old default)
+		if ( atof( offset ) == 20.0 && !Cvar_VariableIntegerValue( "nx_twistoffset" ) ) {
+			offset = "15";
+		}
+		for ( i = 0; i < 2; i++ ) {
+			if ( sens[0] ) {
+				Cvar_Set( in_twist_sens[i]->name, sens );
+			}
+			if ( offset[0] ) {
+				Cvar_Set( in_twist_offset[i]->name, offset );
+			}
+		}
+		Cvar_Set( "nx_twistsplit", "1" );
+	}
 	in_joycon_aim_angle = Cvar_Get( "in_joycon_aim_angle", "0", CVAR_ARCHIVE );
 	in_flick_speed_left = Cvar_Get( "in_flick_speed_left", "300", CVAR_ARCHIVE );
 	in_flick_speed_right = Cvar_Get( "in_flick_speed_right", "420", CVAR_ARCHIVE );

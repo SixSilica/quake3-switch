@@ -248,6 +248,7 @@ GRAPHICS OPTIONS MENU
 #define ID_SOUND		108
 #define ID_NETWORK		109
 #define ID_RATIO		110
+#define ID_FOV			111
 
 typedef struct {
 	menuframework_s	menu;
@@ -273,6 +274,7 @@ typedef struct {
 	menulist_s  	colordepth;
 	menulist_s  	geometry;
 	menulist_s  	filter;
+	menuslider_s	fov;
 	menutext_s		driverinfo;
 
 	menubitmap_s	apply;
@@ -846,11 +848,32 @@ void GraphicsOptions_MenuDraw (void)
 
 /*
 =================
+GraphicsOptions_FovEvent
+
+The field of view applies straight away, without "accept".
+=================
+*/
+static void GraphicsOptions_FovEvent( void* ptr, int event ) {
+	if( event == QM_ACTIVATED ) {
+		trap_Cvar_SetValue( "cg_fov", s_graphicsoptions.fov.curvalue );
+	}
+}
+
+
+/*
+=================
 GraphicsOptions_SetMenuItems
 =================
 */
 static void GraphicsOptions_SetMenuItems( void )
 {
+	// not set until a game has run means the game's default
+	s_graphicsoptions.fov.curvalue = (int)( trap_Cvar_VariableValue( "cg_fov" ) + 0.5f );
+	if ( s_graphicsoptions.fov.curvalue < 1 )
+	{
+		s_graphicsoptions.fov.curvalue = 90;
+	}
+
 	s_graphicsoptions.mode.curvalue =
 		GraphicsOptions_FindDetectedResolution( trap_Cvar_VariableValue( "r_mode" ) );
 
@@ -1217,6 +1240,19 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.filter.generic.x	    = 400;
 	s_graphicsoptions.filter.generic.y	    = y;
 	s_graphicsoptions.filter.itemnames      = filter_names;
+	y += BIGCHAR_HEIGHT+2;
+
+	// references/modifies "cg_fov"
+	s_graphicsoptions.fov.generic.type     = MTYPE_SLIDER;
+	s_graphicsoptions.fov.generic.name     = "Field of View:";
+	s_graphicsoptions.fov.generic.flags    = QMF_SMALLFONT;
+	s_graphicsoptions.fov.generic.id       = ID_FOV;
+	s_graphicsoptions.fov.generic.callback = GraphicsOptions_FovEvent;
+	s_graphicsoptions.fov.generic.x        = 400;
+	s_graphicsoptions.fov.generic.y        = y;
+	s_graphicsoptions.fov.minvalue         = 60;
+	s_graphicsoptions.fov.maxvalue         = 130;
+	s_graphicsoptions.fov.step             = 1;
 	y += 2*BIGCHAR_HEIGHT;
 
 	s_graphicsoptions.driverinfo.generic.type     = MTYPE_PTEXT;
@@ -1271,6 +1307,7 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.texturebits );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.filter );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.fov );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.driverinfo );
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.back );
