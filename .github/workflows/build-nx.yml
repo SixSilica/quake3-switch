@@ -39,3 +39,32 @@ jobs:
         with:
           name: ioquake3nx
           path: dist
+
+  # The badge in the README: the version from Makefile.nx, green if the build
+  # passed and red if it failed. It is kept in build.json on its own "badges"
+  # branch, so no commits are added to master
+  badge:
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/master' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Save the build badge
+        env:
+          RESULT: ${{ needs.build.result }}
+          TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^APP_VERSION[[:space:]]*:\{0,1\}=[[:space:]]*//p' Makefile.nx | tr -d '[:space:]')
+          color=red
+          if [ "$RESULT" = success ]; then color=brightgreen; fi
+          mkdir "$RUNNER_TEMP/badge"
+          cd "$RUNNER_TEMP/badge"
+          printf '{"schemaVersion":1,"label":"build","message":"%s","color":"%s"}\n' "$version" "$color" > build.json
+          git init -q
+          git add build.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Build badge"
+          # the branch only ever holds this one file, so it is replaced each time
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/badges

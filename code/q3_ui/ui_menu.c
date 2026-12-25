@@ -447,6 +447,8 @@ void UI_MainMenu( void ) {
 
 	if ( s_missingMap[0] ) {
 		UI_ConfirmMenu( "MISSING MAP", MissingMap_Draw, MissingMap_Action );
+		// a stray tap must not dismiss the question: it takes YES, NO or back
+		uis.activemenu->tapOutsideStays = qtrue;
 	}
 		
 }

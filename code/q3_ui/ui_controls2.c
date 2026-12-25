@@ -170,6 +170,7 @@ typedef struct
 #define ID_INNERPITCH		73
 #define ID_TURNZOOM		74
 #define ID_TURNDOTS		129
+#define ID_ZOOMPCT		130
 #define ID_SETTLE		126
 #define ID_GAPFILL		127
 #define ID_MOTIONINFO	128
@@ -269,6 +270,7 @@ typedef struct
 	menuslider_s		stickyaw;
 	menuslider_s		stickpitch;
 	menuslider_s		zoomscale;
+	menuslider_s		zoompct;
 	menuslider_s		gyroyaw;
 	menuslider_s		gyropitch;
 	menuslider_s		gyrodeadzone;
@@ -410,6 +412,7 @@ static configcvar_t g_configcvars[] =
 	{"in_gyromouse_gapfill",	0,		0},
 	{"in_gyromouse_info",	0,		0},
 	{"in_gyromouse_zoomscale",	0,		0},
+	{"cg_zoomfov",				0,		0},
 	{"in_twist_left",	0,					0},
 	{"in_twist_right",	0,					0},
 	{"in_twist_sens_left",	0,				0},
@@ -464,6 +467,7 @@ static menucommon_s *g_looking_controls[] = {
 	(menucommon_s *)&s_controls.gyrorecenter,
 	(menucommon_s *)&s_controls.centerboth,
 	(menucommon_s *)&s_controls.zoomview,
+	(menucommon_s *)&s_controls.zoompct,
 	(menucommon_s *)&s_controls.togglegyro,
 	(menucommon_s *)&s_controls.toggleaimassist,
 	(menucommon_s *)&s_controls.turn180,
@@ -999,12 +1003,42 @@ static float Controls_Value( char *name, qboolean defaults )
 	return defaults ? Controls_GetCvarDefault( name ) : Controls_GetCvarValue( name );
 }
 
+// the zoom slider is a percentage of the game's normal zoom (cg_zoomfov 22.5):
+// 200 makes things twice as big on screen as that does
+#define ZOOM_FOV_DEFAULT	22.5f
+#define ZOOM_PCT_MIN		20
+#define ZOOM_PCT_MAX		300
+
+static int	s_zoomLoaded;		// what the slider showed when it was read
+
+static float Controls_HalfTan( float fov )
+{
+	return tan( fov * M_PI / 360.0f );
+}
+
+static int Controls_ZoomPercent( float fov )
+{
+	if ( fov < 1 || fov > 160 )
+		fov = ZOOM_FOV_DEFAULT;
+	return Controls_Round( 100 * Controls_HalfTan( ZOOM_FOV_DEFAULT ) / Controls_HalfTan( fov ), ZOOM_PCT_MIN, ZOOM_PCT_MAX );
+}
+
+static float Controls_ZoomFov( int percent )
+{
+	if ( percent == 100 )
+		return ZOOM_FOV_DEFAULT;
+	return atan2( Controls_HalfTan( ZOOM_FOV_DEFAULT ) * 100 / percent, 1 ) * 360.0f / M_PI;
+}
+
 static void Controls_GetJoycon( qboolean defaults )
 {
 	s_controls.joythreshold.curvalue = Controls_Round( Controls_Value( "joy_threshold", defaults ) * 100, 5, 75 );
 	s_controls.stickyaw.curvalue     = Controls_Round( fabs( Controls_Value( "j_yaw", defaults ) ) / STICK_UNIT, 1, 40 );
 	s_controls.stickpitch.curvalue   = Controls_Round( fabs( Controls_Value( "j_pitch", defaults ) ) / STICK_UNIT, 1, 40 );
 	s_controls.zoomscale.curvalue    = Controls_Round( Controls_Value( "j_zoomScale", defaults ) * 100, 0, 100 );
+	s_controls.zoompct.curvalue      = Controls_ZoomPercent( Controls_Value( "cg_zoomfov", defaults ) );
+	if ( !defaults )
+		s_zoomLoaded = s_controls.zoompct.curvalue;
 
 	s_controls.gyroenable.curvalue   = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse", defaults ) );
 	s_controls.gyroyaw.curvalue      = Controls_Round( fabs( Controls_Value( "in_gyromouse_yaw", defaults ) ), 1, 60 );
@@ -1064,6 +1098,11 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "j_yaw", Controls_Signed( "j_yaw", s_controls.stickyaw.curvalue * STICK_UNIT, -1 ) );
 	trap_Cvar_SetValue( "j_pitch", Controls_Signed( "j_pitch", s_controls.stickpitch.curvalue * STICK_UNIT, 1 ) );
 	trap_Cvar_SetValue( "j_zoomScale", s_controls.zoomscale.curvalue / 100 );
+	// only when moved, so a cg_zoomfov typed into the console is left alone
+	if ( (int)s_controls.zoompct.curvalue != s_zoomLoaded ) {
+		s_zoomLoaded = s_controls.zoompct.curvalue;
+		trap_Cvar_SetValue( "cg_zoomfov", Controls_ZoomFov( s_zoomLoaded ) );
+	}
 
 	trap_Cvar_SetValue( "in_gyromouse", s_controls.gyroenable.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_yaw", Controls_Signed( "in_gyromouse_yaw", s_controls.gyroyaw.curvalue, -1 ) );
@@ -1487,6 +1526,7 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_STICKYAW:
 		case ID_STICKPITCH:
 		case ID_ZOOMSCALE:
+		case ID_ZOOMPCT:
 		case ID_GYROYAW:
 		case ID_GYROPITCH:
 		case ID_GYRODEADZONE:
@@ -1626,6 +1666,7 @@ static void Controls_MotionStatusBar( void *self )
 		case ID_TURNDOTS:		text = "wii-style turning: dots show how close you are to turning"; break;
 		case ID_SETTLE:		text = "wii-style turning: centers on you while held still"; break;
 		case ID_GAPFILL:	text = "puts back turning lost between samples"; break;
+		case ID_ZOOMPCT:	text = "100% is the normal zoom, higher zooms in further"; break;
 		default:			text = "shows what the connection is losing during a match"; break;
 	}
 	UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.76, text, UI_SMALLFONT|UI_CENTER, colorWhite );
@@ -2080,6 +2121,8 @@ static void Controls_MenuInit( void )
 	Controls_InitSlider( &s_controls.stickyaw, "stick yaw speed", ID_STICKYAW, 1, 40, 1 );
 	Controls_InitSlider( &s_controls.stickpitch, "stick pitch speed", ID_STICKPITCH, 1, 40, 1 );
 	Controls_InitSlider( &s_controls.zoomscale, "zoom look scale %", ID_ZOOMSCALE, 0, 100, 5 );
+	Controls_InitSlider( &s_controls.zoompct, "zoom %", ID_ZOOMPCT, ZOOM_PCT_MIN, ZOOM_PCT_MAX, 5 );
+	s_controls.zoompct.generic.statusbar = Controls_MotionStatusBar;
 
 	Controls_InitRadio( &s_controls.gyroenable, "gyro aiming", ID_GYROENABLE );
 	Controls_InitSlider( &s_controls.gyroyaw, "gyro yaw speed", ID_GYROYAW, 1, 60, 1 );
@@ -2184,6 +2227,7 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.freelook );
 	Menu_AddItem( &s_controls.menu, &s_controls.centerview );
 	Menu_AddItem( &s_controls.menu, &s_controls.zoomview );
+	Menu_AddItem( &s_controls.menu, &s_controls.zoompct );
 	Menu_AddItem( &s_controls.menu, &s_controls.joythreshold );
 	Menu_AddItem( &s_controls.menu, &s_controls.stickyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.stickpitch );
@@ -2267,6 +2311,9 @@ static void Controls_MenuInit( void )
 
 	trap_Cvar_VariableStringBuffer( "name", s_controls.name.string, 16 );
 	Q_CleanStr( s_controls.name.string );
+
+	// the game code registers this one, which may not have run yet
+	trap_Cvar_Register( NULL, "cg_zoomfov", "22.5", CVAR_ARCHIVE );
 
 	// initialize the configurable cvars
 	Controls_InitCvars();
