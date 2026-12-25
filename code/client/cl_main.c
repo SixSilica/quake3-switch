@@ -2295,6 +2295,29 @@ After receiving a valid game state, we valid the cgame and local zip files here
 and determine if we need to download them
 =================
 */
+/*
+=================
+CL_CheckMissingMap
+
+Called when downloading is off. Without the server's map the game can't load,
+so drop out here and let the menu offer to turn downloading on (cl_missingMap)
+=================
+*/
+static void CL_CheckMissingMap( void ) {
+  const char *mapname;
+
+  if ( com_sv_running->integer || clc.demoplaying )
+    return;
+
+  mapname = Info_ValueForKey( cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SERVERINFO ], "mapname" );
+  if ( !mapname[0] || FS_ReadFile( va( "maps/%s.bsp", mapname ), NULL ) > 0 )
+    return;
+
+  Cvar_Set( "cl_missingMap", mapname );
+  // the text is for menus that don't have the popup, such as a mod's
+  Com_Error( ERR_DROP, "You don't have the map %s. Turn on Automatic Downloading in Setup > Game Options and try again", mapname );
+}
+
 void CL_InitDownloads(void) {
   char missingfiles[1024];
 
@@ -2310,6 +2333,7 @@ void CL_InitDownloads(void) {
                   "You might not be able to join the game\n"
                   "Go to the setting menu to turn on autodownload, or get the file elsewhere\n\n", missingfiles );
     }
+    CL_CheckMissingMap();
   }
   else if ( FS_ComparePaks( clc.downloadList, sizeof( clc.downloadList ) , qtrue ) ) {
 

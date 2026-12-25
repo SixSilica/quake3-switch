@@ -84,6 +84,9 @@ static cvar_t *in_twist_speed  = NULL; // turn speed at the twist angle, degrees
 static cvar_t *in_flick_speed_left  = NULL; // degrees per second a flick has to reach
 static cvar_t *in_flick_speed_right = NULL;
 
+static cvar_t *in_gyromouse_settle = NULL;  // ease the centre over while held still
+static cvar_t *in_gyromouse_gapfill = NULL; // put back turning that samples missed
+static cvar_t *in_gyromouse_info = NULL;    // on-screen readout for the two above
 static cvar_t *in_gyromouse_deadzone = NULL; // resting drift to ignore, in turns per second
 static u64 gyroLastSample = 0;
 static qboolean gyroHaveLast = qfalse;
@@ -1945,6 +1948,103 @@ static float IN_JoyConTwistRate( const float w[3], const float down[3] )
 
 /*
 ===============
+Centre settling and gap filling
+
+Two extras for a weak wireless connection, each with its own switch, and a
+readout to see what they are doing (in_gyromouse_info).
+
+Gap filling: the sensor also keeps a running total of how far it has turned. If
+samples were missed or had to be made up, whatever that total has that adding up
+the samples does not is put back.
+
+Settling: with wii-style turning, a controller held still inside the dead middle
+has its centre eased to where it is being held, so small errors don't pile up.
+===============
+*/
+// MOTION-HELPERS-BEGIN
+#define MOTION_GAP_SEC		0.02	// a sample this long covers missing ones
+#define MOTION_MIN_FIX		0.002f	// turns; less than this is rounding
+#define MOTION_MAX_FIX		0.25f	// more than this in a frame is a glitch
+#define SETTLE_STILL_SEC	0.4f	// held still for this long first
+#define SETTLE_TIME_SEC		1.0f	// then most of the way there in about this
+
+static float gyroLastAngle[3];		// the running total at gyroLastSample
+static u32   gyroLastAttr;
+
+static struct {
+	int   lost;			// samples that were gone before they were read
+	int   gaps;			// samples that took much longer than usual
+	int   interpolated;	// samples the system made up
+	float recovered;	// degrees found by the running total
+	float settled;		// degrees the centre has been moved
+} motion;
+
+static void IN_MotionStart( const HidSixAxisSensorState *st )
+{
+	gyroLastAngle[0] = st->angle.x;
+	gyroLastAngle[1] = st->angle.y;
+	gyroLastAngle[2] = st->angle.z;
+	gyroLastAttr = st->attributes;
+}
+
+// sum is what the samples of this frame added up to, in turns. Returns qtrue
+// with the rest of the turning in missing when the running total shows more
+static qboolean IN_MotionMissing( const HidSixAxisSensorState *latest, const float sum[3],
+		qboolean suspect, qboolean reconnected, float missing[3] )
+{
+	const float now[3] = { latest->angle.x, latest->angle.y, latest->angle.z };
+	float size = 0.0f;
+	int i;
+
+	for ( i = 0; i < 3; i++ ) {
+		missing[i] = ( now[i] - gyroLastAngle[i] ) - sum[i];
+		size += missing[i] * missing[i];
+	}
+	size = sqrtf( size );
+
+	// only when something went wrong, so a good connection is left alone
+	return suspect && !reconnected && size > MOTION_MIN_FIX && size < MOTION_MAX_FIX;
+}
+
+// turn the gravity estimate by a rotation given in turns
+static void IN_MotionTurnGravity( float down[3], const float turns[3] )
+{
+	const float total = sqrtf( turns[0] * turns[0] + turns[1] * turns[1] + turns[2] * turns[2] ) * 6.2831853f;
+	const int steps = 1 + (int)( total / 0.02f );
+	int s;
+
+	for ( s = 0; s < steps; s++ ) {
+		const float wx = turns[0] * 6.2831853f / steps;
+		const float wy = turns[1] * 6.2831853f / steps;
+		const float wz = turns[2] * 6.2831853f / steps;
+		float d[3], len;
+
+		d[0] = down[0] - ( wy * down[2] - wz * down[1] );
+		d[1] = down[1] - ( wz * down[0] - wx * down[2] );
+		d[2] = down[2] - ( wx * down[1] - wy * down[0] );
+		len = sqrtf( d[0] * d[0] + d[1] * d[1] + d[2] * d[2] );
+		if ( len < 0.0001f )
+			return;
+		down[0] = d[0] / len;
+		down[1] = d[1] / len;
+		down[2] = d[2] / len;
+	}
+}
+
+// how much of the centre's offset is left after this frame: 1 leaves it alone.
+// x and y are the pointer, 1 being the edge; inner is the dead middle's size
+static float IN_MotionSettle( float x, float y, float innerX, float innerY, float still, float elapsed )
+{
+	const float a = x / innerX, b = y / innerY;
+
+	if ( still < SETTLE_STILL_SEC || a * a + b * b > 1.0f )
+		return 1.0f;
+	return expf( -elapsed / SETTLE_TIME_SEC );
+}
+// MOTION-HELPERS-END
+
+/*
+===============
 IN_ProcessGyro
 ===============
 */
@@ -1960,6 +2060,10 @@ void IN_ProcessGyro( void )
   int handle = -1;
   size_t count, i;
   u64 newest = 0;
+  float sum[3] = { 0.0f, 0.0f, 0.0f };   // turns, as the samples add up
+  float missing[3];
+  int processed = 0;
+  qboolean suspect = qfalse, reconnected = qfalse;
 
   menu = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
 
@@ -1974,6 +2078,7 @@ void IN_ProcessGyro( void )
 
   if( !in_gyromouse->integer ) {
     gyroHaveLast = qfalse;
+    cl_motionInfo[0][0] = cl_motionInfo[1][0] = '\0';
     return;
   }
 
@@ -2013,6 +2118,8 @@ void IN_ProcessGyro( void )
     gyroHaveAim = qfalse;
     gyroHandle = handle;
     gyroLastSample = newest;
+    if ( latest )
+      IN_MotionStart( latest );
     return;
   }
 
@@ -2031,6 +2138,17 @@ void IN_ProcessGyro( void )
       continue;
 
     dt = (double)st->delta_time * 1e-9;
+    processed++;
+    if ( dt > MOTION_GAP_SEC ) {
+      motion.gaps++;
+      suspect = qtrue;
+    }
+    if ( st->attributes & HidSixAxisSensorAttribute_IsInterpolated ) {
+      motion.interpolated++;
+      suspect = qtrue;
+    }
+    if ( ( st->attributes ^ gyroLastAttr ) & HidSixAxisSensorAttribute_IsConnected )
+      reconnected = qtrue;
     if ( dt <= 0.0 || dt > 0.05 )
       dt = 0.005;
 
@@ -2070,6 +2188,18 @@ void IN_ProcessGyro( void )
     pitchAngle += pitchRate * dt;
     yawAngle += yawRate * dt;
     elapsed += dt;
+    sum[0] += w[0] * dt;
+    sum[1] += w[1] * dt;
+    sum[2] += w[2] * dt;
+  }
+
+  // more went by than there were samples to read
+  if ( latest && newest - gyroLastSample > (u64)processed ) {
+    motion.lost += (int)( newest - gyroLastSample ) - processed;
+    suspect = qtrue;
+    // a long pause, such as loading: don't swing the view by what moved during it
+    if ( newest - gyroLastSample > 100 )
+      reconnected = qtrue;
   }
 
   gyroLastSample = newest;
@@ -2087,6 +2217,26 @@ void IN_ProcessGyro( void )
       yawAngle = pitchAngle = 0.0;
   }
 
+  // put back what the samples missed, if the running total knows about it
+  if ( latest && IN_MotionMissing( latest, sum, suspect, reconnected, missing ) ) {
+    float yaw = missing[1], pitch = missing[0];
+
+    motion.recovered += sqrtf( DotProduct( missing, missing ) ) * 360.0f;
+    if ( in_gyromouse_gapfill->integer ) {
+      if ( gyroGrav.have ) {
+        const float before = asinf( Com_Clamp( -1.0f, 1.0f, -DotProduct( gyroGrav.down, gyroAim ) ) );
+
+        IN_GyroLaserRates( missing, gyroGrav.down, gyroAim, &yaw, &pitch );
+        IN_MotionTurnGravity( gyroGrav.down, missing );
+        elevAngle += ( asinf( Com_Clamp( -1.0f, 1.0f, -DotProduct( gyroGrav.down, gyroAim ) ) ) - before ) / 6.2831853f;
+      }
+      yawAngle += yaw;
+      pitchAngle += pitch;
+    }
+  }
+  if ( latest )
+    IN_MotionStart( latest );
+
   // angle is in turns; the speed cvars are per frame at 60fps, so the feel
   // matches what it was but no longer depends on the frame rate
   if( pointing && clc.state == CA_ACTIVE ) {
@@ -2103,6 +2253,32 @@ void IN_ProcessGyro( void )
     // how far out the pointer is, 1 being the edge
     cl_pointerX = gyroPtrX * in_gyromouse_turnsens_yaw->value / edge;
     cl_pointerY = gyroPtrY * in_gyromouse_turnsens_pitch->value / edge;
+
+    // nothing turns inside the dead middle, so moving the centre there is unseen.
+    // Not with wii-style aiming, where holding off the middle is aiming
+    if ( in_gyromouse_settle->integer && in_gyromouse_mode->integer && !menu
+         && !Cvar_VariableIntegerValue( "in_gyromouse_freeaim" ) && gyroGrav.have ) {
+      const float keep = IN_MotionSettle( cl_pointerX, cl_pointerY,
+          Com_Clamp( 0.1f, 90.0f, in_gyromouse_inner_yaw->value ) / 100.0f,
+          Com_Clamp( 0.1f, 90.0f, in_gyromouse_inner_pitch->value ) / 100.0f,
+          gyroGrav.still, (float)elapsed );
+
+      motion.settled += sqrtf( gyroPtrX * gyroPtrX + gyroPtrY * gyroPtrY ) * ( 1.0f - keep ) * 360.0f;
+      gyroPtrX *= keep;
+      gyroPtrY *= keep;
+      cl_pointerX *= keep;
+      cl_pointerY *= keep;
+    }
+  }
+
+  if ( in_gyromouse_info->integer ) {
+    Com_sprintf( cl_motionInfo[0], sizeof( cl_motionInfo[0] ), "gyro: lost %d  gaps %d  made up %d  %s %.1f deg",
+        motion.lost, motion.gaps, motion.interpolated,
+        in_gyromouse_gapfill->integer ? "recovered" : "recoverable", motion.recovered );
+    Com_sprintf( cl_motionInfo[1], sizeof( cl_motionInfo[1] ), "center off %.1f, %.1f deg  settled %.1f deg",
+        gyroPtrX * 360.0f, gyroPtrY * 360.0f, motion.settled );
+  } else {
+    cl_motionInfo[0][0] = cl_motionInfo[1][0] = '\0';
   }
 
   if( menu ) {
@@ -2418,6 +2594,7 @@ static void IN_GyroRecenter_f( void )
 	gyroPtrX = gyroPtrY = 0.0f;
 	cl_pointerX = cl_pointerY = 0.0f;
 	gyroHaveAim = qfalse; // and take the laser again from how it is held now
+	memset( &motion, 0, sizeof( motion ) ); // count afresh for testing
 }
 
 /*
@@ -2613,7 +2790,7 @@ static void IN_DropTwistBinds( void )
 		{ "RJC_TWIST_LEFT", "+left" },
 		{ "RJC_TWIST_RIGHT", "+right" },
 	};
-	cvar_t *done = Cvar_Get( "nx_twistbinds", "0", CVAR_ARCHIVE );
+	cvar_t *done = Cvar_Get( "nx_twistbinds", "0", CVAR_ARCHIVE | CVAR_NORESTART );
 	int i;
 
 	if ( done->integer )
@@ -2924,6 +3101,15 @@ void IN_Init( void *windowData )
 	in_gyromouse_pitch_ui = Cvar_Get( "in_gyromouse_pitch_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_yaw_ui = Cvar_Get( "in_gyromouse_yaw_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_deadzone = Cvar_Get( "in_gyromouse_deadzone", "0.005", CVAR_ARCHIVE );
+	in_gyromouse_settle = Cvar_Get( "in_gyromouse_settle", "1", CVAR_ARCHIVE );
+	in_gyromouse_gapfill = Cvar_Get( "in_gyromouse_gapfill", "1", CVAR_ARCHIVE );
+	in_gyromouse_info = Cvar_Get( "in_gyromouse_info", "0", CVAR_ARCHIVE );
+	if ( !Cvar_Get( "nx_motiondefaults", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer ) {
+		// both were off by default while being tried out: turn them on once
+		Cvar_Set( "in_gyromouse_settle", "1" );
+		Cvar_Set( "in_gyromouse_gapfill", "1" );
+		Cvar_Set( "nx_motiondefaults", "1" );
+	}
 	in_gyromouse_mode = Cvar_Get( "in_gyromouse_mode", "1", CVAR_ARCHIVE );
 	in_gyromouse_edge = Cvar_Get( "in_gyromouse_edge", "30", CVAR_ARCHIVE );
 	in_gyromouse_inner_yaw = Cvar_Get( "in_gyromouse_inner_yaw", "26", CVAR_ARCHIVE );
@@ -2933,7 +3119,7 @@ void IN_Init( void *windowData )
 	in_gyromouse_turnspeed_pitch = Cvar_Get( "in_gyromouse_turnspeed_pitch", "260", CVAR_ARCHIVE );
 	in_gyromouse_turnsens_yaw = Cvar_Get( "in_gyromouse_turnsens_yaw", "0.8", CVAR_ARCHIVE );
 	in_gyromouse_turnsens_pitch = Cvar_Get( "in_gyromouse_turnsens_pitch", "0.8", CVAR_ARCHIVE );
-	if ( Cvar_Get( "nx_turndefaults", "0", CVAR_ARCHIVE )->integer < 3 ) {
+	if ( Cvar_Get( "nx_turndefaults", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer < 3 ) {
 		// move a config still on earlier defaults across, once
 		cvar_t *const sens[2] = { in_gyromouse_turnsens_yaw, in_gyromouse_turnsens_pitch };
 		cvar_t *const speed[2] = { in_gyromouse_turnspeed_yaw, in_gyromouse_turnspeed_pitch };
@@ -2972,7 +3158,7 @@ void IN_Init( void *windowData )
 
 	in_twist_left = Cvar_Get( "in_twist_left", "0", CVAR_ARCHIVE );
 	in_twist_right = Cvar_Get( "in_twist_right", "0", CVAR_ARCHIVE );
-	if ( !Cvar_Get( "nx_twistoff", "0", CVAR_ARCHIVE )->integer ) {
+	if ( !Cvar_Get( "nx_twistoff", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer ) {
 		// twist turning used to be on by default: turn it off once
 		Cvar_Set( "in_twist_left", "0" );
 		Cvar_Set( "in_twist_right", "0" );
@@ -2989,7 +3175,7 @@ void IN_Init( void *windowData )
 	in_twist_sens[1] = Cvar_Get( "in_twist_sens_right", "1", CVAR_ARCHIVE );
 	in_twist_offset[0] = Cvar_Get( "in_twist_offset_left", "15", CVAR_ARCHIVE );
 	in_twist_offset[1] = Cvar_Get( "in_twist_offset_right", "15", CVAR_ARCHIVE );
-	if ( !Cvar_Get( "nx_twistsplit", "0", CVAR_ARCHIVE )->integer ) {
+	if ( !Cvar_Get( "nx_twistsplit", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer ) {
 		// the one sensitivity and offset became one for each Joy-Con
 		const char *sens = Cvar_VariableString( "in_twist_sens" );
 		const char *offset = Cvar_VariableString( "in_twist_offset" );

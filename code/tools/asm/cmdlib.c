@@ -344,7 +344,8 @@ char *ExpandPathAndArchive (const char *path)
 
 	if (archive)
 	{
-		sprintf (archivename, "%s/%s", archivedir, path);
+		if (snprintf (archivename, sizeof(archivename), "%s/%s", archivedir, path) >= (int)sizeof(archivename))
+			Error ("Archive path too long: %s", path);
 		QCopyFile (expanded, archivename);
 	}
 	return expanded;

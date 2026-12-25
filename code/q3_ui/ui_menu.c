@@ -266,6 +266,24 @@ so make sure that the attract loop server is down
 and that local cinematics are killed
 ===============
 */
+// name of the server's map when joining failed because we don't have it
+static char	s_missingMap[MAX_QPATH];
+
+static void MissingMap_Draw( void ) {
+	UI_DrawString( 320, 232, va( "You don't have %s", s_missingMap ), UI_CENTER|UI_SMALLFONT, color_white );
+	UI_DrawString( 320, 248, "Turn on downloading and retry?", UI_CENTER|UI_SMALLFONT, color_white );
+}
+
+static void MissingMap_Action( qboolean result ) {
+	if ( !result ) {
+		return;
+	}
+	// the same as turning on Automatic Downloading in Game Options
+	trap_Cvar_SetValue( "cl_allowDownload", 1 );
+	trap_Cvar_SetValue( "sv_allowDownload", 1 );
+	trap_Cmd_ExecuteText( EXEC_APPEND, "reconnect\n" );
+}
+
 void UI_MainMenu( void ) {
 	int		y;
 	qboolean teamArena = qfalse;
@@ -288,6 +306,13 @@ void UI_MainMenu( void ) {
 
 	// com_errorMessage would need that too
 	MainMenu_Cache();
+
+	// a missing map gets a yes/no popup over the main menu, not the error screen
+	trap_Cvar_VariableStringBuffer( "cl_missingMap", s_missingMap, sizeof(s_missingMap) );
+	if ( s_missingMap[0] ) {
+		trap_Cvar_Set( "cl_missingMap", "" );
+		trap_Cvar_Set( "com_errorMessage", "" );
+	}
 	
 	trap_Cvar_VariableStringBuffer( "com_errorMessage", s_errorMessage.errorMessage, sizeof(s_errorMessage.errorMessage) );
 	if (strlen(s_errorMessage.errorMessage))
@@ -419,5 +444,9 @@ void UI_MainMenu( void ) {
 	trap_Key_SetCatcher( KEYCATCH_UI );
 	uis.menusp = 0;
 	UI_PushMenu ( &s_main.menu );
+
+	if ( s_missingMap[0] ) {
+		UI_ConfirmMenu( "MISSING MAP", MissingMap_Draw, MissingMap_Action );
+	}
 		
 }

@@ -294,26 +294,36 @@ aim tracking assist + quickturn
 #define ASSIST_MAX_RATE	60.0f		// never turn faster than this (deg/sec)
 #define ASSIST_STICK_CUT	0.7f		// full stick removes this much assist
 
-// On a remote server with sv_pure 1 the player's own aim assist and turn180
-// cvars are ignored and these fixed values are used instead.
-#define LOCKED_ANGLE		15.0f
-#define LOCKED_STRENGTH		0.5f
-#define LOCKED_RANGE		1200.0f
+// The most aim assist allowed in multiplayer when the server says nothing else.
+// Players can use less, never more. These are also the server cvars' defaults
+// (sv_init.c)
+#define MAX_ANGLE			15.0f
+#define MAX_STRENGTH		0.5f
+#define MAX_RANGE			1550.0f
+#define MAX_SLOWDOWN		0.5f
+#define MAX_FOLLOW			0.6f
+#define MAX_BUBBLE			1.0f
+
+// On a remote server with sv_pure 1 turn180 can be no faster than this
 #define LOCKED_TURN180_MS	200
 
 static qboolean CL_AimLocked( void ) {
 	return cl_connectedToPureServer && !com_sv_running->integer;
 }
 
-// A server can override the player's settings by putting these keys in its
-// serverinfo, e.g. "sets sv_aimAssist 0" in server.cfg:
-//   sv_aimAssist          0 = off, 1 = always, 2 = only while zoomed
-//   sv_aimAssistAngle     cone half-angle in degrees
-//   sv_aimAssistStrength  0 to 1
+// A server limits aim assist with these, sent in its serverinfo, e.g.
+// "set sv_aimAssistFollow 0.3" in server.cfg. They are maximums:
+//   sv_aimAssist          0 = not allowed, 1 = allowed, 2 = only while zoomed
+//   sv_aimAssistSlowdown  cod style: 0 to 0.9
+//   sv_aimAssistFollow    cod style: 0 to 1
+//   sv_aimAssistBubble    cod style: bubble size, 0.5 to 2
+//   sv_aimAssistAngle     classic style: cone half-angle in degrees
+//   sv_aimAssistStrength  classic style: 0 to 1
 //   sv_aimAssistRange     maximum target distance
-//   sv_turn180time        180 turn time in ms (0 = instant, -1 = turn180 disabled)
-// Keys the server does not set fall back to the pure-server values or the
-// player's own cvars.
+// A server that doesn't send them gets the MAX_ values above. With
+//   sv_aimAssistAllowWeaker 0
+// players can't go below them either: everyone gets the server's values
+// It can also set sv_turn180time: 180 turn time in ms (0 = instant, -1 = off)
 static qboolean CL_ServerValue( const char *key, float *out ) {
 	const char *s;
 
@@ -328,12 +338,72 @@ static qboolean CL_ServerValue( const char *key, float *out ) {
 	return qtrue;
 }
 
+static qboolean	aimAssistCapped;	// a server maximum lowered something this frame
+
+// Limits apply whenever someone else could be on the receiving end: on another
+// player's server, or hosting with another person in the game. Alone with bots,
+// the player's own settings count in full
+static qboolean CL_AimAssistLimited( void ) {
+	const char	*info;
+	int			i;
+
+	if ( !com_sv_running->integer ) {
+		return qtrue;
+	}
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
+		if ( i == clc.clientNum ) {
+			continue;
+		}
+		// bots have a skill level, people don't
+		info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + i];
+		if ( info[0] && !Info_ValueForKey( info, "skill" )[0] ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static qboolean CL_AimAssistAllowWeaker( void ) {
+	float	v = 1.0f;
+
+	CL_ServerValue( "sv_aimAssistAllowWeaker", &v );
+	return v != 0.0f;
+}
+
+// the player's setting, brought down to the server's maximum if it is over it,
+// or swapped for it if the server doesn't allow weaker settings
+static float CL_AimAssistCap( float mine, const char *key, float fallback, qboolean limited ) {
+	float	max = fallback;
+
+	if ( !limited ) {
+		return mine;
+	}
+	CL_ServerValue( key, &max );
+	if ( mine > max || ( mine < max && !CL_AimAssistAllowWeaker() ) ) {
+		aimAssistCapped = qtrue;
+		return max;
+	}
+	return mine;
+}
+
 static cvar_t	*cl_turn180time;
 static float	turn180Remaining;
 static cvar_t	*cl_aimAssist;
 static cvar_t	*cl_aimAssistAngle;
 static cvar_t	*cl_aimAssistStrength;
 static cvar_t	*cl_aimAssistRange;
+static cvar_t	*cl_aimAssistType;		// 0 = classic pull, 1 = "cod"
+static cvar_t	*cl_aimAssistSlowdown;
+static cvar_t	*cl_aimAssistFollow;
+static cvar_t	*cl_aimAssistBubble;
+static cvar_t	*cl_aimAssistDebug;
+
+// how much of the stick's look speed is left, set by the cod style
+static float	aimAssistSlow = 1.0f;
+// the enemy it was on last frame and which way they were
+static int		aimAssistTarget = -1;
+static float	aimAssistYaw, aimAssistPitch;
+static char		aimAssistInfo[80];
 
 static int CL_Turn180Time( void ) {
 	int ms = cl_turn180time->integer;
@@ -412,7 +482,7 @@ static void CL_ToggleAimAssist_f( void ) {
 
 	Cvar_Set( "cl_aimAssist", cl_aimAssist->integer ? "0" : "1" );
 
-	if ( CL_ServerValue( "sv_aimAssist", &sv ) && sv == 0.0f ) {
+	if ( CL_ServerValue( "sv_aimAssist", &sv ) && sv == 0.0f && CL_AimAssistLimited() ) {
 		SCR_ShowToastError( "Aim Assist disabled on this server" );
 	} else {
 		SCR_ShowToastState( "Aim Assist", cl_aimAssist->integer != 0 );
@@ -420,6 +490,226 @@ static void CL_ToggleAimAssist_f( void ) {
 }
 
 extern qboolean in_kbmActive;
+
+static qboolean CL_AimAssistEnemy( const entityState_t *es, const playerState_t *ps, qboolean teamplay ) {
+	const char	*info;
+
+	if ( es->eType != ET_PLAYER || es->number >= MAX_CLIENTS ||
+		es->number == ps->clientNum || ( es->eFlags & EF_DEAD ) ) {
+		return qfalse;
+	}
+	if ( teamplay ) {
+		info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + es->number];
+		if ( atoi( Info_ValueForKey( info, "t" ) ) == ps->persistant[PERS_TEAM] ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+/*
+================
+"cod" style aim assist
+
+Works like the console shooters: it never aims by itself. While the crosshair
+is in a bubble around an enemy the look sticks slow down, and while the player
+is moving either stick the view follows part of the enemy's movement across
+the screen (from either of them moving).
+================
+*/
+#define COD_RADIUS		48.0f	// half the width of the bubble, in units
+#define COD_TALL		1.5f	// players are taller than wide
+#define COD_MAX_RATE	150.0f	// never follow faster than this (deg/sec)
+#define COD_JUMP		30.0f	// further than this in a frame is a teleport
+#define COD_STICK		3000	// a stick past this is being moved
+
+static const entityState_t *CL_AimAssistFind( const clSnapshot_t *snap, int number ) {
+	const entityState_t	*es;
+	int					i;
+
+	// too old, its entities have been written over
+	if ( cl.parseEntitiesNum - snap->parseEntitiesNum >= MAX_PARSE_ENTITIES ) {
+		return NULL;
+	}
+	for ( i = 0; i < snap->numEntities; i++ ) {
+		es = &cl.parseEntities[ ( snap->parseEntitiesNum + i ) & ( MAX_PARSE_ENTITIES - 1 ) ];
+		if ( es->number == number ) {
+			return es;
+		}
+	}
+	return NULL;
+}
+
+// Where the game is drawing a player: between the snapshots either side of the
+// current time, so the target moves every frame and not only 20 times a second
+static void CL_AimAssistDrawnOrigin( const entityState_t *es, vec3_t out ) {
+	const clSnapshot_t	*snap, *older = NULL, *newer = NULL;
+	const entityState_t	*a, *b;
+	float				f;
+	int					i;
+
+	if ( es->pos.trType != TR_INTERPOLATE ) {
+		CL_AimAssistOrigin( es, out );
+		return;
+	}
+	for ( i = 0; i < PACKET_BACKUP; i++ ) {
+		snap = &cl.snapshots[ ( cl.snap.messageNum - i ) & PACKET_MASK ];
+		if ( !snap->valid || snap->messageNum != cl.snap.messageNum - i ) {
+			continue;
+		}
+		if ( snap->serverTime <= cl.serverTime ) {
+			older = snap;
+			break;
+		}
+		newer = snap;
+	}
+	a = older ? CL_AimAssistFind( older, es->number ) : NULL;
+	b = newer ? CL_AimAssistFind( newer, es->number ) : NULL;
+	if ( a && b && newer->serverTime > older->serverTime
+		&& !( ( a->eFlags ^ b->eFlags ) & EF_TELEPORT_BIT ) ) {
+		f = (float)( cl.serverTime - older->serverTime ) / ( newer->serverTime - older->serverTime );
+		for ( i = 0; i < 3; i++ ) {
+			out[i] = a->pos.trBase[i] + f * ( b->pos.trBase[i] - a->pos.trBase[i] );
+		}
+		return;
+	}
+	VectorCopy( es->pos.trBase, out );
+}
+
+static qboolean CL_AimAssistSticks( void ) {
+	if ( abs( cl.joystickAxis[j_yaw_axis->integer] ) > COD_STICK
+		|| abs( cl.joystickAxis[j_pitch_axis->integer] ) > COD_STICK
+		|| abs( cl.joystickAxis[j_side_axis->integer] ) > COD_STICK
+		|| abs( cl.joystickAxis[j_forward_axis->integer] ) > COD_STICK ) {
+		return qtrue;
+	}
+	// sticks that are bound as keys
+	return in_left.active || in_right.active || in_lookup.active || in_lookdown.active
+		|| in_moveleft.active || in_moveright.active || in_forward.active || in_back.active;
+}
+
+static void CL_AimAssistCod( const playerState_t *ps, const vec3_t viewAngles, float range,
+		qboolean teamplay, int prevTarget, float dt ) {
+	const entityState_t	*es;
+	trace_t		tr;
+	vec3_t		eye, aim, dir, angles, bestAngles;
+	float		slowdown, follow, bubble, t, dist, bestDist, halfW, halfH, yawErr, pitchErr;
+	float		r, bestR, score, bestScore, weight, falloff, stepYaw, stepPitch, total, maxStep;
+	int			i, best;
+	qboolean	limited, moving;
+
+	limited = CL_AimAssistLimited();
+	slowdown = CL_AimAssistCap( cl_aimAssistSlowdown->value, "sv_aimAssistSlowdown", MAX_SLOWDOWN, limited );
+	follow = CL_AimAssistCap( cl_aimAssistFollow->value, "sv_aimAssistFollow", MAX_FOLLOW, limited );
+	bubble = CL_AimAssistCap( cl_aimAssistBubble->value, "sv_aimAssistBubble", MAX_BUBBLE, limited );
+	slowdown = Com_Clamp( 0.0f, 0.9f, slowdown );
+	follow = Com_Clamp( 0.0f, 1.0f, follow );
+	bubble = Com_Clamp( 0.5f, 2.0f, bubble );
+
+	// where the player is now, rather than in the last snapshot
+	t = Com_Clamp( 0.0f, 0.25f, ( cl.serverTime - ps->commandTime ) * 0.001f );
+	VectorMA( ps->origin, t, ps->velocity, eye );
+	eye[2] += ps->viewheight;
+
+	best = -1;
+	bestR = bestScore = 1.0f;
+	bestDist = 0.0f;
+	for ( i = 0; i < cl.snap.numEntities; i++ ) {
+		es = &cl.parseEntities[ ( cl.snap.parseEntitiesNum + i ) & ( MAX_PARSE_ENTITIES - 1 ) ];
+		if ( !CL_AimAssistEnemy( es, ps, teamplay ) || ( es->powerups & ( 1 << PW_INVIS ) ) ) {
+			continue;
+		}
+
+		CL_AimAssistDrawnOrigin( es, aim );
+		aim[2] += ASSIST_AIM_Z;
+		VectorSubtract( aim, eye, dir );
+		dist = VectorLength( dir );
+		if ( dist < 32.0f || dist > range ) {
+			continue;
+		}
+		vectoangles( dir, angles );
+		yawErr = AngleSubtract( angles[YAW], viewAngles[YAW] );
+		pitchErr = AngleSubtract( angles[PITCH], viewAngles[PITCH] );
+
+		// the bubble looks smaller the further away the enemy is
+		halfW = Com_Clamp( 2.0f * bubble, 25.0f, atan( COD_RADIUS * bubble / dist ) * ( 180.0f / M_PI ) );
+		halfH = Com_Clamp( 3.0f * bubble, 35.0f, atan( COD_RADIUS * COD_TALL * bubble / dist ) * ( 180.0f / M_PI ) );
+		r = sqrt( Square( yawErr / halfW ) + Square( pitchErr / halfH ) );
+		// stay with the same enemy when two are close together
+		score = ( es->number == prevTarget ) ? r * 0.8f : r;
+		if ( r >= 1.0f || score >= bestScore ) {
+			continue;
+		}
+
+		CM_BoxTrace( &tr, eye, aim, vec3_origin, vec3_origin, 0, CONTENTS_SOLID, qfalse );
+		if ( tr.fraction < 1.0f ) {
+			continue;
+		}
+
+		best = es->number;
+		bestR = r;
+		bestScore = score;
+		bestDist = dist;
+		VectorCopy( angles, bestAngles );
+	}
+
+	if ( best < 0 ) {
+		Q_strncpyz( aimAssistInfo, "assist: no target", sizeof( aimAssistInfo ) );
+		return;
+	}
+
+	// full effect in the inner half of the bubble, fading to nothing at its edge,
+	// and the same fade with distance as the classic style
+	weight = Com_Clamp( 0.0f, 1.0f, ( 1.0f - bestR ) * 2.0f );
+	falloff = Com_Clamp( 0.0f, 1.0f, 1.0f - ( bestDist - range * 0.5f ) / ( range * 0.5f ) );
+	weight *= falloff;
+
+	aimAssistSlow = 1.0f - slowdown * weight;
+
+	moving = CL_AimAssistSticks();
+	stepYaw = stepPitch = 0.0f;
+	if ( moving && best == prevTarget ) {
+		stepYaw = AngleSubtract( bestAngles[YAW], aimAssistYaw );
+		stepPitch = AngleSubtract( bestAngles[PITCH], aimAssistPitch );
+		if ( fabs( stepYaw ) > COD_JUMP || fabs( stepPitch ) > COD_JUMP ) {
+			stepYaw = stepPitch = 0.0f;
+		}
+		stepYaw *= follow * weight;
+		stepPitch *= follow * weight;
+
+		maxStep = COD_MAX_RATE * dt;
+		total = sqrt( stepYaw * stepYaw + stepPitch * stepPitch );
+		if ( total > maxStep ) {
+			stepYaw *= maxStep / total;
+			stepPitch *= maxStep / total;
+		}
+		cl.viewangles[YAW] += stepYaw;
+		cl.viewangles[PITCH] += stepPitch;
+	}
+
+	aimAssistTarget = best;
+	aimAssistYaw = bestAngles[YAW];
+	aimAssistPitch = bestAngles[PITCH];
+
+	Com_sprintf( aimAssistInfo, sizeof( aimAssistInfo ), "assist: slowdown %d%%, %s%s",
+		(int)( slowdown * weight * 100.0f + 0.5f ), moving ? "following" : "move a stick to follow",
+		aimAssistCapped ? " (server max)" : "" );
+}
+
+/*
+===============
+CL_AimAssistInfo
+
+The line about what aim assist is doing, or NULL when it shouldn't show
+===============
+*/
+const char *CL_AimAssistInfo( void ) {
+	if ( !cl_aimAssistDebug || !cl_aimAssistDebug->integer || !aimAssistInfo[0]
+		|| clc.state != CA_ACTIVE || ( Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
+		return NULL;
+	}
+	return aimAssistInfo;
+}
 
 static void CL_AimAssistUpdate( void ) {
 	const playerState_t	*ps;
@@ -429,24 +719,39 @@ static void CL_AimAssistUpdate( void ) {
 	float		cone, minDot, bestDot, dot, dist, ang, weight, dt, t;
 	float		range, bestDist, falloff, sv;
 	float		stick, stickY, yawErr, pitchErr, stepYaw, stepPitch, total, maxStep, strength;
-	int			i, mode;
-	qboolean	teamplay, found, locked;
+	int			i, mode, prevTarget;
+	qboolean	teamplay, found, limited, cod;
 	const char	*info;
 
-	// the player's own off switch always wins; a server can only turn it off
-	// for everyone or pick the mode for players who have it on
+	// nothing carries over unless this frame gets as far as setting it again
+	prevTarget = aimAssistTarget;
+	aimAssistTarget = -1;
+	aimAssistSlow = 1.0f;
+	aimAssistCapped = qfalse;
+	Q_strncpyz( aimAssistInfo, "assist: off", sizeof( aimAssistInfo ) );
+
+	// a server can only hold players back: turn it off, or allow it just while
+	// zoomed. It never turns it on or widens the player's own choice
 	mode = cl_aimAssist->integer;
 	if ( mode <= 0 ) {
 		return;
 	}
-	if ( CL_ServerValue( "sv_aimAssist", &sv ) ) {
-		mode = (int)sv;
-	}
-	if ( mode <= 0 ) {
-		return;
+	limited = CL_AimAssistLimited();
+	if ( limited && CL_ServerValue( "sv_aimAssist", &sv ) ) {
+		if ( sv <= 0.0f ) {
+			Q_strncpyz( aimAssistInfo, "assist: not allowed on this server", sizeof( aimAssistInfo ) );
+			return;
+		}
+		// "only while zoomed" is a weaker setting too
+		if ( sv >= 2.0f ) {
+			mode = 2;
+		} else if ( !CL_AimAssistAllowWeaker() ) {
+			mode = 1;
+		}
 	}
 	// no aim assist while gyro aiming is on
 	if ( Cvar_VariableIntegerValue( "in_gyromouse" ) ) {
+		Q_strncpyz( aimAssistInfo, "assist: off while gyro aiming is on", sizeof( aimAssistInfo ) );
 		return;
 	}
 	if ( in_kbmActive || cl.mouseDx[0] || cl.mouseDx[1] || cl.mouseDy[0] || cl.mouseDy[1] ) {
@@ -460,15 +765,25 @@ static void CL_AimAssistUpdate( void ) {
 		return;
 	}
 	if ( mode == 2 && cl.cgameSensitivity >= 0.999f ) {
+		Q_strncpyz( aimAssistInfo, "assist: waiting for zoom", sizeof( aimAssistInfo ) );
+		return;
+	}
+	// servers set up before the cod style turned aim assist off with a strength
+	// of 0 and nothing else, so keep that meaning off
+	if ( limited && CL_ServerValue( "sv_aimAssistStrength", &sv ) && sv <= 0.0f
+		&& !CL_ServerValue( "sv_aimAssistSlowdown", &sv ) ) {
 		return;
 	}
 
-	locked = CL_AimLocked();
-	strength = locked ? LOCKED_STRENGTH : cl_aimAssistStrength->value;
-	cone = locked ? LOCKED_ANGLE : cl_aimAssistAngle->value;
-	CL_ServerValue( "sv_aimAssistStrength", &strength );
-	CL_ServerValue( "sv_aimAssistAngle", &cone );
-	if ( strength <= 0.0f || cone <= 0.0f ) {
+	cod = ( cl_aimAssistType->integer != 0 );
+	strength = cl_aimAssistStrength->value;
+	cone = cl_aimAssistAngle->value;
+	if ( !cod ) {
+		strength = CL_AimAssistCap( strength, "sv_aimAssistStrength", MAX_STRENGTH, limited );
+		cone = CL_AimAssistCap( cone, "sv_aimAssistAngle", MAX_ANGLE, limited );
+	}
+	// the classic style's own settings don't switch the cod style off
+	if ( !cod && ( strength <= 0.0f || cone <= 0.0f ) ) {
 		return;
 	}
 	if ( strength > 1.0f ) {
@@ -479,8 +794,7 @@ static void CL_AimAssistUpdate( void ) {
 	}
 	minDot = cos( DEG2RAD( cone ) );
 
-	range = locked ? LOCKED_RANGE : cl_aimAssistRange->value;
-	CL_ServerValue( "sv_aimAssistRange", &range );
+	range = CL_AimAssistCap( cl_aimAssistRange->value, "sv_aimAssistRange", MAX_RANGE, limited );
 	if ( range < 128.0f ) {
 		range = 128.0f;
 	}
@@ -515,20 +829,19 @@ static void CL_AimAssistUpdate( void ) {
 	info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
 	teamplay = ( atoi( Info_ValueForKey( info, "g_gametype" ) ) >= GT_TEAM );
 
+	if ( cod ) {
+		CL_AimAssistCod( ps, viewAngles, range, teamplay, prevTarget, dt );
+		return;
+	}
+
+	Q_strncpyz( aimAssistInfo, "assist (classic): no target", sizeof( aimAssistInfo ) );
 	found = qfalse;
 	bestDot = minDot;
 	for ( i = 0; i < cl.snap.numEntities; i++ ) {
 		es = &cl.parseEntities[ ( cl.snap.parseEntitiesNum + i ) & ( MAX_PARSE_ENTITIES - 1 ) ];
 
-		if ( es->eType != ET_PLAYER || es->number >= MAX_CLIENTS ||
-			es->number == ps->clientNum || ( es->eFlags & EF_DEAD ) ) {
+		if ( !CL_AimAssistEnemy( es, ps, teamplay ) ) {
 			continue;
-		}
-		if ( teamplay ) {
-			info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + es->number];
-			if ( atoi( Info_ValueForKey( info, "t" ) ) == ps->persistant[PERS_TEAM] ) {
-				continue;
-			}
 		}
 
 		CL_AimAssistOrigin( es, aim );
@@ -610,6 +923,8 @@ static void CL_AimAssistUpdate( void ) {
 
 	cl.viewangles[YAW] += stepYaw;
 	cl.viewangles[PITCH] += stepPitch;
+	Com_sprintf( aimAssistInfo, sizeof( aimAssistInfo ), "assist (classic): pulling%s",
+		aimAssistCapped ? " (server max)" : "" );
 }
 
 /*
@@ -627,6 +942,7 @@ void CL_AdjustAngles( void ) {
 	} else {
 		speed = 0.001 * cls.frametime;
 	}
+	speed *= aimAssistSlow;
 
 	if ( !in_strafe.active ) {
 		cl.viewangles[YAW] -= speed*cl_yawspeed->value*CL_KeyState (&in_right);
@@ -744,6 +1060,7 @@ void CL_JoystickMove( usercmd_t *cmd ) {
 
 	// the game lowers cgameSensitivity below 1 while zoomed in
 	lookScale = ( cl.cgameSensitivity < 0.999f ) ? Com_Clamp( 0.0f, 1.0f, j_zoomScale->value ) : 1.0f;
+	lookScale *= aimAssistSlow;
 
 	if ( !in_strafe.active ) {
 		cl.viewangles[YAW] += anglespeed * yaw * lookScale;
@@ -911,6 +1228,7 @@ CL_FinishMove
 ==============
 */
 float cl_pointerX = 0.0f, cl_pointerY = 0.0f;
+char cl_motionInfo[2][80];
 float cl_pointerFovX = 90.0f, cl_pointerFovY = 60.0f;
 float cl_pointerCrossX = 0.0f, cl_pointerCrossY = 0.0f;
 vec3_t cl_pointerAim;
@@ -1473,11 +1791,17 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("turn180", IN_Turn180_f);
 	Cmd_AddCommand ("toggleaimassist", CL_ToggleAimAssist_f);
 	cl_pointerFreeAim = Cvar_Get( "in_gyromouse_freeaim", "0", CVAR_ARCHIVE );
+	Cvar_Get( "in_gyromouse_turndots", "1", CVAR_ARCHIVE );	// drawn in cl_scrn.c
 	cl_turn180time = Cvar_Get ("cl_turn180time", "150", CVAR_ARCHIVE);
 	cl_aimAssist = Cvar_Get ("cl_aimAssist", "0", CVAR_ARCHIVE);
 	cl_aimAssistAngle = Cvar_Get ("cl_aimAssistAngle", "15", CVAR_ARCHIVE);
 	cl_aimAssistStrength = Cvar_Get ("cl_aimAssistStrength", "0.5", CVAR_ARCHIVE);
 	cl_aimAssistRange = Cvar_Get ("cl_aimAssistRange", "1550", CVAR_ARCHIVE);
+	cl_aimAssistType = Cvar_Get ("cl_aimAssistType", "1", CVAR_ARCHIVE);
+	cl_aimAssistSlowdown = Cvar_Get ("cl_aimAssistSlowdown", "0.5", CVAR_ARCHIVE);
+	cl_aimAssistFollow = Cvar_Get ("cl_aimAssistFollow", "0.6", CVAR_ARCHIVE);
+	cl_aimAssistBubble = Cvar_Get ("cl_aimAssistBubble", "1", CVAR_ARCHIVE);
+	cl_aimAssistDebug = Cvar_Get ("cl_aimAssistDebug", "0", CVAR_ARCHIVE);
 	j_zoomScale = Cvar_Get ("j_zoomScale", "0.5", CVAR_ARCHIVE);
 
 	cl_nodelta = Cvar_Get ("cl_nodelta", "0", 0);

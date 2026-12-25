@@ -68,7 +68,8 @@ typedef struct
 #define C_JOYCON		4
 #define C_GYRO			5
 #define C_GYRO2			6
-#define C_MAX			7
+#define C_ASSIST		7
+#define C_MAX			8
 
 #define ID_MOVEMENT		100
 #define ID_LOOKING		101
@@ -83,7 +84,7 @@ typedef struct
 #define ID_GYRO2TAB		110
 
 // top of the tab list, which is centred on the screen
-#define TABS_Y			( 240 - 7 * PROP_HEIGHT / 2 )
+#define TABS_Y			( 240 - 8 * PROP_HEIGHT / 2 )
 
 // bindable actions
 #define ID_SHOWSCORES	0
@@ -147,6 +148,12 @@ typedef struct
 #define ID_AIMSTRENGTH	57
 #define ID_AIMRANGE		58
 #define ID_AIMANGLE		59
+#define ID_ASSISTTAB	120
+#define ID_AIMSTYLE		121
+#define ID_AIMSLOW		122
+#define ID_AIMFOLLOW	123
+#define ID_AIMBUBBLE	124
+#define ID_AIMINFO		125
 #define ID_RUMBLE		60
 #define ID_POINTER		61
 #define ID_WIIAIM		62
@@ -162,6 +169,10 @@ typedef struct
 #define ID_INNERYAW		72
 #define ID_INNERPITCH		73
 #define ID_TURNZOOM		74
+#define ID_TURNDOTS		129
+#define ID_SETTLE		126
+#define ID_GAPFILL		127
+#define ID_MOTIONINFO	128
 #define ID_TWISTOFFSET	65
 #define ID_TWISTOFFSETLEFT	76
 
@@ -205,6 +216,7 @@ typedef struct
 	menutext_s			joycon;
 	menutext_s			gyrotab;
 	menutext_s			gyro2tab;
+	menutext_s			assisttab;
 	menutext_s			looking;
 	menutext_s			weapons;
 	menutext_s			misc;
@@ -264,6 +276,11 @@ typedef struct
 	menuslider_s		aimstrength;
 	menuslider_s		aimrange;
 	menuslider_s		aimangle;
+	menulist_s			aimstyle;
+	menuslider_s		aimslow;
+	menuslider_s		aimfollow;
+	menuslider_s		aimbubble;
+	menuradiobutton_s	aiminfo;
 	menuslider_s		rumble;
 	menuradiobutton_s	pointer;
 	menuradiobutton_s	wiiaim;
@@ -275,6 +292,10 @@ typedef struct
 	menuslider_s		inneryaw;
 	menuslider_s		innerpitch;
 	menuslider_s		turnzoom;
+	menuradiobutton_s	turndots;
+	menuradiobutton_s	settle;
+	menuradiobutton_s	gapfill;
+	menuradiobutton_s	motioninfo;
 	menuradiobutton_s	twistleft;
 	menuradiobutton_s	twistright;
 	menuslider_s		twistsensleft;
@@ -369,6 +390,11 @@ static configcvar_t g_configcvars[] =
 	{"cl_aimAssistStrength",	0,				0},
 	{"cl_aimAssistRange",	0,					0},
 	{"cl_aimAssistAngle",	0,					0},
+	{"cl_aimAssistType",	0,					0},
+	{"cl_aimAssistSlowdown",	0,				0},
+	{"cl_aimAssistFollow",	0,					0},
+	{"cl_aimAssistBubble",	0,					0},
+	{"cl_aimAssistDebug",	0,					0},
 	{"in_rumble",		0,					0},
 	{"in_pointer",		0,					0},
 	{"in_gyromouse_mode",	0,				0},
@@ -379,6 +405,10 @@ static configcvar_t g_configcvars[] =
 	{"in_gyromouse_turnspeed_pitch",	0,		0},
 	{"in_gyromouse_inner_yaw",	0,		0},
 	{"in_gyromouse_inner_pitch",	0,		0},
+	{"in_gyromouse_turndots",	0,		0},
+	{"in_gyromouse_settle",	0,		0},
+	{"in_gyromouse_gapfill",	0,		0},
+	{"in_gyromouse_info",	0,		0},
 	{"in_gyromouse_zoomscale",	0,		0},
 	{"in_twist_left",	0,					0},
 	{"in_twist_right",	0,					0},
@@ -445,10 +475,6 @@ static menucommon_s *g_joycon_controls[] = {
 	(menucommon_s *)&s_controls.stickyaw,
 	(menucommon_s *)&s_controls.stickpitch,
 	(menucommon_s *)&s_controls.zoomscale,
-	(menucommon_s *)&s_controls.aimmode,
-	(menucommon_s *)&s_controls.aimstrength,
-	(menucommon_s *)&s_controls.aimrange,
-	(menucommon_s *)&s_controls.aimangle,
 	(menucommon_s *)&s_controls.rumble,
 	(menucommon_s *)&s_controls.pointer,
 	NULL,
@@ -465,12 +491,15 @@ static menucommon_s *g_gyro_controls[] = {
 	(menucommon_s *)&s_controls.twistoffsetleft,
 	(menucommon_s *)&s_controls.twistsens,
 	(menucommon_s *)&s_controls.twistoffset,
+	(menucommon_s *)&s_controls.gapfill,
+	(menucommon_s *)&s_controls.motioninfo,
 	NULL,
 };
 
 static menucommon_s *g_gyro2_controls[] = {
 	(menucommon_s *)&s_controls.wiiaim,
 	(menucommon_s *)&s_controls.crossaim,
+	(menucommon_s *)&s_controls.turndots,
 	(menucommon_s *)&s_controls.turnsensyaw,
 	(menucommon_s *)&s_controls.turnsenspitch,
 	(menucommon_s *)&s_controls.turnspeedyaw,
@@ -478,6 +507,22 @@ static menucommon_s *g_gyro2_controls[] = {
 	(menucommon_s *)&s_controls.inneryaw,
 	(menucommon_s *)&s_controls.innerpitch,
 	(menucommon_s *)&s_controls.turnzoom,
+	(menucommon_s *)&s_controls.settle,
+	NULL,
+};
+
+static menucommon_s *g_assist_controls[] = {
+	(menucommon_s *)&s_controls.aimmode,
+	(menucommon_s *)&s_controls.aimstyle,
+	(menucommon_s *)&s_controls.aimrange,
+	// cod style
+	(menucommon_s *)&s_controls.aimslow,
+	(menucommon_s *)&s_controls.aimfollow,
+	(menucommon_s *)&s_controls.aimbubble,
+	// classic style
+	(menucommon_s *)&s_controls.aimstrength,
+	(menucommon_s *)&s_controls.aimangle,
+	(menucommon_s *)&s_controls.aiminfo,
 	NULL,
 };
 
@@ -501,6 +546,7 @@ static menucommon_s **g_controls[] = {
 	g_joycon_controls,
 	g_gyro_controls,
 	g_gyro2_controls,
+	g_assist_controls,
 };
 
 /*
@@ -766,6 +812,17 @@ static void Controls_Update( void ) {
 		((menucommon_s*)(s_controls.menu.items[i]))->flags &= ~QMF_GRAYED;
 	}
 
+	// gray out the other aim assist style's sliders
+	if ( s_controls.aimstyle.curvalue ) {
+		s_controls.aimstrength.generic.flags |= QMF_GRAYED;
+		s_controls.aimangle.generic.flags |= QMF_GRAYED;
+	}
+	else {
+		s_controls.aimslow.generic.flags |= QMF_GRAYED;
+		s_controls.aimfollow.generic.flags |= QMF_GRAYED;
+		s_controls.aimbubble.generic.flags |= QMF_GRAYED;
+	}
+
 	// makes sure flags are right on the group selection controls
 	for ( i = 0; i < C_MAX; i++ ) {
 		menutext_s *tab = g_tabs[i];
@@ -958,6 +1015,11 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.aimstrength.curvalue  = Controls_Round( Controls_Value( "cl_aimAssistStrength", defaults ) * 100, 0, 100 );
 	s_controls.aimrange.curvalue     = Controls_Round( Controls_Value( "cl_aimAssistRange", defaults ) / 50, 3, 80 ) * 50;
 	s_controls.aimangle.curvalue     = Controls_Round( Controls_Value( "cl_aimAssistAngle", defaults ), 1, 45 );
+	s_controls.aimstyle.curvalue     = Controls_Value( "cl_aimAssistType", defaults ) != 0;
+	s_controls.aimslow.curvalue      = Controls_Round( Controls_Value( "cl_aimAssistSlowdown", defaults ) * 100, 0, 90 );
+	s_controls.aimfollow.curvalue    = Controls_Round( Controls_Value( "cl_aimAssistFollow", defaults ) * 100, 0, 100 );
+	s_controls.aimbubble.curvalue    = Controls_Round( Controls_Value( "cl_aimAssistBubble", defaults ) * 10, 5, 20 ) * 10;
+	s_controls.aiminfo.curvalue      = UI_ClampCvar( 0, 1, Controls_Value( "cl_aimAssistDebug", defaults ) );
 
 	s_controls.rumble.curvalue       = Controls_Round( Controls_Value( "in_rumble", defaults ) * 100, 0, 100 );
 	s_controls.pointer.curvalue      = UI_ClampCvar( 0, 1, Controls_Value( "in_pointer", defaults ) );
@@ -977,6 +1039,10 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.inneryaw.curvalue = Controls_Round( Controls_Value( "in_gyromouse_inner_yaw", defaults ), 0, 90 );
 	s_controls.innerpitch.curvalue = Controls_Round( Controls_Value( "in_gyromouse_inner_pitch", defaults ), 0, 90 );
 	s_controls.turnzoom.curvalue = Controls_Round( Controls_Value( "in_gyromouse_zoomscale", defaults ) * 100, 0, 100 );
+	s_controls.turndots.curvalue     = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_turndots", defaults ) );
+	s_controls.settle.curvalue     = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_settle", defaults ) );
+	s_controls.gapfill.curvalue    = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_gapfill", defaults ) );
+	s_controls.motioninfo.curvalue = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_info", defaults ) );
 }
 
 // keeps the sign a cvar already has (a negative speed turns the other way)
@@ -1008,6 +1074,11 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "cl_aimAssistStrength", s_controls.aimstrength.curvalue / 100 );
 	trap_Cvar_SetValue( "cl_aimAssistRange", s_controls.aimrange.curvalue );
 	trap_Cvar_SetValue( "cl_aimAssistAngle", s_controls.aimangle.curvalue );
+	trap_Cvar_SetValue( "cl_aimAssistType", s_controls.aimstyle.curvalue );
+	trap_Cvar_SetValue( "cl_aimAssistSlowdown", s_controls.aimslow.curvalue / 100 );
+	trap_Cvar_SetValue( "cl_aimAssistFollow", s_controls.aimfollow.curvalue / 100 );
+	trap_Cvar_SetValue( "cl_aimAssistBubble", s_controls.aimbubble.curvalue / 100 );
+	trap_Cvar_SetValue( "cl_aimAssistDebug", s_controls.aiminfo.curvalue );
 
 	trap_Cvar_SetValue( "in_rumble", s_controls.rumble.curvalue / 100 );
 	trap_Cvar_SetValue( "in_pointer", s_controls.pointer.curvalue );
@@ -1020,6 +1091,10 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "in_gyromouse_inner_yaw", s_controls.inneryaw.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_inner_pitch", s_controls.innerpitch.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_zoomscale", s_controls.turnzoom.curvalue / 100 );
+	trap_Cvar_SetValue( "in_gyromouse_turndots", s_controls.turndots.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_settle", s_controls.settle.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_gapfill", s_controls.gapfill.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_info", s_controls.motioninfo.curvalue );
 	trap_Cvar_SetValue( "in_twist_left", s_controls.twistleft.curvalue );
 	trap_Cvar_SetValue( "in_twist_right", s_controls.twistright.curvalue );
 	trap_Cvar_SetValue( "in_twist_sens_left", s_controls.twistsensleft.curvalue / 100 );
@@ -1322,6 +1397,22 @@ static void Controls_MenuEvent( void* ptr, int event )
 			}
 			break;
 
+		case ID_ASSISTTAB:
+			if (event == QM_ACTIVATED)
+			{
+				s_controls.section = C_ASSIST;
+				Controls_Update();
+			}
+			break;
+
+		case ID_AIMSTYLE:
+			if (event == QM_ACTIVATED)
+			{
+				s_controls.changesmade = qtrue;
+				Controls_Update();
+			}
+			break;
+
 		case ID_JOYCON:
 			if (event == QM_ACTIVATED)
 			{
@@ -1403,6 +1494,10 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_AIMSTRENGTH:
 		case ID_AIMRANGE:
 		case ID_AIMANGLE:
+		case ID_AIMSLOW:
+		case ID_AIMFOLLOW:
+		case ID_AIMBUBBLE:
+		case ID_AIMINFO:
 		case ID_RUMBLE:
 		case ID_POINTER:
 		case ID_WIIAIM:
@@ -1410,6 +1505,10 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_INNERYAW:
 		case ID_INNERPITCH:
 		case ID_TURNZOOM:
+		case ID_TURNDOTS:
+		case ID_SETTLE:
+		case ID_GAPFILL:
+		case ID_MOTIONINFO:
 		case ID_TURNSENSYAW:
 		case ID_TURNSENSPITCH:
 		case ID_TURNSPEEDYAW:
@@ -1488,6 +1587,50 @@ static const char *controls_aimmode_names[] = {
 	"zoomed only",
 	0
 };
+
+static const char *controls_aimstyle_names[] = {
+	"classic",
+	"cod",
+	0
+};
+
+static void Controls_AssistStatusBar( void *self )
+{
+	const char	*text;
+
+	switch ( ((menucommon_s*)self)->id )
+	{
+		case ID_AIMSTYLE:		text = "classic pulls your aim, cod slows and follows"; break;
+		case ID_AIMRANGE:		text = "how far away an enemy can be (server default max 1550)"; break;
+		case ID_AIMSLOW:		text = "slows the sticks on an enemy (server default max 50%)"; break;
+		case ID_AIMFOLLOW:		text = "follows enemies as you move a stick (server default max 60%)"; break;
+		case ID_AIMBUBBLE:		text = "how near an enemy it starts (server default max 100%)"; break;
+		case ID_AIMSTRENGTH:	text = "how hard your aim is pulled (server default max 50%)"; break;
+		case ID_AIMANGLE:		text = "how far the pull reaches (server default max 15)"; break;
+		case ID_AIMINFO:		text = "shows what assist is doing during a match"; break;
+		default:				text = "when aim assist is on"; break;
+	}
+	if ( s_controls.gyroenable.curvalue ) {
+		text = "aim assist is off while gyro aiming is on";
+	}
+	UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.76, text, UI_SMALLFONT|UI_CENTER, colorWhite );
+	Controls_StatusBar( self );
+}
+
+static void Controls_MotionStatusBar( void *self )
+{
+	const char	*text;
+
+	switch ( ((menucommon_s*)self)->id )
+	{
+		case ID_TURNDOTS:		text = "wii-style turning: dots show how close you are to turning"; break;
+		case ID_SETTLE:		text = "wii-style turning: centers on you while held still"; break;
+		case ID_GAPFILL:	text = "puts back turning lost between samples"; break;
+		default:			text = "shows what the connection is losing during a match"; break;
+	}
+	UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.76, text, UI_SMALLFONT|UI_CENTER, colorWhite );
+	Controls_StatusBar( self );
+}
 
 static void Controls_InitRadio( menuradiobutton_s *r, char *name, int id )
 {
@@ -1595,6 +1738,16 @@ static void Controls_MenuInit( void )
 	s_controls.gyro2tab.style			= UI_RIGHT;
 	s_controls.gyro2tab.color			= color_red;
 
+	s_controls.assisttab.generic.type     = MTYPE_PTEXT;
+	s_controls.assisttab.generic.flags    = QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_controls.assisttab.generic.id	    = ID_ASSISTTAB;
+	s_controls.assisttab.generic.callback	= Controls_MenuEvent;
+	s_controls.assisttab.generic.x	    = 152;
+	s_controls.assisttab.generic.y	    = TABS_Y + 3 * PROP_HEIGHT;
+	s_controls.assisttab.string			= "ASSIST";
+	s_controls.assisttab.style			= UI_RIGHT;
+	s_controls.assisttab.color			= color_red;
+
 	g_tabs[C_MOVEMENT] = &s_controls.movement;
 	g_tabs[C_LOOKING]  = &s_controls.looking;
 	g_tabs[C_WEAPONS]  = &s_controls.weapons;
@@ -1602,13 +1755,14 @@ static void Controls_MenuInit( void )
 	g_tabs[C_JOYCON]   = &s_controls.joycon;
 	g_tabs[C_GYRO]     = &s_controls.gyrotab;
 	g_tabs[C_GYRO2]    = &s_controls.gyro2tab;
+	g_tabs[C_ASSIST]   = &s_controls.assisttab;
 
 	s_controls.looking.generic.type     = MTYPE_PTEXT;
 	s_controls.looking.generic.flags    = QMF_RIGHT_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_controls.looking.generic.id	    = ID_LOOKING;
 	s_controls.looking.generic.callback	= Controls_MenuEvent;
 	s_controls.looking.generic.x	    = 152;
-	s_controls.looking.generic.y	    = TABS_Y + 3 * PROP_HEIGHT;
+	s_controls.looking.generic.y	    = TABS_Y + 4 * PROP_HEIGHT;
 	s_controls.looking.string			= "LOOK";
 	s_controls.looking.style			= UI_RIGHT;
 	s_controls.looking.color			= color_red;
@@ -1618,7 +1772,7 @@ static void Controls_MenuInit( void )
 	s_controls.movement.generic.id	     = ID_MOVEMENT;
 	s_controls.movement.generic.callback = Controls_MenuEvent;
 	s_controls.movement.generic.x	     = 152;
-	s_controls.movement.generic.y	     = TABS_Y + 4 * PROP_HEIGHT;
+	s_controls.movement.generic.y	     = TABS_Y + 5 * PROP_HEIGHT;
 	s_controls.movement.string			= "MOVE";
 	s_controls.movement.style			= UI_RIGHT;
 	s_controls.movement.color			= color_red;
@@ -1628,7 +1782,7 @@ static void Controls_MenuInit( void )
 	s_controls.weapons.generic.id	    = ID_WEAPONS;
 	s_controls.weapons.generic.callback	= Controls_MenuEvent;
 	s_controls.weapons.generic.x	    = 152;
-	s_controls.weapons.generic.y	    = TABS_Y + 5 * PROP_HEIGHT;
+	s_controls.weapons.generic.y	    = TABS_Y + 6 * PROP_HEIGHT;
 	s_controls.weapons.string			= "SHOOT";
 	s_controls.weapons.style			= UI_RIGHT;
 	s_controls.weapons.color			= color_red;
@@ -1638,7 +1792,7 @@ static void Controls_MenuInit( void )
 	s_controls.misc.generic.id	     = ID_MISC;
 	s_controls.misc.generic.callback = Controls_MenuEvent;
 	s_controls.misc.generic.x		 = 152;
-	s_controls.misc.generic.y		 = TABS_Y + 6 * PROP_HEIGHT;
+	s_controls.misc.generic.y		 = TABS_Y + 7 * PROP_HEIGHT;
 	s_controls.misc.string			= "MISC";
 	s_controls.misc.style			= UI_RIGHT;
 	s_controls.misc.color			= color_red;
@@ -1938,11 +2092,33 @@ static void Controls_MenuInit( void )
 	s_controls.aimmode.generic.name      = "aim assist";
 	s_controls.aimmode.generic.id        = ID_AIMMODE;
 	s_controls.aimmode.generic.callback  = Controls_MenuEvent;
-	s_controls.aimmode.generic.statusbar = Controls_StatusBar;
 	s_controls.aimmode.itemnames         = controls_aimmode_names;
-	Controls_InitSlider( &s_controls.aimstrength, "assist strength %", ID_AIMSTRENGTH, 0, 100, 5 );
+	Controls_InitSlider( &s_controls.aimstrength, "pull strength %", ID_AIMSTRENGTH, 0, 100, 5 );
 	Controls_InitSlider( &s_controls.aimrange, "assist range", ID_AIMRANGE, 150, 4000, 50 );
-	Controls_InitSlider( &s_controls.aimangle, "assist cone (deg)", ID_AIMANGLE, 1, 45, 1 );
+	Controls_InitSlider( &s_controls.aimangle, "pull cone (deg)", ID_AIMANGLE, 1, 45, 1 );
+
+	s_controls.aimstyle.generic.type      = MTYPE_SPINCONTROL;
+	s_controls.aimstyle.generic.flags     = QMF_SMALLFONT;
+	s_controls.aimstyle.generic.x         = SCREEN_WIDTH/2;
+	s_controls.aimstyle.generic.name      = "assist style";
+	s_controls.aimstyle.generic.id        = ID_AIMSTYLE;
+	s_controls.aimstyle.generic.callback  = Controls_MenuEvent;
+	s_controls.aimstyle.itemnames         = controls_aimstyle_names;
+	Controls_InitSlider( &s_controls.aimslow, "slowdown %", ID_AIMSLOW, 0, 90, 5 );
+	Controls_InitSlider( &s_controls.aimfollow, "rotation follow %", ID_AIMFOLLOW, 0, 100, 5 );
+	Controls_InitSlider( &s_controls.aimbubble, "bubble size %", ID_AIMBUBBLE, 50, 200, 10 );
+	Controls_InitRadio( &s_controls.aiminfo, "show assist info", ID_AIMINFO );
+
+	// these say what each one does, and why it may not be doing it
+	s_controls.aimmode.generic.statusbar     = Controls_AssistStatusBar;
+	s_controls.aimstyle.generic.statusbar    = Controls_AssistStatusBar;
+	s_controls.aimrange.generic.statusbar    = Controls_AssistStatusBar;
+	s_controls.aimslow.generic.statusbar     = Controls_AssistStatusBar;
+	s_controls.aimfollow.generic.statusbar   = Controls_AssistStatusBar;
+	s_controls.aimbubble.generic.statusbar   = Controls_AssistStatusBar;
+	s_controls.aimstrength.generic.statusbar = Controls_AssistStatusBar;
+	s_controls.aimangle.generic.statusbar    = Controls_AssistStatusBar;
+	s_controls.aiminfo.generic.statusbar     = Controls_AssistStatusBar;
 
 	Controls_InitSlider( &s_controls.rumble, "damage rumble %", ID_RUMBLE, 0, 100, 10 );
 	Controls_InitRadio( &s_controls.pointer, "joy-con pointer", ID_POINTER );
@@ -1957,6 +2133,14 @@ static void Controls_MenuInit( void )
 	Controls_InitSlider( &s_controls.inneryaw, "yaw dead zone %", ID_INNERYAW, 0, 90, 1 );
 	Controls_InitSlider( &s_controls.innerpitch, "pitch dead zone %", ID_INNERPITCH, 0, 90, 1 );
 	Controls_InitSlider( &s_controls.turnzoom, "zoom turn speed %", ID_TURNZOOM, 0, 100, 1 );
+	Controls_InitRadio( &s_controls.turndots, "turn indicator", ID_TURNDOTS );
+	s_controls.turndots.generic.statusbar     = Controls_MotionStatusBar;
+	Controls_InitRadio( &s_controls.settle, "settle center", ID_SETTLE );
+	Controls_InitRadio( &s_controls.gapfill, "fill motion gaps", ID_GAPFILL );
+	Controls_InitRadio( &s_controls.motioninfo, "show motion info", ID_MOTIONINFO );
+	s_controls.settle.generic.statusbar     = Controls_MotionStatusBar;
+	s_controls.gapfill.generic.statusbar    = Controls_MotionStatusBar;
+	s_controls.motioninfo.generic.statusbar = Controls_MotionStatusBar;
 	Controls_InitSlider( &s_controls.twistsensleft, "left twist sens %", ID_TWISTSENSLEFT, 70, 200, 10 );
 	Controls_InitSlider( &s_controls.twistoffsetleft, "left twist offset", ID_TWISTOFFSETLEFT, -45, 45, 1 );
 	Controls_InitSlider( &s_controls.twistsens, "right twist sens %", ID_TWISTSENS, 70, 200, 10 );
@@ -1985,6 +2169,7 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.joycon );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrotab );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyro2tab );
+	Menu_AddItem( &s_controls.menu, &s_controls.assisttab );
 	Menu_AddItem( &s_controls.menu, &s_controls.looking );
 	Menu_AddItem( &s_controls.menu, &s_controls.movement );
 	Menu_AddItem( &s_controls.menu, &s_controls.weapons );
@@ -2007,11 +2192,17 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.aimstrength );
 	Menu_AddItem( &s_controls.menu, &s_controls.aimrange );
 	Menu_AddItem( &s_controls.menu, &s_controls.aimangle );
+	Menu_AddItem( &s_controls.menu, &s_controls.aimstyle );
+	Menu_AddItem( &s_controls.menu, &s_controls.aimslow );
+	Menu_AddItem( &s_controls.menu, &s_controls.aimfollow );
+	Menu_AddItem( &s_controls.menu, &s_controls.aimbubble );
+	Menu_AddItem( &s_controls.menu, &s_controls.aiminfo );
 	Menu_AddItem( &s_controls.menu, &s_controls.rumble );
 	Menu_AddItem( &s_controls.menu, &s_controls.pointer );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyroenable );
 	Menu_AddItem( &s_controls.menu, &s_controls.wiiaim );
 	Menu_AddItem( &s_controls.menu, &s_controls.crossaim );
+	Menu_AddItem( &s_controls.menu, &s_controls.turndots );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsensyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsenspitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnspeedyaw );
@@ -2019,6 +2210,9 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.inneryaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.innerpitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnzoom );
+	Menu_AddItem( &s_controls.menu, &s_controls.settle );
+	Menu_AddItem( &s_controls.menu, &s_controls.gapfill );
+	Menu_AddItem( &s_controls.menu, &s_controls.motioninfo );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyroyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyropitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrodeadzone );

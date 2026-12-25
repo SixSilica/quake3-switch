@@ -688,6 +688,18 @@ void SV_Init (void)
 #endif
 	sv_banFile = Cvar_Get("sv_banFile", "serverbans.dat", CVAR_ARCHIVE);
 
+	// the most aim assist players may use on this server. Clients read these
+	// from the serverinfo (see cl_input.c); they can use less, never more.
+	// sv_aimAssistAllowWeaker 0 makes everyone use these values exactly
+	Cvar_Get ("sv_aimAssist", "1", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistAllowWeaker", "1", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistSlowdown", "0.5", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistFollow", "0.6", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistBubble", "1", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistStrength", "0.5", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistAngle", "15", CVAR_SERVERINFO | CVAR_ARCHIVE);
+	Cvar_Get ("sv_aimAssistRange", "1550", CVAR_SERVERINFO | CVAR_ARCHIVE);
+
 	// initialize bot cvars so they are listed and can be set before loading the botlib
 	SV_BotInitCvars();
 

@@ -437,6 +437,201 @@ void SCR_DrawDemoRecording( void ) {
 }
 
 
+/*
+=================
+SCR_DrawAimAssistInfo
+
+A small line under the crosshair while testing aim assist (cl_aimAssistDebug)
+=================
+*/
+static void SCR_DrawAimAssistInfo( void ) {
+	const char	*s = CL_AimAssistInfo();
+	float		h;
+	vec4_t		shadow = { 0.0f, 0.0f, 0.0f, 0.8f };
+	vec4_t		white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float		x, y;
+
+	if ( !s ) {
+		return;
+	}
+	h = cls.glconfig.vidHeight * 14.0f / 720.0f;
+	x = ( cls.glconfig.vidWidth - h * strlen( s ) ) * 0.5f;
+	y = cls.glconfig.vidHeight * 0.62f;
+	SCR_DrawToastString( s, x + h * 0.08f, y + h * 0.08f, h, h, shadow );
+	SCR_DrawToastString( s, x, y, h, h, white );
+}
+
+/*
+=================
+SCR_DrawDot
+
+A filled circle, or a ring when inner is above 0, in screen pixels. Drawn a row
+at a time, with part-covered pixels at the ends of a row faded to smooth it
+=================
+*/
+static void SCR_DrawSpan( float x1, float x2, float y, const vec4_t color ) {
+	vec4_t	edge;
+	float	left = ceil( x1 ), right = floor( x2 );
+
+	Vector4Copy( color, edge );
+	if ( right < left ) {	// inside a single pixel
+		edge[3] = color[3] * ( x2 - x1 );
+		re.SetColor( edge );
+		re.DrawStretchPic( floor( x1 ), y, 1, 1, 0, 0, 1, 1, cls.whiteShader );
+		return;
+	}
+	if ( left - x1 > 0.0f ) {
+		edge[3] = color[3] * ( left - x1 );
+		re.SetColor( edge );
+		re.DrawStretchPic( left - 1, y, 1, 1, 0, 0, 1, 1, cls.whiteShader );
+	}
+	if ( x2 - right > 0.0f ) {
+		edge[3] = color[3] * ( x2 - right );
+		re.SetColor( edge );
+		re.DrawStretchPic( right, y, 1, 1, 0, 0, 1, 1, cls.whiteShader );
+	}
+	if ( right > left ) {
+		re.SetColor( color );
+		re.DrawStretchPic( left, y, right - left, 1, 0, 0, 1, 1, cls.whiteShader );
+	}
+}
+
+static void SCR_DrawDot( float cx, float cy, float outer, float inner, const vec4_t color ) {
+	float	y, dy, xo, xi;
+
+	for ( y = floor( cy - outer ); y < cy + outer; y += 1.0f ) {
+		dy = y + 0.5f - cy;
+		if ( fabs( dy ) >= outer ) {
+			continue;
+		}
+		xo = sqrt( outer * outer - dy * dy );
+		if ( fabs( dy ) < inner ) {
+			xi = sqrt( inner * inner - dy * dy );
+			SCR_DrawSpan( cx - xo, cx - xi, y, color );
+			SCR_DrawSpan( cx + xi, cx + xo, y, color );
+		} else {
+			SCR_DrawSpan( cx - xo, cx + xo, y, color );
+		}
+	}
+}
+
+/*
+=================
+SCR_DrawTurnDots
+
+For wii-style turning without wii-style aiming (in_gyromouse_turndots): a line
+of dots from the crosshair to where the wii-style aiming crosshair would be.
+Hidden until that is close to leaving the dead zone, then fading in; past the
+dead zone the dots open into bubbles that grow towards the edge of the screen.
+The dots nearer the crosshair are fainter, so as not to be mistaken for it
+=================
+*/
+#define TURN_DOTS		6
+#define TURN_DOT_REACH	0.9f	// as far out as the wii-style aiming crosshair goes
+#define TURN_DOT_ALPHA	0.425f	// the most opaque they get
+#define TURN_DOT_START	0.6f	// first seen this far through the dead zone
+#define TURN_DOT_CURVE	2.0f	// how steeply they fade in, higher is later
+
+static void SCR_DrawTurnDots( void ) {
+	const playerState_t	*ps = &cl.snap.ps;
+	float	x, y, r, a, b, inner, innerYaw, innerPitch, alpha, unit, halfW, halfH;
+	float	f, d, t, radius, ring, cx, cy;
+	vec4_t	color = { 1.0f, 1.0f, 1.0f, 1.0f };
+	vec4_t	shadow = { 0.0f, 0.0f, 0.0f, 1.0f };
+	int		i;
+
+	if ( !Cvar_VariableIntegerValue( "in_gyromouse_turndots" )
+		|| !Cvar_VariableIntegerValue( "in_gyromouse" )
+		|| !Cvar_VariableIntegerValue( "in_gyromouse_mode" )
+		|| Cvar_VariableIntegerValue( "in_gyromouse_freeaim" ) ) {
+		return;
+	}
+	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying || cl_paused->integer
+		|| ( Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
+		return;
+	}
+	// not when dead, spectating, following or at the intermission
+	if ( ps->pm_type != PM_NORMAL || ( ps->pm_flags & PMF_FOLLOW ) ) {
+		return;
+	}
+
+	x = Com_Clamp( -1.0f, 1.0f, cl_pointerX );
+	y = Com_Clamp( -1.0f, 1.0f, cl_pointerY );
+	r = sqrt( x * x + y * y );
+	if ( r < 0.02f ) {
+		return;
+	}
+
+	// how far the dead zone reaches in this direction, as the turning works it out
+	innerYaw = Com_Clamp( 0.1f, 90.0f, Cvar_VariableValue( "in_gyromouse_inner_yaw" ) ) / 100.0f;
+	innerPitch = Com_Clamp( 0.1f, 90.0f, Cvar_VariableValue( "in_gyromouse_inner_pitch" ) ) / 100.0f;
+	a = x / ( r * innerYaw );
+	b = y / ( r * innerPitch );
+	inner = 1.0f / sqrt( a * a + b * b );
+
+	// nothing until the pointer is nearly out of the dead zone, then they fade in
+	// exponentially, reaching full a quarter of the way from there to the edge
+	if ( r <= inner * TURN_DOT_START ) {
+		return;
+	}
+	f = Com_Clamp( 0.0f, 1.0f, ( r - inner * TURN_DOT_START )
+		/ ( inner + ( 1.0f - inner ) * 0.25f - inner * TURN_DOT_START ) );
+	alpha = TURN_DOT_ALPHA * ( exp( TURN_DOT_CURVE * f ) - 1.0f ) / ( exp( TURN_DOT_CURVE ) - 1.0f );
+
+	unit = cls.glconfig.vidHeight / 720.0f;
+	halfW = cls.glconfig.vidWidth * 0.5f;
+	halfH = cls.glconfig.vidHeight * 0.5f;
+	ring = 2.5f * unit;		// a dot smaller than this stays solid
+
+	for ( i = 1; i <= TURN_DOTS; i++ ) {
+		f = (float)i / TURN_DOTS;
+		d = Com_Clamp( 0.0f, 1.0f, r * f );
+		t = Com_Clamp( 0.0f, 1.0f, ( d - inner ) / ( 1.0f - inner ) );
+		radius = ( 2.0f + 1.5f * d + 11.0f * t ) * unit;
+		cx = halfW + x * f * TURN_DOT_REACH * halfW;
+		cy = halfH + y * f * TURN_DOT_REACH * halfH;
+
+		// each dot fades on its own: the one by the crosshair is all but unseen
+		color[3] = alpha * f * f;
+		if ( color[3] < 0.01f ) {
+			continue;
+		}
+		// a dark edge so they show up against bright walls and sky
+		shadow[3] = color[3] * 0.5f;
+		SCR_DrawDot( cx, cy, radius + unit, Com_Clamp( 0.0f, radius, radius - ring - unit ), shadow );
+		SCR_DrawDot( cx, cy, radius, Com_Clamp( 0.0f, radius, radius - ring ), color );
+	}
+	re.SetColor( NULL );
+}
+
+/*
+=================
+SCR_DrawMotionInfo
+
+What the gyro connection is losing, while testing it (in_gyromouse_info)
+=================
+*/
+static void SCR_DrawMotionInfo( void ) {
+	vec4_t	shadow = { 0.0f, 0.0f, 0.0f, 0.8f };
+	vec4_t	white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float	h, x, y;
+	int		i;
+
+	if ( clc.state != CA_ACTIVE || ( Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
+		return;
+	}
+	h = cls.glconfig.vidHeight * 14.0f / 720.0f;
+	for ( i = 0; i < 2; i++ ) {
+		if ( !cl_motionInfo[i][0] ) {
+			continue;
+		}
+		x = ( cls.glconfig.vidWidth - h * strlen( cl_motionInfo[i] ) ) * 0.5f;
+		y = cls.glconfig.vidHeight * 0.66f + i * h * 1.3f;
+		SCR_DrawToastString( cl_motionInfo[i], x + h * 0.08f, y + h * 0.08f, h, h, shadow );
+		SCR_DrawToastString( cl_motionInfo[i], x, y, h, h, white );
+	}
+}
+
 #ifdef USE_VOIP
 /*
 =================
@@ -621,6 +816,9 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			SCR_DrawVoipMeter();
 #endif
 			SCR_DrawToast();
+			SCR_DrawTurnDots();
+			SCR_DrawAimAssistInfo();
+			SCR_DrawMotionInfo();
 			break;
 		}
 	}

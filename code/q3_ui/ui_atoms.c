@@ -898,7 +898,8 @@ void UI_KeyEvent( int key, int down ) {
 		return;
 	}
 
-	// a tap on the touchscreen outside a pop-up menu closes it
+	// a tap on the touchscreen outside a pop-up menu closes it, unless the menu
+	// asks to stay open (the pause menu, so a stray tap does not resume the game)
 	if (key == K_MOUSE1 && trap_Cvar_VariableValue( "nx_tap" )) {
 		trap_Cvar_Set( "nx_tap", "0" );
 		// lifting a finger off a dragged slider is not another click
@@ -906,6 +907,9 @@ void UI_KeyEvent( int key, int down ) {
 			return;
 		}
 		if (UI_OutsideFrame( uis.activemenu )) {
+			if (uis.activemenu->tapOutsideStays) {
+				return;
+			}
 			key = K_ESCAPE;
 		}
 	}

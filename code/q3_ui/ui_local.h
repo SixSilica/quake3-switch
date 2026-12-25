@@ -161,6 +161,7 @@ typedef struct _tag_menuframework
 	qboolean	wrapAround;
 	qboolean	fullscreen;
 	qboolean	showlogo;
+	qboolean	tapOutsideStays;	// a tap outside its oval frame does nothing
 } menuframework_s;
 
 typedef struct

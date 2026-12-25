@@ -1212,7 +1212,7 @@ check; it runs after default.cfg so Setup > Defaults restores the layout.
 ===================
 */
 static void Key_SwitchPadBinds_f( void ) {
-	cvar_t *done = Cvar_Get( "nx_padbinds", "0", CVAR_ARCHIVE );
+	cvar_t *done = Cvar_Get( "nx_padbinds", "0", CVAR_ARCHIVE | CVAR_NORESTART );
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
 	int i;
 
@@ -1258,7 +1258,7 @@ static void Key_SwitchPadBinds_f( void ) {
 		}
 	}
 
-	if ( !force && done->integer < 2 ) {
+	if ( !force && !done->integer ) {
 		// The original game wrote in_joystick 0 into its configs, which would
 		// keep the controller from ever being opened.
 		Cvar_Set( "in_joystick", "1" );

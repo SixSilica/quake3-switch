@@ -529,6 +529,7 @@ void CL_Voip_f( void );
 
 // wii-style aiming: the crosshair follows the pointer and shots go there,
 // while the view stays put (cl_input.c)
+extern char		cl_motionInfo[2][80];				// gyro connection readout, empty when off
 extern float	cl_pointerX, cl_pointerY;			// pointer, 1 = where turning is fastest
 extern float	cl_pointerFovX, cl_pointerFovY;		// of the last view drawn
 extern float	cl_pointerCrossX, cl_pointerCrossY;	// crosshair, -1 to 1 from the middle of the screen
@@ -583,6 +584,7 @@ void	SCR_DebugGraph (float value);
 int		SCR_GetBigStringWidth( const char *str );	// returns in virtual 640x480 coordinates
 
 void	SCR_AdjustFrom640( float *x, float *y, float *w, float *h );
+const char	*CL_AimAssistInfo( void );				// what aim assist is doing, for its test readout
 void	SCR_ShowToastState( const char *label, qboolean enabled );	// big text at the top of the screen: "<label> Enabled" or "<label> Disabled"
 void	SCR_ShowToastError( const char *text );					// the same, all in red
 void	SCR_FillRect( float x, float y, float width, float height, 
