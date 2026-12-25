@@ -507,8 +507,30 @@ void CL_ReadPackets (void);
 void CL_WritePacket( void );
 void IN_CenterView (void);
 
+// gyro aiming is on: toggled, or held with +gyroaim
+qboolean CL_GyroOn( void );
+
+// the weapon wheel and last weapon
+void CL_TrackWeapon( const playerState_t *ps );
+qboolean CL_WeaponWheelOpen( void );
+qboolean CL_WheelUsesGyro(void);
+void CL_WeaponWheelGyro(float x, float y);
+qboolean CL_WeaponWheelCursor(float *x, float *y);
+void CL_WeaponWheelStick( float x, float y );
+int CL_WeaponWheelChoice( void );
+int CL_OwnedWeapons( void );
+
 #ifdef __SWITCH__
+typedef enum {
+	RUMBLE_DAMAGE,
+	RUMBLE_FIRE,
+	RUMBLE_EXPLOSION,
+	RUMBLE_HIT,
+	RUMBLE_KINDS
+} rumbleKind_t;
+
 void IN_DamageRumble( int damage );
+void IN_GameRumble( rumbleKind_t kind, float strength, int ms );
 #endif
 
 void CL_VerifyCode( void );

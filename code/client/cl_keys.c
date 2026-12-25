@@ -1158,7 +1158,7 @@ static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_START",           "togglemenu" },
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
 	{ "PAD0_RIGHTSHOULDER",   "togglegyro" },
-	{ "PAD0_DPAD_UP",         "+zoom" },
+	{ "PAD0_DPAD_UP",         "+weaponwheel" },
 	{ "PAD0_LEFTSTICK_CLICK", "+zoom" },
 	{ "PAD0_RIGHTSTICK_CLICK","turn180" },
 	{ "PAD0_DPAD_LEFT",       "weapprev" },
@@ -1185,6 +1185,7 @@ static const struct { int version; const char *key; const char *was; const char 
 	{ 3, "PAD0_RIGHTSTICK_CLICK", "+zoom",        "turn180" },
 	{ 4, "AUX13",                 "gyrorecenter", "" },	// left Joy-Con SL
 	{ 5, "PAD0_A",                "centerview",   "centerview; gyrorecenter" },
+	{ 9, "PAD0_DPAD_UP",          "+zoom",        "+weaponwheel" },
 };
 
 static void Key_BindIfEmpty( const char *key, const char *cmd ) {
@@ -1216,7 +1217,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
 	int i;
 
-	if ( done->integer >= 8 && !force ) {
+	if ( done->integer >= 9 && !force ) {
 		return;
 	}
 
@@ -1273,7 +1274,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	}
 
 	if ( !force ) {
-		Cvar_Set( "nx_padbinds", "8" );
+		Cvar_Set( "nx_padbinds", "9" );
 	}
 }
 #endif

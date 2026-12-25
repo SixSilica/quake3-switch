@@ -1,7 +1,7 @@
 # Quake III Arena NX: Quake 3 for Nintendo Switch
 
 [![Build](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSixSilica%2Fquake3-switch%2Fbadges%2Fbuild.json)](https://github.com/SixSilica/quake3-switch/actions/workflows/build-nx.yml)
-[![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch)](https://github.com/SixSilica/quake3-switch/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch?color=blue)](https://github.com/SixSilica/quake3-switch/releases/latest)
 
 A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble and crash fixes. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
 

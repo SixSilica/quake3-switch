@@ -750,7 +750,7 @@ static void CL_AimAssistUpdate( void ) {
 		}
 	}
 	// no aim assist while gyro aiming is on
-	if ( Cvar_VariableIntegerValue( "in_gyromouse" ) ) {
+	if ( CL_GyroOn() ) {
 		Q_strncpyz( aimAssistInfo, "assist: off while gyro aiming is on", sizeof( aimAssistInfo ) );
 		return;
 	}
@@ -1242,7 +1242,7 @@ static cvar_t *cl_pointerFreeAim;
 static qboolean CL_PointerAiming( void ) {
 	const playerState_t	*ps = &cl.snap.ps;
 
-	if ( !cl_pointerFreeAim->integer || !Cvar_VariableIntegerValue( "in_gyromouse" ) ) {
+	if ( !cl_pointerFreeAim->integer || !CL_GyroOn() ) {
 		return qfalse;
 	}
 	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying
@@ -1717,12 +1717,215 @@ void CL_SendCmd( void ) {
 }
 
 /*
+===============================================================================
+
+WEAPON WHEEL, LAST WEAPON AND HELD GYRO AIM
+
+These only send the game's own "weapon N" command, so they work with any game
+module, including the ones on pure servers. The wheel is drawn by cl_scrn.c.
+
+===============================================================================
+*/
+
+#define WHEEL_SLOTS		9		// gauntlet to BFG
+#define WHEEL_PUSH		0.5f	// how far the stick has to go to pick
+#define WHEEL_GYRO_PICK		4.0f	// degrees of wrist movement to pick with the gyro
+#define WHEEL_GYRO_REACH	10.0f	// and the furthest the gyro cursor goes
+
+static qboolean	wheelOpen;
+static int		wheelChoice;	// 0 while nothing has been picked
+static float	wheelGyroX, wheelGyroY;	// degrees moved since the wheel opened
+static int		lastWeapon, heldWeapon;
+
+/*
+=================
+CL_GyroOn
+=================
+*/
+qboolean CL_GyroOn( void ) {
+	return Cvar_VariableIntegerValue( "in_gyromouse" ) || Cvar_VariableIntegerValue( "in_gyromouse_held" );
+}
+
+// alive and playing, not watching someone else
+static qboolean CL_CanUseWeapons( void ) {
+	return clc.state == CA_ACTIVE && cl.snap.valid && !clc.demoplaying
+		&& cl.snap.ps.pm_type == PM_NORMAL && !( cl.snap.ps.pm_flags & PMF_FOLLOW )
+		&& cl.snap.ps.stats[STAT_HEALTH] > 0;
+}
+
+/*
+=================
+CL_OwnedWeapons
+
+One bit for each weapon the player has. Team Arena keeps it one stat later
+=================
+*/
+int CL_OwnedWeapons( void ) {
+	int stat = STAT_WEAPONS;
+
+	if ( !Q_stricmp( Cvar_VariableString( "fs_game" ), "missionpack" ) ) {
+		stat++;
+	}
+	return cl.snap.ps.stats[stat];
+}
+
+static void CL_SelectWeapon( int weapon ) {
+	if ( weapon > WP_NONE && ( CL_OwnedWeapons() & ( 1 << weapon ) ) ) {
+		Cbuf_AddText( va( "weapon %i\n", weapon ) );
+	}
+}
+
+/*
+=================
+CL_TrackWeapon
+
+Remembers the weapon held before this one. It goes by the weapon in hand, so
+ones only scrolled past don't count
+=================
+*/
+void CL_TrackWeapon( const playerState_t *ps ) {
+	if ( ps->clientNum != clc.clientNum ) {
+		return;
+	}
+	if ( ps->stats[STAT_HEALTH] <= 0 ) {
+		lastWeapon = heldWeapon = WP_NONE;
+		return;
+	}
+	if ( ps->weapon != WP_NONE && ps->weapon != heldWeapon ) {
+		lastWeapon = heldWeapon;
+		heldWeapon = ps->weapon;
+	}
+}
+
+static void IN_LastWeapon_f( void ) {
+	if ( !CL_CanUseWeapons() ) {
+		return;
+	}
+	// pressed again before the last change finished: go back to what is in hand
+	if ( heldWeapon != WP_NONE && cl.cgameUserCmdValue != heldWeapon ) {
+		CL_SelectWeapon( heldWeapon );
+	} else {
+		CL_SelectWeapon( lastWeapon );
+	}
+}
+
+/*
+=================
+CL_WeaponWheelOpen
+=================
+*/
+qboolean CL_WeaponWheelOpen( void ) {
+	// a menu, the console or dying closes it without changing weapon
+	if ( wheelOpen && ( !CL_CanUseWeapons() || Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE | KEYCATCH_MESSAGE ) ) ) {
+		wheelOpen = qfalse;
+	}
+	return wheelOpen;
+}
+
+int CL_WeaponWheelChoice( void ) {
+	return wheelChoice;
+}
+
+// the slot in a direction, y down. Slot 1 is at the top and they run clockwise
+static int CL_WheelSlot( float x, float y ) {
+	const float	turns = atan2( x, -y ) / ( 2.0f * M_PI );
+
+	return 1 + ( (int)floor( turns * WHEEL_SLOTS + 0.5f ) + WHEEL_SLOTS ) % WHEEL_SLOTS;
+}
+
+// the gyro picks on the wheel, and doesn't turn you while it is up
+qboolean CL_WheelUsesGyro( void ) {
+	return CL_WeaponWheelOpen() && Cvar_VariableIntegerValue( "in_gyromouse_wheel" );
+}
+
+/*
+=================
+CL_WeaponWheelGyro
+
+How far the controller has turned since the last call, in degrees, right and
+down being positive
+=================
+*/
+void CL_WeaponWheelGyro( float x, float y ) {
+	float	length;
+
+	wheelGyroX += x;
+	wheelGyroY += y;
+
+	// held at the rim, so turning back the other way picks again straight away
+	length = sqrt( wheelGyroX * wheelGyroX + wheelGyroY * wheelGyroY );
+	if ( length > WHEEL_GYRO_REACH ) {
+		wheelGyroX *= WHEEL_GYRO_REACH / length;
+		wheelGyroY *= WHEEL_GYRO_REACH / length;
+		length = WHEEL_GYRO_REACH;
+	}
+	// only movement picks, so holding still leaves a stick pick alone
+	if ( length >= WHEEL_GYRO_PICK && ( x != 0.0f || y != 0.0f ) ) {
+		wheelChoice = CL_WheelSlot( wheelGyroX, wheelGyroY );
+	}
+}
+
+// where the gyro cursor is, -1 to 1 each way. qfalse if it isn't in use
+qboolean CL_WeaponWheelCursor( float *x, float *y ) {
+	*x = wheelGyroX / WHEEL_GYRO_REACH;
+	*y = wheelGyroY / WHEEL_GYRO_REACH;
+	return CL_WheelUsesGyro();
+}
+
+/*
+=================
+CL_WeaponWheelStick
+
+The stick, -1 to 1 each way, y down. The pick stays when the stick is let go
+=================
+*/
+void CL_WeaponWheelStick( float x, float y ) {
+	if ( x * x + y * y < WHEEL_PUSH * WHEEL_PUSH ) {
+		return;
+	}
+	wheelChoice = CL_WheelSlot( x, y );
+	wheelGyroX = wheelGyroY = 0.0f;
+}
+
+static void IN_WheelDown( void ) {
+	if ( CL_CanUseWeapons() ) {
+		wheelOpen = qtrue;
+		wheelChoice = 0;
+		wheelGyroX = wheelGyroY = 0.0f;
+	}
+}
+
+static void IN_WheelUp( void ) {
+	if ( !CL_WeaponWheelOpen() ) {
+		return;
+	}
+	wheelOpen = qfalse;
+	CL_SelectWeapon( wheelChoice );
+}
+
+// gyro aiming for as long as the button is held, without touching the setting
+static void IN_GyroAimDown( void ) {
+	Cvar_Set( "in_gyromouse_held", "1" );
+}
+
+static void IN_GyroAimUp( void ) {
+	Cvar_Set( "in_gyromouse_held", "0" );
+}
+
+/*
 ============
 CL_InitInput
 ============
 */
 void CL_InitInput( void ) {
 	Cmd_AddCommand ("centerview",IN_CenterView);
+	Cmd_AddCommand ("+weaponwheel", IN_WheelDown);
+	Cmd_AddCommand ("-weaponwheel", IN_WheelUp);
+	Cmd_AddCommand ("weaplast", IN_LastWeapon_f);
+	Cmd_AddCommand ("+gyroaim", IN_GyroAimDown);
+	Cmd_AddCommand ("-gyroaim", IN_GyroAimUp);
+	Cvar_Get( "in_gyromouse_held", "0", CVAR_TEMP );
+	Cvar_Set( "in_gyromouse_held", "0" );
 
 	Cmd_AddCommand ("+moveup",IN_UpDown);
 	Cmd_AddCommand ("-moveup",IN_UpUp);
@@ -1816,6 +2019,11 @@ CL_ShutdownInput
 void CL_ShutdownInput(void)
 {
 	Cmd_RemoveCommand("centerview");
+	Cmd_RemoveCommand("+weaponwheel");
+	Cmd_RemoveCommand("-weaponwheel");
+	Cmd_RemoveCommand("weaplast");
+	Cmd_RemoveCommand("+gyroaim");
+	Cmd_RemoveCommand("-gyroaim");
 
 	Cmd_RemoveCommand("+moveup");
 	Cmd_RemoveCommand("-moveup");

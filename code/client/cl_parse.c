@@ -191,6 +191,71 @@ void CL_ParsePacketEntities( msg_t *msg, clSnapshot_t *oldframe, clSnapshot_t *n
 }
 
 
+#ifdef __SWITCH__
+/*
+==================
+CL_SnapshotRumble
+
+Rumbles for what happened since the last snapshot: the player firing, hitting
+someone, and missiles going off nearby. It only reads what every server sends
+==================
+*/
+static void CL_SnapshotRumble( const clSnapshot_t *old, const clSnapshot_t *new ) {
+	// for each weapon: how hard firing it kicks, and its explosion going off
+	static const float fire[] = { 0.0f, 0.35f, 0.22f, 0.7f, 0.45f, 0.65f, 0.2f, 0.75f, 0.12f, 0.8f };
+	static const float blast[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 1.0f, 0.0f, 0.0f, 0.25f, 1.0f };
+	// and how long each of those lasts in ms
+	static const int fireTime[] = { 0, 60, 60, 60, 60, 60, 60, 60, 30, 60 };
+	static const int blastTime[] = { 0, 0, 0, 0, 220, 220, 0, 0, 60, 220 };
+	// a blast starts to be felt at 3 times its splash damage radius (g_missile.c):
+	// grenade 150, rocket 120, plasma 20, BFG 120
+	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 450.0f, 360.0f, 0.0f, 0.0f, 60.0f, 360.0f };
+	static int	seenEvent[MAX_GENTITIES], seenIn[MAX_GENTITIES];
+	const entityState_t	*es;
+	vec3_t	offset;
+	float	strength, distance;
+	int		i, seq, event, num;
+
+	// the player's own shots. Only the last two events are kept
+	seq = old->ps.eventSequence;
+	if ( new->ps.eventSequence - seq > MAX_PS_EVENTS ) {
+		seq = new->ps.eventSequence - MAX_PS_EVENTS;
+	}
+	for ( ; seq < new->ps.eventSequence; seq++ ) {
+		event = new->ps.events[seq & ( MAX_PS_EVENTS - 1 )] & ~EV_EVENT_BITS;
+		if ( event == EV_FIRE_WEAPON && new->ps.weapon > 0 && new->ps.weapon < ARRAY_LEN( fire ) ) {
+			IN_GameRumble( RUMBLE_FIRE, fire[new->ps.weapon], fireTime[new->ps.weapon] );
+		}
+	}
+
+	// the hit counter only goes up for damage done to the other side
+	if ( new->ps.persistant[PERS_HITS] > old->ps.persistant[PERS_HITS] ) {
+		IN_GameRumble( RUMBLE_HIT, 1.0f, 50 );
+	}
+
+	// a missile that went off is left where it did, carrying the event
+	for ( i = 0; i < new->numEntities; i++ ) {
+		es = &cl.parseEntities[( new->parseEntitiesNum + i ) & ( MAX_PARSE_ENTITIES - 1 )];
+		num = es->number & ( MAX_GENTITIES - 1 );
+		event = es->event & ~EV_EVENT_BITS;
+
+		// an entity carries its event for a while: only count it once
+		if ( ( event == EV_MISSILE_HIT || event == EV_MISSILE_MISS || event == EV_MISSILE_MISS_METAL )
+			&& ( seenIn[num] != old->messageNum || seenEvent[num] != es->event )
+			&& es->weapon > 0 && es->weapon < ARRAY_LEN( blast ) && blast[es->weapon] > 0.0f ) {
+			VectorSubtract( es->pos.trBase, new->ps.origin, offset );
+			distance = VectorLength( offset );
+			strength = blast[es->weapon] * ( 1.0f - distance / blastReach[es->weapon] );
+			if ( strength > 0.02f ) {
+				IN_GameRumble( RUMBLE_EXPLOSION, strength, blastTime[es->weapon] );
+			}
+		}
+		seenEvent[num] = es->event;
+		seenIn[num] = new->messageNum;
+	}
+}
+#endif
+
 /*
 ================
 CL_ParseSnapshot
@@ -317,8 +382,11 @@ void CL_ParseSnapshot( msg_t *msg ) {
 		if ( lost >= 2 ) {
 			IN_DamageRumble( lost );
 		}
+		CL_SnapshotRumble( &cl.snap, &newSnap );
 	}
 #endif
+
+	CL_TrackWeapon( &newSnap.ps );
 
 	// copy to the current good spot
 	cl.snap = newSnap;

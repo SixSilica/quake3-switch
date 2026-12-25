@@ -541,7 +541,7 @@ static void SCR_DrawTurnDots( void ) {
 	int		i;
 
 	if ( !Cvar_VariableIntegerValue( "in_gyromouse_turndots" )
-		|| !Cvar_VariableIntegerValue( "in_gyromouse" )
+		|| !CL_GyroOn()
 		|| !Cvar_VariableIntegerValue( "in_gyromouse_mode" )
 		|| Cvar_VariableIntegerValue( "in_gyromouse_freeaim" ) ) {
 		return;
@@ -558,7 +558,7 @@ static void SCR_DrawTurnDots( void ) {
 	x = Com_Clamp( -1.0f, 1.0f, cl_pointerX );
 	y = Com_Clamp( -1.0f, 1.0f, cl_pointerY );
 	r = sqrt( x * x + y * y );
-	if ( r < 0.02f ) {
+	if ( r < 0.02f || CL_WeaponWheelOpen() ) {
 		return;
 	}
 
@@ -600,6 +600,125 @@ static void SCR_DrawTurnDots( void ) {
 		shadow[3] = color[3] * 0.5f;
 		SCR_DrawDot( cx, cy, radius + unit, Com_Clamp( 0.0f, radius, radius - ring - unit ), shadow );
 		SCR_DrawDot( cx, cy, radius, Com_Clamp( 0.0f, radius, radius - ring ), color );
+	}
+	re.SetColor( NULL );
+}
+
+/*
+=================
+SCR_DrawWeaponWheel
+
+Shown while +weaponwheel is held: the nine weapons around the middle of the
+screen, each with its ammo. Ones you don't have are faint
+=================
+*/
+static void SCR_DrawWheelText( const char *s, float cx, float y, float h, const vec4_t color ) {
+	vec4_t	shadow = { 0.0f, 0.0f, 0.0f, 0.8f };
+	float	x = cx - h * strlen( s ) * 0.5f;
+
+	SCR_DrawToastString( s, x + h * 0.08f, y + h * 0.08f, h, h, shadow );
+	SCR_DrawToastString( s, x, y, h, h, color );
+}
+
+// a disc, or a ring, drawn in rows 2 pixels deep: there are too many of these
+// on the wheel to smooth their edges the way SCR_DrawDot does
+static void SCR_DrawWheelDisc( float cx, float cy, float outer, float inner, const vec4_t color ) {
+	float	y, dy, xo, xi;
+
+	re.SetColor( color );
+	for ( y = floor( cy - outer ); y < cy + outer; y += 2.0f ) {
+		dy = y + 1.0f - cy;
+		if ( fabs( dy ) >= outer ) {
+			continue;
+		}
+		xo = sqrt( outer * outer - dy * dy );
+		if ( fabs( dy ) < inner ) {
+			xi = sqrt( inner * inner - dy * dy );
+			re.DrawStretchPic( cx - xo, y, xo - xi, 2, 0, 0, 1, 1, cls.whiteShader );
+			re.DrawStretchPic( cx + xi, y, xo - xi, 2, 0, 0, 1, 1, cls.whiteShader );
+		} else {
+			re.DrawStretchPic( cx - xo, y, xo * 2, 2, 0, 0, 1, 1, cls.whiteShader );
+		}
+	}
+}
+
+static void SCR_DrawWeaponWheel( void ) {
+	static const struct { const char *icon, *name; } weapons[] = {
+		{ "icons/iconw_gauntlet",	"Gauntlet" },
+		{ "icons/iconw_machinegun",	"Machinegun" },
+		{ "icons/iconw_shotgun",	"Shotgun" },
+		{ "icons/iconw_grenade",	"Grenade Launcher" },
+		{ "icons/iconw_rocket",		"Rocket Launcher" },
+		{ "icons/iconw_lightning",	"Lightning Gun" },
+		{ "icons/iconw_railgun",	"Railgun" },
+		{ "icons/iconw_plasma",		"Plasma Gun" },
+		{ "icons/iconw_bfg",		"BFG10K" },
+	};
+	const vec4_t	back = { 0.0f, 0.0f, 0.0f, 0.45f };
+	const vec4_t	slot = { 0.15f, 0.15f, 0.15f, 0.8f };
+	const vec4_t	picked = { 1.0f, 0.75f, 0.1f, 0.9f };
+	const vec4_t	inHand = { 1.0f, 1.0f, 1.0f, 0.9f };
+	const vec4_t	white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	const vec4_t	grey = { 0.6f, 0.6f, 0.6f, 1.0f };
+	const playerState_t	*ps = &cl.snap.ps;
+	vec4_t	tint;
+	float	unit, midX, midY, x, y, angle, size, ring;
+	int		i, weapon, owned, choice, shown;
+
+	if ( !CL_WeaponWheelOpen() ) {
+		return;
+	}
+	unit = cls.glconfig.vidHeight / 720.0f;
+	midX = cls.glconfig.vidWidth * 0.5f;
+	midY = cls.glconfig.vidHeight * 0.5f;
+	ring = 215.0f * unit;
+	owned = CL_OwnedWeapons();
+	choice = CL_WeaponWheelChoice();
+
+	SCR_DrawWheelDisc( midX, midY, ring + 70.0f * unit, ring - 70.0f * unit, back );
+
+	for ( i = 0; i < ARRAY_LEN( weapons ); i++ ) {
+		weapon = WP_GAUNTLET + i;
+		angle = i * 2.0f * M_PI / ARRAY_LEN( weapons );
+		x = midX + sin( angle ) * ring;
+		y = midY - cos( angle ) * ring;
+
+		if ( choice == weapon ) {
+			SCR_DrawWheelDisc( x, y, 54.0f * unit, 0, picked );
+		} else if ( ps->weapon == weapon ) {
+			SCR_DrawWheelDisc( x, y, 54.0f * unit, 48.0f * unit, inHand );
+		}
+		SCR_DrawWheelDisc( x, y, 48.0f * unit, 0, slot );
+
+		// faint if you don't have it, half if it is out of ammo
+		tint[0] = tint[1] = tint[2] = tint[3] = 1.0f;
+		if ( !( owned & ( 1 << weapon ) ) ) {
+			tint[3] = 0.15f;
+		} else if ( !ps->ammo[weapon] ) {
+			tint[3] = 0.45f;
+		}
+		size = ( choice == weapon ? 64.0f : 54.0f ) * unit;
+		re.SetColor( tint );
+		re.DrawStretchPic( x - size * 0.5f, y - size * 0.55f, size, size, 0, 0, 1, 1,
+			re.RegisterShaderNoMip( weapons[i].icon ) );
+
+		// (the gauntlet has no ammo to count)
+		if ( ( owned & ( 1 << weapon ) ) && weapon != WP_GAUNTLET && ps->ammo[weapon] >= 0 ) {
+			SCR_DrawWheelText( va( "%i", ps->ammo[weapon] ), x, y + 25.0f * unit, 14.0f * unit, white );
+		}
+	}
+
+	// where the gyro has moved to
+	if ( CL_WeaponWheelCursor( &x, &y ) ) {
+		SCR_DrawWheelDisc( midX + x * ( ring - 70.0f * unit ), midY + y * ( ring - 70.0f * unit ),
+			7.0f * unit, 0, white );
+	}
+
+	// the name of what letting go will give you, in the middle
+	shown = choice ? choice : ps->weapon;
+	if ( shown >= WP_GAUNTLET && shown < WP_GAUNTLET + ARRAY_LEN( weapons ) ) {
+		SCR_DrawWheelText( weapons[shown - WP_GAUNTLET].name, midX, midY + 30.0f * unit, 18.0f * unit,
+			( owned & ( 1 << shown ) ) ? white : grey );
 	}
 	re.SetColor( NULL );
 }
@@ -819,6 +938,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			SCR_DrawTurnDots();
 			SCR_DrawAimAssistInfo();
 			SCR_DrawMotionInfo();
+			SCR_DrawWeaponWheel();
 			break;
 		}
 	}

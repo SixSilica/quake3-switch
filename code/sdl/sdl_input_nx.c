@@ -103,14 +103,14 @@ static cvar_t *in_joystickNo        = NULL;
 static cvar_t *in_joystickUseAnalog = NULL;
 static cvar_t *in_joystickSnap      = NULL;
 static cvar_t *in_rumble            = NULL;
+static cvar_t *in_rumble_levels[RUMBLE_KINDS];	// in_rumble and its companions
 
 static HidVibrationDeviceHandle rumbleHandles[2];
 static int rumbleCount = 0;
 static u32 rumbleStyle = 0xFFFFFFFF;
 static qboolean rumbleActive = qfalse;
-static int rumbleStopTime = 0;
-static float rumbleLow = 0.0f;
-static float rumbleHigh = 0.0f;
+// one rumble of each kind can be going at once, and the strongest is felt
+static struct { float low, high; int until; } rumbles[RUMBLE_KINDS];
 static u32 rumbleRc = 0;
 static void IN_RumbleFrame( void );
 
@@ -839,6 +839,7 @@ IN_GamepadMove
 */
 static void IN_GamepadMove( void )
 {
+	static qboolean wheelHasStick = qfalse;
 	int i;
 	int translatedAxes[MAX_JOYSTICK_AXIS];
 	qboolean translatedAxesSet[MAX_JOYSTICK_AXIS];
@@ -848,6 +849,20 @@ static void IN_GamepadMove( void )
 	qboolean menuActive = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
 
 	SDL_GameControllerUpdate();
+
+	// while the weapon wheel is up the right stick picks on it, and it doesn't
+	// look around again until it has been let go
+	{
+		const float rx = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_RIGHTX ) / 32767.0f;
+		const float ry = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_RIGHTY ) / 32767.0f;
+
+		if ( !menuActive && CL_WeaponWheelOpen( ) ) {
+			CL_WeaponWheelStick( rx, ry );
+			wheelHasStick = qtrue;
+		} else if ( rx * rx + ry * ry < 0.09f ) {
+			wheelHasStick = qfalse;
+		}
+	}
 
 	// the stick scrolls the console while it is open, so it must not also walk you around
 	if ( !menuActive && !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) )
@@ -898,6 +913,11 @@ static void IN_GamepadMove( void )
 				f = 0.0f;
 
 			axis = (int)(32767 * ((axis < 0) ? -f : f));
+		}
+
+		if ( wheelHasStick && ( i == SDL_CONTROLLER_AXIS_RIGHTX || i == SDL_CONTROLLER_AXIS_RIGHTY ) )
+		{
+			axis = 0;
 		}
 
 		if (axis != oldAxis)
@@ -1747,6 +1767,10 @@ static void IN_ProcessEvents( void )
 				switch( e.window.event )
 				{
 					case SDL_WINDOWEVENT_RESIZED:
+#ifdef __SWITCH__
+						// docking: the renderer scales to it (GLimp_CheckDock)
+						break;
+#endif
 						{
 							int width, height;
 
@@ -2043,6 +2067,9 @@ static float IN_MotionSettle( float x, float y, float innerX, float innerY, floa
 }
 // MOTION-HELPERS-END
 
+#define WHEEL_PAUSE_MS	200		// no turning for this long after the weapon wheel
+#define WHEEL_RAMP_MS	200		// then this long to get back up to speed
+
 /*
 ===============
 IN_ProcessGyro
@@ -2056,6 +2083,11 @@ void IN_ProcessGyro( void )
   double elevAngle = 0.0; // how far the laser has tipped up, from gravity
   float yawCounts, pitchCounts;
   qboolean menu, pointing;
+  static qboolean wheelHad = qfalse;   // the weapon wheel had the gyro
+  static int wheelEnd = 0;             // and when it let go of it, 0 = a while ago
+  const qboolean wheel = CL_WheelUsesGyro();
+  qboolean paused = qfalse;
+  float turnScale = 1.0f;
   u32 style;
   int handle = -1;
   size_t count, i;
@@ -2071,12 +2103,21 @@ void IN_ProcessGyro( void )
   // while a menu is open in a match, so closing one doesn't move its centre
   pointing = in_gyromouse_mode->integer || Cvar_VariableIntegerValue( "in_gyromouse_freeaim" );
 
-  if( !in_gyromouse->integer || !pointing || clc.state != CA_ACTIVE ) {
+  if( !CL_GyroOn() || !pointing || clc.state != CA_ACTIVE ) {
     gyroPtrX = gyroPtrY = 0.0f;
     cl_pointerX = cl_pointerY = 0.0f;
   }
 
-  if( !in_gyromouse->integer ) {
+  if( wheel ) {
+    wheelHad = qtrue;
+  } else if( wheelHad ) {
+    wheelHad = qfalse;
+    wheelEnd = Sys_Milliseconds();
+  }
+
+  // the wheel can use the gyro even while gyro aiming is off
+  if( !CL_GyroOn() && !wheel ) {
+    wheelEnd = 0;
     gyroHaveLast = qfalse;
     cl_motionInfo[0][0] = cl_motionInfo[1][0] = '\0';
     return;
@@ -2237,9 +2278,16 @@ void IN_ProcessGyro( void )
   if ( latest )
     IN_MotionStart( latest );
 
+  // positive yaw is left and positive pitch is up, the wheel's x and y are not
+  if( wheel ) {
+    CL_WeaponWheelGyro( (float)( -yawAngle * 360.0 ), (float)( -pitchAngle * 360.0 ) );
+    if( !CL_GyroOn() )
+      return;
+  }
+
   // angle is in turns; the speed cvars are per frame at 60fps, so the feel
   // matches what it was but no longer depends on the frame rate
-  if( pointing && clc.state == CA_ACTIVE ) {
+  if( CL_GyroOn() && pointing && clc.state == CA_ACTIVE ) {
     const float edge = Com_Clamp( 5.0f, 90.0f, in_gyromouse_edge->value ) / 360.0f;
     const float yawSign = in_gyromouse_yaw->value < 0.0f ? -1.0f : 1.0f;   // keeps the invert settings
     const float pitchSign = in_gyromouse_pitch->value < 0.0f ? -1.0f : 1.0f;
@@ -2281,6 +2329,19 @@ void IN_ProcessGyro( void )
     cl_motionInfo[0][0] = cl_motionInfo[1][0] = '\0';
   }
 
+  // with wii-style turning, the view holds still for a moment after the wheel,
+  // to give your hand time to come back, then turning speeds back up
+  if( wheelEnd && !wheel ) {
+    const int since = Sys_Milliseconds() - wheelEnd;
+
+    if( menu || !in_gyromouse_mode->integer || since >= WHEEL_PAUSE_MS + WHEEL_RAMP_MS )
+      wheelEnd = 0;
+    else if( since < WHEEL_PAUSE_MS )
+      paused = qtrue;
+    else
+      turnScale = (float)( since - WHEEL_PAUSE_MS ) / WHEEL_RAMP_MS;
+  }
+
   if( menu ) {
     pitchCounts = (float)( pitchAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_pitch_ui->value;
     yawCounts = (float)( yawAngle * GYRO_REFERENCE_FPS ) * in_gyromouse_yaw_ui->value;
@@ -2297,6 +2358,8 @@ void IN_ProcessGyro( void )
       if ( ( dx || dy ) && !touchHeld )
         Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
     }
+  } else if ( wheel || paused ) {
+    // the view stays where it is
   } else if ( clc.state == CA_ACTIVE && ( in_gyromouse_mode->integer || cl_pointerActive ) ) {
     // pointer style: with wii-style turning the view turns faster the closer the
     // pointer gets to the edge of the screen. With wii-style aiming the crosshair
@@ -2332,8 +2395,8 @@ void IN_ProcessGyro( void )
       }
 
       // right and down are positive here; the view turns left with positive yaw
-      cl_gyroTurnYaw -= turn[0];
-      cl_gyroTurnPitch += turn[1];
+      cl_gyroTurnYaw -= turn[0] * turnScale;
+      cl_gyroTurnPitch += turn[1] * turnScale;
 
       // without wii-style aiming the gyro also aims as usual, so small wrist
       // movements move the view and turning it further keeps you turning
@@ -2521,6 +2584,12 @@ static void IN_ProcessGestures( void )
 				if ( g >= 0 && roll > ( ap > ay2 ? ap : ay2 ) )
 					g = -1;
 
+				// nor is one that is picking on the weapon wheel
+				if ( g >= 0 && CL_WheelUsesGyro() ) {
+					gs->lockUntil = gs->clock + FLICK_LOCK_SEC;
+					g = -1;
+				}
+
 				if ( g >= 0 ) {
 					if ( !gs->releaseAt[g] ) {
 						IN_GestureKey( hand, g, qtrue );
@@ -2563,7 +2632,7 @@ static void IN_ProcessGestures( void )
 
 		// twist aiming: while twisted past the angle (and gyro aiming is on),
 		// the view keeps turning, faster the further you twist
-		if ( gs->twist && twistTurns && in_gyromouse->integer && clc.state == CA_ACTIVE
+		if ( gs->twist && twistTurns && CL_GyroOn() && !CL_WheelUsesGyro() && clc.state == CA_ACTIVE
 			&& !( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) )
 			&& hand == ( ( attrs & HidNpadAttribute_IsRightConnected ) ? 1 : 0 ) ) {
 			const float limit = IN_TwistLimit( hand );
@@ -2944,58 +3013,7 @@ static void IN_StopRumble( void )
 		IN_SendRumble( 0.0f, 0.0f );
 	}
 	rumbleActive = qfalse;
-}
-
-/*
-===============
-IN_RumblePulse
-
-Starts a rumble that fits the amount of health just lost. Harder hits rumble
-stronger and longer. in_rumble scales the strength (0 = off).
-===============
-*/
-static void IN_RumblePulse( int damage )
-{
-	float strength;
-	int ms;
-
-	if ( !in_rumble || in_rumble->value <= 0.0f ) {
-		return;
-	}
-
-	IN_RumbleSetup( );
-	if ( rumbleCount <= 0 ) {
-		return;
-	}
-
-	damage = damage < 1 ? 1 : ( damage > 100 ? 100 : damage );
-
-	// 5 damage is a light tap, 100 or more is full strength
-	strength = ( 0.15f + 0.85f * sqrtf( damage / 100.0f ) ) * Com_Clamp( 0.0f, 1.0f, in_rumble->value );
-	ms = 80 + damage * 2;
-
-	rumbleLow = strength * 0.6f;
-	rumbleHigh = strength * 0.4f;
-	IN_SendRumble( rumbleLow, rumbleHigh );
-	rumbleActive = qtrue;
-	rumbleStopTime = Sys_Milliseconds( ) + ms;
-}
-
-/*
-===============
-IN_DamageRumble
-
-Called when the local player takes damage. Skipped while the keyboard or
-mouse was the last input used.
-===============
-*/
-void IN_DamageRumble( int damage )
-{
-	if ( in_kbmActive ) {
-		return;
-	}
-
-	IN_RumblePulse( damage );
+	Com_Memset( rumbles, 0, sizeof( rumbles ) );
 }
 
 /*
@@ -3009,14 +3027,170 @@ being fed.
 */
 static void IN_RumbleFrame( void )
 {
+	float low = 0.0f, high = 0.0f;
+	qboolean going = qfalse;
+	int i, now;
+
 	if ( !rumbleActive ) {
 		return;
 	}
 
-	if ( Sys_Milliseconds( ) - rumbleStopTime >= 0 ) {
-		IN_StopRumble( );
+	now = Sys_Milliseconds( );
+	for ( i = 0; i < RUMBLE_KINDS; i++ ) {
+		if ( rumbles[i].until - now > 0 ) {
+			going = qtrue;
+			low = MAX( low, rumbles[i].low );
+			high = MAX( high, rumbles[i].high );
+		}
+	}
+
+	if ( going ) {
+		IN_SendRumble( low, high );
 	} else {
-		IN_SendRumble( rumbleLow, rumbleHigh );
+		IN_StopRumble( );
+	}
+}
+
+/*
+===============
+IN_RumbleStart
+===============
+*/
+static void IN_RumbleStart( rumbleKind_t kind, float low, float high, int ms )
+{
+	IN_RumbleSetup( );
+	if ( rumbleCount <= 0 ) {
+		return;
+	}
+
+	// a plasma bolt going off shouldn't cut a rocket's blast short
+	if ( kind == RUMBLE_EXPLOSION && rumbles[kind].until - Sys_Milliseconds( ) > 0
+		&& low + high < rumbles[kind].low + rumbles[kind].high ) {
+		return;
+	}
+
+	rumbles[kind].low = low;
+	rumbles[kind].high = high;
+	rumbles[kind].until = Sys_Milliseconds( ) + ms;
+	rumbleActive = qtrue;
+	IN_RumbleFrame( );
+}
+
+/*
+===============
+IN_RumbleDamage
+
+A rumble that fits the amount of health just lost. Harder hits rumble
+stronger and longer. level is 0 to 1.
+===============
+*/
+static void IN_RumbleDamage( int damage, float level )
+{
+	float strength;
+
+	damage = damage < 1 ? 1 : ( damage > 100 ? 100 : damage );
+
+	// 5 damage is a light tap, 100 or more is full strength
+	strength = ( 0.15f + 0.85f * sqrtf( damage / 100.0f ) ) * level;
+
+	IN_RumbleStart( RUMBLE_DAMAGE, strength * 0.6f, strength * 0.4f, 80 + damage * 2 );
+}
+
+/*
+===============
+IN_RumbleEffect
+
+The other kinds of rumble. strength is how big the event was, 0 to 1, already
+scaled by that kind's setting
+===============
+*/
+static void IN_RumbleEffect( rumbleKind_t kind, float strength, int ms )
+{
+	if ( strength <= 0.0f ) {
+		return;
+	}
+
+	switch ( kind ) {
+		case RUMBLE_FIRE:		// a short kick
+			IN_RumbleStart( kind, strength * 0.7f, strength * 0.7f, ms );
+			break;
+		case RUMBLE_EXPLOSION:	// a longer, deeper thud
+			IN_RumbleStart( kind, strength * 0.8f, strength * 0.3f, ms );
+			break;
+		case RUMBLE_HIT:		// a light tick
+			IN_RumbleStart( kind, strength * 0.1f, strength * 0.6f, ms );
+			break;
+		default:
+			break;
+	}
+}
+
+// the setting for one kind of rumble, 0 to 1
+static float IN_RumbleLevel( rumbleKind_t kind )
+{
+	return in_rumble_levels[kind] ? Com_Clamp( 0.0f, 1.0f, in_rumble_levels[kind]->value ) : 0.0f;
+}
+
+/*
+===============
+IN_DamageRumble
+
+Called when the local player takes damage. Skipped while the keyboard or
+mouse was the last input used.
+===============
+*/
+void IN_DamageRumble( int damage )
+{
+	if ( in_kbmActive || IN_RumbleLevel( RUMBLE_DAMAGE ) <= 0.0f ) {
+		return;
+	}
+
+	IN_RumbleDamage( damage, IN_RumbleLevel( RUMBLE_DAMAGE ) );
+}
+
+/*
+===============
+IN_GameRumble
+
+Firing, explosions nearby and landing hits
+===============
+*/
+void IN_GameRumble( rumbleKind_t kind, float strength, int ms )
+{
+	if ( in_kbmActive ) {
+		return;
+	}
+
+	IN_RumbleEffect( kind, strength * IN_RumbleLevel( kind ), ms );
+}
+
+/*
+===============
+IN_RumblePreview_f
+
+rumblepreview <damage|fire|explosion|hit> <percent>: the menu plays this as a
+rumble slider is moved, so the level can be felt
+===============
+*/
+static void IN_RumblePreview_f( void )
+{
+	const char *kind = Cmd_Argv( 1 );
+	float level;
+
+	if ( Cmd_Argc( ) < 3 ) {
+		Com_Printf( "usage: rumblepreview <damage|fire|explosion|hit> <percent>\n" );
+		return;
+	}
+	level = Com_Clamp( 0.0f, 1.0f, atof( Cmd_Argv( 2 ) ) / 100.0f );
+
+	if ( !Q_stricmp( kind, "damage" ) && level > 0.0f ) {
+		IN_RumbleDamage( 40, level );
+	} else if ( !Q_stricmp( kind, "fire" ) ) {
+		IN_RumbleEffect( RUMBLE_FIRE, 0.65f * level, 60 );		// as a rocket
+	} else if ( !Q_stricmp( kind, "explosion" ) ) {
+		IN_RumbleEffect( RUMBLE_EXPLOSION, 0.7f * level, 220 );	// a few steps away
+	} else if ( !Q_stricmp( kind, "hit" ) ) {
+		IN_RumbleEffect( RUMBLE_HIT, level, 50 );
 	}
 }
 
@@ -3033,9 +3207,9 @@ static void IN_RumbleTest_f( void )
 
 	IN_RumbleSetup( );
 	Com_Printf( "rumble: controller style 0x%x, %d vibration device(s), in_rumble %g\n",
-		rumbleStyle, rumbleCount, in_rumble ? in_rumble->value : 0.0f );
+		rumbleStyle, rumbleCount, IN_RumbleLevel( RUMBLE_DAMAGE ) );
 
-	IN_RumblePulse( damage );
+	IN_RumbleDamage( damage, IN_RumbleLevel( RUMBLE_DAMAGE ) );
 	Com_Printf( "rumble: last send result 0x%x\n", rumbleRc );
 }
 
@@ -3080,6 +3254,7 @@ void IN_Init( void *windowData )
 		Cmd_AddCommand( "togglegyro", IN_ToggleGyro_f );
 		Cmd_AddCommand( "gyrorecenter", IN_GyroRecenter_f );
 		Cmd_AddCommand( "rumbletest", IN_RumbleTest_f );
+		Cmd_AddCommand( "rumblepreview", IN_RumblePreview_f );
 	}
 
 	in_keyboardDebug = Cvar_Get( "in_keyboardDebug", "0", CVAR_ARCHIVE );
@@ -3104,6 +3279,14 @@ void IN_Init( void *windowData )
 	in_gyromouse_settle = Cvar_Get( "in_gyromouse_settle", "1", CVAR_ARCHIVE );
 	in_gyromouse_gapfill = Cvar_Get( "in_gyromouse_gapfill", "1", CVAR_ARCHIVE );
 	in_gyromouse_info = Cvar_Get( "in_gyromouse_info", "0", CVAR_ARCHIVE );
+
+	// the menu's presets for the GYRO 2 sliders. It reads and writes these; they
+	// are made here so that they are saved. Values are in slider order: turn sens
+	// yaw/pitch (%), turn speed yaw/pitch, dead zone yaw/pitch (%), zoom turn (%)
+	Cvar_Get( "in_gyromouse_preset", "0", CVAR_ARCHIVE );
+	Cvar_Get( "in_gyromouse_saved", "80 80 260 260 26 26 78", CVAR_ARCHIVE );
+	Cvar_Get( "in_gyromouse_custom", "", CVAR_ARCHIVE );
+	Cvar_Get( "in_gyromouse_wheel", "1", CVAR_ARCHIVE );	// pick on the weapon wheel with the gyro
 	if ( !Cvar_Get( "nx_motiondefaults", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer ) {
 		// both were off by default while being tried out: turn them on once
 		Cvar_Set( "in_gyromouse_settle", "1" );
@@ -3203,6 +3386,10 @@ void IN_Init( void *windowData )
 
 	in_joystickSnap = Cvar_Get( "in_joystickSnap", "15", CVAR_ARCHIVE );
 	in_rumble = Cvar_Get( "in_rumble", "1", CVAR_ARCHIVE );
+	in_rumble_levels[RUMBLE_DAMAGE] = in_rumble;
+	in_rumble_levels[RUMBLE_FIRE] = Cvar_Get( "in_rumble_fire", "0.5", CVAR_ARCHIVE );
+	in_rumble_levels[RUMBLE_EXPLOSION] = Cvar_Get( "in_rumble_explosion", "1", CVAR_ARCHIVE );
+	in_rumble_levels[RUMBLE_HIT] = Cvar_Get( "in_rumble_hit", "0.5", CVAR_ARCHIVE );
 
 	mouseAvailable = ( in_mouse->value != 0 );
 	IN_DeactivateMouse( Cvar_VariableIntegerValue( "r_fullscreen" ) != 0 );

@@ -160,6 +160,10 @@ void		GLimp_Init( qboolean fixedFunction );
 void		GLimp_Shutdown( void );
 void		GLimp_EndFrame( void );
 
+// glConfig keeps the size the renderer started at. If the window has changed
+// size since (docking), this scales its pixel coordinates to the window
+extern float glSurfaceScale;
+
 void		GLimp_LogComment( char *comment );
 void		GLimp_Minimize(void);
 

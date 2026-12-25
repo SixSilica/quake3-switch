@@ -502,10 +502,11 @@ void R_TakeScreenshot( int x, int y, int width, int height, char *name, qboolean
 	}
 	cmd->commandId = RC_SCREENSHOT;
 
-	cmd->x = x;
-	cmd->y = y;
-	cmd->width = width;
-	cmd->height = height;
+	// the picture is as big as the window is now
+	cmd->x = x * glSurfaceScale;
+	cmd->y = y * glSurfaceScale;
+	cmd->width = width * glSurfaceScale;
+	cmd->height = height * glSurfaceScale;
 	Q_strncpyz( fileName, name, sizeof(fileName) );
 	cmd->fileName = fileName;
 	cmd->jpeg = jpeg;

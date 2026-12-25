@@ -128,11 +128,20 @@ typedef struct
 #define ID_TURN180		37
 #define ID_GYRORECENTER	38
 #define ID_CENTERBOTH	39
+#define ID_WEAPONWHEEL	40
+#define ID_LASTWEAPON	41
+#define ID_HOLDGYRO		42
 
 // all others
-#define ID_FREELOOK		40
-#define ID_INVERTMOUSE	41
-#define ID_ALWAYSRUN	42
+#define ID_FREELOOK		131
+#define ID_INVERTMOUSE	132
+#define ID_ALWAYSRUN	133
+#define ID_RUMBLEFIRE	134
+#define ID_RUMBLEEXPLOSION	135
+#define ID_RUMBLEHIT	136
+#define ID_PRESET		137
+#define ID_SAVEPRESET	138
+#define ID_GYROWHEEL	139
 #define ID_AUTOSWITCH	43
 #define ID_MOUSESPEED	44
 #define ID_JOYTHRESHOLD	46
@@ -309,6 +318,15 @@ typedef struct
 	menuaction_s		turn180;
 	menuaction_s		gyrorecenter;
 	menuaction_s		centerboth;
+	menuaction_s		weaponwheel;
+	menuaction_s		lastweapon;
+	menuaction_s		holdgyro;
+	menuslider_s		rumblefire;
+	menuslider_s		rumbleexplosion;
+	menuslider_s		rumblehit;
+	menulist_s			preset;
+	menuaction_s		savepreset;
+	menuradiobutton_s	gyrowheel;
 	int					section;
 	qboolean			waitingforkey;
 	char				playerModel[64];
@@ -369,6 +387,9 @@ static bind_t g_bindings[] =
 	{"turn180",			"turn 180",			ID_TURN180,		ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"gyrorecenter",	"center gyro",		ID_GYRORECENTER,ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"centerview; gyrorecenter",	"center both",	ID_CENTERBOTH,	ANIM_IDLE,	-1,			-1,		-1, -1},
+	{"+weaponwheel",	"weapon wheel",		ID_WEAPONWHEEL,	ANIM_IDLE,		-1,				-1,		-1, -1},
+	{"weaplast",		"last weapon",		ID_LASTWEAPON,	ANIM_IDLE,		-1,				-1,		-1, -1},
+	{"+gyroaim",		"hold gyro aim",	ID_HOLDGYRO,	ANIM_IDLE,		-1,				-1,		-1, -1},
 	{(char*)NULL,		(char*)NULL,		0,				0,				-1,				-1,		-1,	-1},
 };
 
@@ -398,6 +419,10 @@ static configcvar_t g_configcvars[] =
 	{"cl_aimAssistBubble",	0,					0},
 	{"cl_aimAssistDebug",	0,					0},
 	{"in_rumble",		0,					0},
+	{"in_rumble_fire",	0,					0},
+	{"in_rumble_explosion",	0,				0},
+	{"in_rumble_hit",	0,					0},
+	{"in_gyromouse_wheel",	0,				0},
 	{"in_pointer",		0,					0},
 	{"in_gyromouse_mode",	0,				0},
 	{"in_gyromouse_freeaim",	0,			0},
@@ -442,6 +467,8 @@ static menucommon_s *g_weapons_controls[] = {
 	(menucommon_s *)&s_controls.attack,           
 	(menucommon_s *)&s_controls.nextweapon,
 	(menucommon_s *)&s_controls.prevweapon,
+	(menucommon_s *)&s_controls.lastweapon,
+	(menucommon_s *)&s_controls.weaponwheel,
 	(menucommon_s *)&s_controls.autoswitch,    
 	(menucommon_s *)&s_controls.chainsaw,         
 	(menucommon_s *)&s_controls.machinegun,
@@ -468,8 +495,6 @@ static menucommon_s *g_looking_controls[] = {
 	(menucommon_s *)&s_controls.centerboth,
 	(menucommon_s *)&s_controls.zoomview,
 	(menucommon_s *)&s_controls.zoompct,
-	(menucommon_s *)&s_controls.togglegyro,
-	(menucommon_s *)&s_controls.toggleaimassist,
 	(menucommon_s *)&s_controls.turn180,
 	NULL,
 };
@@ -480,12 +505,18 @@ static menucommon_s *g_joycon_controls[] = {
 	(menucommon_s *)&s_controls.stickpitch,
 	(menucommon_s *)&s_controls.zoomscale,
 	(menucommon_s *)&s_controls.rumble,
+	(menucommon_s *)&s_controls.rumblefire,
+	(menucommon_s *)&s_controls.rumbleexplosion,
+	(menucommon_s *)&s_controls.rumblehit,
 	(menucommon_s *)&s_controls.pointer,
 	NULL,
 };
 
 static menucommon_s *g_gyro_controls[] = {
 	(menucommon_s *)&s_controls.gyroenable,
+	(menucommon_s *)&s_controls.togglegyro,
+	(menucommon_s *)&s_controls.holdgyro,
+	(menucommon_s *)&s_controls.gyrowheel,
 	(menucommon_s *)&s_controls.gyroyaw,
 	(menucommon_s *)&s_controls.gyropitch,
 	(menucommon_s *)&s_controls.gyrodeadzone,
@@ -504,6 +535,8 @@ static menucommon_s *g_gyro2_controls[] = {
 	(menucommon_s *)&s_controls.wiiaim,
 	(menucommon_s *)&s_controls.crossaim,
 	(menucommon_s *)&s_controls.turndots,
+	(menucommon_s *)&s_controls.preset,
+	(menucommon_s *)&s_controls.savepreset,
 	(menucommon_s *)&s_controls.turnsensyaw,
 	(menucommon_s *)&s_controls.turnsenspitch,
 	(menucommon_s *)&s_controls.turnspeedyaw,
@@ -517,6 +550,7 @@ static menucommon_s *g_gyro2_controls[] = {
 
 static menucommon_s *g_assist_controls[] = {
 	(menucommon_s *)&s_controls.aimmode,
+	(menucommon_s *)&s_controls.toggleaimassist,
 	(menucommon_s *)&s_controls.aimstyle,
 	(menucommon_s *)&s_controls.aimrange,
 	// cod style
@@ -1030,6 +1064,167 @@ static float Controls_ZoomFov( int percent )
 	return atan2( Controls_HalfTan( ZOOM_FOV_DEFAULT ) * 100 / percent, 1 ) * 360.0f / M_PI;
 }
 
+/*
+=================
+GYRO 2 presets
+=================
+*/
+#define PRESET_GYRO		0
+#define PRESET_WII		1
+#define PRESET_SAVED	2
+#define PRESET_CUSTOM	3
+
+#define PRESET_VALUES	7
+
+// in slider order: turn sens yaw/pitch, turn speed yaw/pitch, dead zone
+// yaw/pitch, zoom turn speed
+static const int s_presetGyroTurn[PRESET_VALUES] = { 80, 80, 260, 260, 26, 26, 78 };
+static const int s_presetWiiTurn[PRESET_VALUES]  = { 160, 160, 320, 300, 16, 16, 78 };
+
+static int	s_presetSaved[PRESET_VALUES];
+static int	s_presetCustom[PRESET_VALUES];
+
+static menuslider_s *Controls_PresetSlider( int i )
+{
+	switch ( i )
+	{
+		case 0:		return &s_controls.turnsensyaw;
+		case 1:		return &s_controls.turnsenspitch;
+		case 2:		return &s_controls.turnspeedyaw;
+		case 3:		return &s_controls.turnspeedpitch;
+		case 4:		return &s_controls.inneryaw;
+		case 5:		return &s_controls.innerpitch;
+		default:	return &s_controls.turnzoom;
+	}
+}
+
+static void Controls_PresetFromSliders( int *values )
+{
+	int		i;
+
+	for ( i = 0; i < PRESET_VALUES; i++ )
+		values[i] = (int)floor( Controls_PresetSlider( i )->curvalue + 0.5f );
+}
+
+static void Controls_PresetToSliders( const int *values )
+{
+	int				i;
+	menuslider_s	*slider;
+
+	for ( i = 0; i < PRESET_VALUES; i++ )
+	{
+		slider = Controls_PresetSlider( i );
+		slider->curvalue = Com_Clamp( slider->minvalue, slider->maxvalue, values[i] );
+	}
+}
+
+static qboolean Controls_PresetMatches( const int *values )
+{
+	int		current[PRESET_VALUES];
+	int		i;
+
+	Controls_PresetFromSliders( current );
+	for ( i = 0; i < PRESET_VALUES; i++ )
+	{
+		if ( current[i] != values[i] )
+			return qfalse;
+	}
+	return qtrue;
+}
+
+// qfalse, leaving values alone, unless the cvar holds a whole preset
+static qboolean Controls_ReadPreset( const char *cvar, int *values )
+{
+	char	buffer[128];
+	char	*text;
+	char	*token;
+	int		read[PRESET_VALUES];
+	int		i;
+
+	trap_Cvar_VariableStringBuffer( cvar, buffer, sizeof( buffer ) );
+	text = buffer;
+	for ( i = 0; i < PRESET_VALUES; i++ )
+	{
+		token = COM_Parse( &text );
+		if ( !token[0] )
+			return qfalse;
+		read[i] = atoi( token );
+	}
+	for ( i = 0; i < PRESET_VALUES; i++ )
+		values[i] = read[i];
+	return qtrue;
+}
+
+static void Controls_WritePreset( const char *cvar, const int *values )
+{
+	trap_Cvar_Set( cvar, va( "%i %i %i %i %i %i %i", values[0], values[1], values[2],
+		values[3], values[4], values[5], values[6] ) );
+}
+
+static const int *Controls_PresetNumber( int preset )
+{
+	switch ( preset )
+	{
+		case PRESET_GYRO:	return s_presetGyroTurn;
+		case PRESET_WII:	return s_presetWiiTurn;
+		case PRESET_SAVED:	return s_presetSaved;
+		default:			return s_presetCustom;
+	}
+}
+
+// called once the sliders have been filled in from the cvars
+static void Controls_GetPreset( qboolean defaults )
+{
+	int		preset;
+	int		i;
+
+	if ( defaults )
+	{
+		// the defaults are the gyro turn preset. Saved and custom are kept
+		s_controls.preset.curvalue = PRESET_GYRO;
+		return;
+	}
+
+	for ( i = 0; i < PRESET_VALUES; i++ )
+		s_presetSaved[i] = s_presetGyroTurn[i];
+	Controls_ReadPreset( "in_gyromouse_saved", s_presetSaved );
+	if ( !Controls_ReadPreset( "in_gyromouse_custom", s_presetCustom ) )
+		Controls_PresetFromSliders( s_presetCustom );
+
+	// if the values were changed some other way, they are now custom ones
+	preset = Com_Clamp( PRESET_GYRO, PRESET_CUSTOM, trap_Cvar_VariableValue( "in_gyromouse_preset" ) );
+	if ( preset == PRESET_CUSTOM || !Controls_PresetMatches( Controls_PresetNumber( preset ) ) )
+	{
+		preset = PRESET_CUSTOM;
+		Controls_PresetFromSliders( s_presetCustom );
+	}
+	s_controls.preset.curvalue = preset;
+}
+
+static void Controls_DrawSavePreset( void *self )
+{
+	menuaction_s	*a;
+	float			*color;
+	int				style;
+
+	a = (menuaction_s *)self;
+	color = controls_binding_color;
+	style = UI_RIGHT|UI_SMALLFONT;
+
+	if ( a->generic.flags & QMF_GRAYED )
+	{
+		color = text_color_disabled;
+	}
+	else if ( Menu_ItemAtCursor( a->generic.parent ) == a )
+	{
+		UI_FillRect( a->generic.left, a->generic.top, a->generic.right-a->generic.left+1, a->generic.bottom-a->generic.top+1, listbar_color );
+		UI_DrawChar( a->generic.x, a->generic.y, 13, UI_CENTER|UI_BLINK|UI_SMALLFONT, text_color_highlight );
+		color = text_color_highlight;
+	}
+
+	UI_DrawString( a->generic.x - SMALLCHAR_WIDTH, a->generic.y, "save preset", style, color );
+}
+
 static void Controls_GetJoycon( qboolean defaults )
 {
 	s_controls.joythreshold.curvalue = Controls_Round( Controls_Value( "joy_threshold", defaults ) * 100, 5, 75 );
@@ -1056,6 +1251,9 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.aiminfo.curvalue      = UI_ClampCvar( 0, 1, Controls_Value( "cl_aimAssistDebug", defaults ) );
 
 	s_controls.rumble.curvalue       = Controls_Round( Controls_Value( "in_rumble", defaults ) * 100, 0, 100 );
+	s_controls.rumblefire.curvalue      = Controls_Round( Controls_Value( "in_rumble_fire", defaults ) * 100, 0, 100 );
+	s_controls.rumbleexplosion.curvalue = Controls_Round( Controls_Value( "in_rumble_explosion", defaults ) * 100, 0, 100 );
+	s_controls.rumblehit.curvalue       = Controls_Round( Controls_Value( "in_rumble_hit", defaults ) * 100, 0, 100 );
 	s_controls.pointer.curvalue      = UI_ClampCvar( 0, 1, Controls_Value( "in_pointer", defaults ) );
 	s_controls.wiiaim.curvalue       = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_mode", defaults ) );
 	s_controls.crossaim.curvalue     = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_freeaim", defaults ) );
@@ -1077,6 +1275,8 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.settle.curvalue     = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_settle", defaults ) );
 	s_controls.gapfill.curvalue    = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_gapfill", defaults ) );
 	s_controls.motioninfo.curvalue = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_info", defaults ) );
+	s_controls.gyrowheel.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_wheel", defaults ) );
+	Controls_GetPreset( defaults );
 }
 
 // keeps the sign a cvar already has (a negative speed turns the other way)
@@ -1120,6 +1320,11 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "cl_aimAssistDebug", s_controls.aiminfo.curvalue );
 
 	trap_Cvar_SetValue( "in_rumble", s_controls.rumble.curvalue / 100 );
+	trap_Cvar_SetValue( "in_rumble_fire", s_controls.rumblefire.curvalue / 100 );
+	trap_Cvar_SetValue( "in_rumble_explosion", s_controls.rumbleexplosion.curvalue / 100 );
+	trap_Cvar_SetValue( "in_rumble_hit", s_controls.rumblehit.curvalue / 100 );
+	trap_Cvar_SetValue( "in_gyromouse_preset", s_controls.preset.curvalue );
+	Controls_WritePreset( "in_gyromouse_custom", s_presetCustom );
 	trap_Cvar_SetValue( "in_pointer", s_controls.pointer.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_mode", s_controls.wiiaim.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_freeaim", s_controls.crossaim.curvalue );
@@ -1134,6 +1339,7 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "in_gyromouse_settle", s_controls.settle.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_gapfill", s_controls.gapfill.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_info", s_controls.motioninfo.curvalue );
+	trap_Cvar_SetValue( "in_gyromouse_wheel", s_controls.gyrowheel.curvalue );
 	trap_Cvar_SetValue( "in_twist_left", s_controls.twistleft.curvalue );
 	trap_Cvar_SetValue( "in_twist_right", s_controls.twistright.curvalue );
 	trap_Cvar_SetValue( "in_twist_sens_left", s_controls.twistsensleft.curvalue / 100 );
@@ -1444,6 +1650,60 @@ static void Controls_MenuEvent( void* ptr, int event )
 			}
 			break;
 
+		case ID_PRESET:
+			if (event == QM_ACTIVATED)
+			{
+				s_controls.changesmade = qtrue;
+				Controls_PresetToSliders( Controls_PresetNumber( s_controls.preset.curvalue ) );
+			}
+			break;
+
+		case ID_SAVEPRESET:
+			if (event == QM_ACTIVATED)
+			{
+				s_controls.changesmade = qtrue;
+				Controls_PresetFromSliders( s_presetSaved );
+				Controls_WritePreset( "in_gyromouse_saved", s_presetSaved );
+				s_controls.preset.curvalue = PRESET_SAVED;
+			}
+			break;
+
+		// changing any of the preset's sliders makes it a custom one
+		case ID_TURNSENSYAW:
+		case ID_TURNSENSPITCH:
+		case ID_TURNSPEEDYAW:
+		case ID_TURNSPEEDPITCH:
+		case ID_INNERYAW:
+		case ID_INNERPITCH:
+		case ID_TURNZOOM:
+			if (event == QM_ACTIVATED)
+			{
+				s_controls.changesmade = qtrue;
+				s_controls.preset.curvalue = PRESET_CUSTOM;
+				Controls_PresetFromSliders( s_presetCustom );
+			}
+			break;
+
+		// let the level be felt as it is picked
+		case ID_RUMBLE:
+		case ID_RUMBLEFIRE:
+		case ID_RUMBLEEXPLOSION:
+		case ID_RUMBLEHIT:
+			if (event == QM_ACTIVATED)
+			{
+				const char	*kind;
+				int			id;
+
+				id = ((menucommon_s*)ptr)->id;
+				kind = id == ID_RUMBLEFIRE ? "fire" : id == ID_RUMBLEEXPLOSION ? "explosion"
+					: id == ID_RUMBLEHIT ? "hit" : "damage";
+
+				s_controls.changesmade = qtrue;
+				trap_Cmd_ExecuteText( EXEC_APPEND, va( "rumblepreview %s %i\n", kind,
+					(int)((menuslider_s*)ptr)->curvalue ) );
+			}
+			break;
+
 		case ID_AIMSTYLE:
 			if (event == QM_ACTIVATED)
 			{
@@ -1538,21 +1798,14 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_AIMFOLLOW:
 		case ID_AIMBUBBLE:
 		case ID_AIMINFO:
-		case ID_RUMBLE:
 		case ID_POINTER:
 		case ID_WIIAIM:
 		case ID_CROSSAIM:
-		case ID_INNERYAW:
-		case ID_INNERPITCH:
-		case ID_TURNZOOM:
 		case ID_TURNDOTS:
 		case ID_SETTLE:
 		case ID_GAPFILL:
 		case ID_MOTIONINFO:
-		case ID_TURNSENSYAW:
-		case ID_TURNSENSPITCH:
-		case ID_TURNSPEEDYAW:
-		case ID_TURNSPEEDPITCH:
+		case ID_GYROWHEEL:
 		case ID_TWISTLEFT:
 		case ID_TWISTRIGHT:
 		case ID_TWISTSENSLEFT:
@@ -1621,6 +1874,14 @@ static void Controls_InitWeapons( void ) {
 	}
 }
 
+static const char *controls_preset_names[] = {
+	"gyro turn",
+	"wii turn",
+	"saved",
+	"custom",
+	0
+};
+
 static const char *controls_aimmode_names[] = {
 	"off",
 	"always",
@@ -1667,6 +1928,8 @@ static void Controls_MotionStatusBar( void *self )
 		case ID_SETTLE:		text = "wii-style turning: centers on you while held still"; break;
 		case ID_GAPFILL:	text = "puts back turning lost between samples"; break;
 		case ID_ZOOMPCT:	text = "100% is the normal zoom, higher zooms in further"; break;
+		case ID_PRESET:		text = "changing a turn slider makes it custom"; break;
+		case ID_SAVEPRESET:	text = "keeps these turn sliders as the saved preset"; break;
 		default:			text = "shows what the connection is losing during a match"; break;
 	}
 	UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.76, text, UI_SMALLFONT|UI_CENTER, colorWhite );
@@ -2164,7 +2427,25 @@ static void Controls_MenuInit( void )
 	s_controls.aiminfo.generic.statusbar     = Controls_AssistStatusBar;
 
 	Controls_InitSlider( &s_controls.rumble, "damage rumble %", ID_RUMBLE, 0, 100, 10 );
+	Controls_InitSlider( &s_controls.rumblefire, "fire rumble %", ID_RUMBLEFIRE, 0, 100, 10 );
+	Controls_InitSlider( &s_controls.rumbleexplosion, "explosion rumble %", ID_RUMBLEEXPLOSION, 0, 100, 10 );
+	Controls_InitSlider( &s_controls.rumblehit, "hit rumble %", ID_RUMBLEHIT, 0, 100, 10 );
+	s_controls.preset.generic.type      = MTYPE_SPINCONTROL;
+	s_controls.preset.generic.flags     = QMF_SMALLFONT;
+	s_controls.preset.generic.x         = SCREEN_WIDTH/2;
+	s_controls.preset.generic.name      = "preset";
+	s_controls.preset.generic.id        = ID_PRESET;
+	s_controls.preset.generic.callback  = Controls_MenuEvent;
+	s_controls.preset.itemnames         = controls_preset_names;
+	s_controls.preset.generic.statusbar = Controls_MotionStatusBar;
+	s_controls.savepreset.generic.type      = MTYPE_ACTION;
+	s_controls.savepreset.generic.flags     = QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS|QMF_GRAYED|QMF_HIDDEN;
+	s_controls.savepreset.generic.callback  = Controls_MenuEvent;
+	s_controls.savepreset.generic.ownerdraw = Controls_DrawSavePreset;
+	s_controls.savepreset.generic.statusbar = Controls_MotionStatusBar;
+	s_controls.savepreset.generic.id        = ID_SAVEPRESET;
 	Controls_InitRadio( &s_controls.pointer, "joy-con pointer", ID_POINTER );
+	Controls_InitRadio( &s_controls.gyrowheel, "gyro weapon wheel", ID_GYROWHEEL );
 	Controls_InitRadio( &s_controls.twistleft, "left twist turn", ID_TWISTLEFT );
 	Controls_InitRadio( &s_controls.twistright, "right twist turn", ID_TWISTRIGHT );
 	Controls_InitRadio( &s_controls.wiiaim, "wii-style turning", ID_WIIAIM );
@@ -2194,6 +2475,9 @@ static void Controls_MenuInit( void )
 	Controls_InitAction( &s_controls.turn180, ID_TURN180 );
 	Controls_InitAction( &s_controls.gyrorecenter, ID_GYRORECENTER );
 	Controls_InitAction( &s_controls.centerboth, ID_CENTERBOTH );
+	Controls_InitAction( &s_controls.weaponwheel, ID_WEAPONWHEEL );
+	Controls_InitAction( &s_controls.lastweapon, ID_LASTWEAPON );
+	Controls_InitAction( &s_controls.holdgyro, ID_HOLDGYRO );
 
 	s_controls.name.generic.type	= MTYPE_PTEXT;
 	s_controls.name.generic.flags	= QMF_CENTER_JUSTIFY|QMF_INACTIVE;
@@ -2242,11 +2526,16 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.aimbubble );
 	Menu_AddItem( &s_controls.menu, &s_controls.aiminfo );
 	Menu_AddItem( &s_controls.menu, &s_controls.rumble );
+	Menu_AddItem( &s_controls.menu, &s_controls.rumblefire );
+	Menu_AddItem( &s_controls.menu, &s_controls.rumbleexplosion );
+	Menu_AddItem( &s_controls.menu, &s_controls.rumblehit );
 	Menu_AddItem( &s_controls.menu, &s_controls.pointer );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyroenable );
 	Menu_AddItem( &s_controls.menu, &s_controls.wiiaim );
 	Menu_AddItem( &s_controls.menu, &s_controls.crossaim );
 	Menu_AddItem( &s_controls.menu, &s_controls.turndots );
+	Menu_AddItem( &s_controls.menu, &s_controls.preset );
+	Menu_AddItem( &s_controls.menu, &s_controls.savepreset );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsensyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsenspitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnspeedyaw );
@@ -2271,6 +2560,10 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.turn180 );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrorecenter );
 	Menu_AddItem( &s_controls.menu, &s_controls.centerboth );
+	Menu_AddItem( &s_controls.menu, &s_controls.weaponwheel );
+	Menu_AddItem( &s_controls.menu, &s_controls.lastweapon );
+	Menu_AddItem( &s_controls.menu, &s_controls.holdgyro );
+	Menu_AddItem( &s_controls.menu, &s_controls.gyrowheel );
 
 	Menu_AddItem( &s_controls.menu, &s_controls.alwaysrun );
 	Menu_AddItem( &s_controls.menu, &s_controls.run );

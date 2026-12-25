@@ -51,6 +51,11 @@ typedef enum
 SDL_Window *SDL_window = NULL;
 static SDL_GLContext SDL_glContext = NULL;
 
+float glSurfaceScale = 1.0f;
+#ifdef __SWITCH__
+static int surfaceHeight;	// what the window was last asked to be
+#endif
+
 cvar_t *r_allowSoftwareGL; // Don't abort out if a hardware visual can't be obtained
 cvar_t *r_allowResize; // make window resizable
 cvar_t *r_centerWindow;
@@ -443,6 +448,8 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		glConfig.vidHeight = 1080;
 	}
 	glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
+	surfaceHeight = glConfig.vidHeight;
+	glSurfaceScale = 1.0f;
 #else
 	if (mode == -2)
 	{
@@ -1116,6 +1123,47 @@ success:
 }
 
 
+#ifdef __SWITCH__
+/*
+===============
+GLimp_CheckDock
+
+Switches the window between 720p and 1080p as the console leaves and enters
+the dock. The game, the menus and the loaded files are left as they are: the
+renderer just scales to the new size (glSurfaceScale)
+===============
+*/
+static void GLimp_CheckDock( void )
+{
+	const qboolean handheld = appletGetOperationMode() == AppletOperationMode_Handheld;
+	const int height = handheld ? 720 : 1080;
+	SDL_DisplayMode mode;
+	u32 width = 0, actual = 0;
+
+	if( !SDL_window || height == surfaceHeight || glConfig.vidHeight <= 0 )
+		return;
+
+	Com_Memset( &mode, 0, sizeof( mode ) );
+	mode.w = handheld ? 1280 : 1920;
+	mode.h = height;
+	mode.refresh_rate = 60;
+
+	// one of these does it, depending on whether SDL calls the window fullscreen
+	SDL_SetWindowDisplayMode( SDL_window, &mode );
+	SDL_SetWindowSize( SDL_window, mode.w, mode.h );
+
+	// a new surface goes back to waiting for the screen
+	SDL_GL_SetSwapInterval( r_swapInterval->integer );
+
+	surfaceHeight = height;
+	// go by the size it really is, in case it did not change
+	if( R_SUCCEEDED( nwindowGetDimensions( nwindowGetDefault(), &width, &actual ) ) && actual > 0 )
+		glSurfaceScale = (float)actual / glConfig.vidHeight;
+
+	ri.Printf( PRINT_ALL, "Display changed: now %ux%u\n", width, actual );
+}
+#endif
+
 /*
 ===============
 GLimp_EndFrame
@@ -1163,4 +1211,8 @@ void GLimp_EndFrame( void )
 
 		r_fullscreen->modified = qfalse;
 	}
+
+#ifdef __SWITCH__
+	GLimp_CheckDock();
+#endif
 }
