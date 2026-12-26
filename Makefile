@@ -32,6 +32,10 @@ endif
 ifndef BUILD_MISSIONPACK
   BUILD_MISSIONPACK=
 endif
+# OpenArena's menus with the Switch pages, baseoa/vm/ui.qvm
+ifndef BUILD_OPENARENA
+  BUILD_OPENARENA=0
+endif
 ifndef BUILD_RENDERER_OPENGL2
   BUILD_RENDERER_OPENGL2=
 endif
@@ -1031,6 +1035,9 @@ ifneq ($(BUILD_GAME_QVM),0)
       $(B)/$(MISSIONPACK)/vm/qagame.qvm \
       $(B)/$(MISSIONPACK)/vm/ui.qvm
   endif
+  ifneq ($(BUILD_OPENARENA),0)
+    TARGETS += $(B)/baseoa/vm/ui.qvm
+  endif
 endif
 
 ifneq ($(BUILD_AUTOUPDATER),0)
@@ -1437,6 +1444,8 @@ makedirs:
 	@$(MKDIR) $(B)/$(MISSIONPACK)/ui
 	@$(MKDIR) $(B)/$(MISSIONPACK)/qcommon
 	@$(MKDIR) $(B)/$(MISSIONPACK)/vm
+	@$(MKDIR) $(B)/baseoa/ui
+	@$(MKDIR) $(B)/baseoa/vm
 	@$(MKDIR) $(B)/tools/asm
 	@$(MKDIR) $(B)/tools/etc
 	@$(MKDIR) $(B)/tools/rcc
@@ -2617,6 +2626,47 @@ $(B)/$(BASEGAME)/vm/ui.qvm: $(Q3UIVMOBJ) $(UIDIR)/ui_syscalls.asm $(Q3ASM)
 	$(Q)$(Q3ASM) -o $@ $(Q3UIVMOBJ) $(UIDIR)/ui_syscalls.asm
 
 #############################################################################
+## OPENARENA UI
+#############################################################################
+
+# OpenArena's own menus (code/oa, from its 0.8.8 source) with the Switch pages
+OADIR=$(MOUNT_DIR)/oa
+
+# ui_main has to come first
+OAUIFILES = \
+  ui_main bg_misc bg_lib ui_addbots ui_atoms ui_cdkey ui_challenges \
+  ui_cinematics ui_confirm ui_connect ui_controls2 ui_credits ui_demo2 \
+  ui_display ui_firstconnect ui_gameinfo ui_ingame ui_loadconfig ui_menu \
+  ui_mfield ui_mods ui_network ui_options ui_password ui_playermodel \
+  ui_players ui_playersettings ui_preferences ui_qmenu ui_qr \
+  ui_removebots ui_saveconfig ui_serverinfo ui_serveroptions ui_servers2 \
+  ui_setup ui_sound ui_sparena ui_specifyserver ui_splevel ui_sppostgame \
+  ui_spreset ui_spskill ui_startserver ui_team ui_teamorders ui_video \
+  ui_votemenu ui_votemenu_fraglimit ui_votemenu_timelimit \
+  ui_votemenu_gametype ui_votemenu_kick ui_votemenu_map \
+  ui_votemenu_custom q_math q_shared
+
+OAUIVMOBJ = $(addprefix $(B)/baseoa/ui/,$(addsuffix .asm,$(OAUIFILES)))
+
+define DO_OA_UI_Q3LCC
+$(echo_cmd) "OA_UI_Q3LCC $<"
+$(Q)$(Q3LCC) -DUI -o $@ $<
+endef
+
+$(B)/baseoa/ui/%.asm: $(OADIR)/q3_ui/%.c $(Q3LCC)
+	$(DO_OA_UI_Q3LCC)
+
+$(B)/baseoa/ui/%.asm: $(OADIR)/game/%.c $(Q3LCC)
+	$(DO_OA_UI_Q3LCC)
+
+$(B)/baseoa/ui/%.asm: $(OADIR)/qcommon/%.c $(Q3LCC)
+	$(DO_OA_UI_Q3LCC)
+
+$(B)/baseoa/vm/ui.qvm: $(OAUIVMOBJ) $(UIDIR)/ui_syscalls.asm $(Q3ASM)
+	$(echo_cmd) "Q3ASM $@"
+	$(Q)$(Q3ASM) -o $@ $(OAUIVMOBJ) $(UIDIR)/ui_syscalls.asm
+
+#############################################################################
 ## MISSIONPACK UI
 #############################################################################
 
@@ -2624,6 +2674,9 @@ MPUIOBJ_ = \
   $(B)/$(MISSIONPACK)/ui/ui_main.o \
   $(B)/$(MISSIONPACK)/ui/ui_atoms.o \
   $(B)/$(MISSIONPACK)/ui/ui_gameinfo.o \
+  $(B)/$(MISSIONPACK)/ui/ui_nx.o \
+  $(B)/$(MISSIONPACK)/ui/ui_nx_server.o \
+  $(B)/$(MISSIONPACK)/ui/ui_qr.o \
   $(B)/$(MISSIONPACK)/ui/ui_players.o \
   $(B)/$(MISSIONPACK)/ui/ui_shared.o \
   \
@@ -2843,6 +2896,13 @@ $(B)/$(MISSIONPACK)/ui/bg_%.asm: $(GDIR)/bg_%.c $(Q3LCC)
 	$(DO_UI_Q3LCC_MISSIONPACK)
 
 $(B)/$(MISSIONPACK)/ui/%.asm: $(UIDIR)/%.c $(Q3LCC)
+	$(DO_UI_Q3LCC_MISSIONPACK)
+
+# Team Arena's QR code is the same one Quake III Arena's menus use
+$(B)/$(MISSIONPACK)/ui/ui_qr.o: $(Q3UIDIR)/ui_qr.c
+	$(DO_UI_CC_MISSIONPACK)
+
+$(B)/$(MISSIONPACK)/ui/ui_qr.asm: $(Q3UIDIR)/ui_qr.c $(Q3LCC)
 	$(DO_UI_Q3LCC_MISSIONPACK)
 
 

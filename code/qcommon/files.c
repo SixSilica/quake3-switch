@@ -1495,6 +1495,10 @@ int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, i
 	{
 		for(search = fs_searchpaths; search; search = search->next)
 		{
+			// Team Arena's menus are not Quake III Arena's, so never borrow those
+			if(search->dir && !Q_stricmp(fs_gamedir, BASETA) && Q_stricmp(search->dir->gamedir, BASETA))
+				continue;
+
 			if(search->dir && FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qtrue) > 0)
 			{
 				FS_MarkPakUIReferenced(qvmName);
@@ -2557,6 +2561,14 @@ void FS_GetModDescription( const char *modDir, char *description, int descriptio
 		}
 	} else {
 		Q_strncpyz( description, modDir, descriptionLen );
+#ifdef __SWITCH__
+		// these two come without a name of their own
+		if ( !Q_stricmp( modDir, "baseoa" ) ) {
+			Q_strncpyz( description, "OpenArena", descriptionLen );
+		} else if ( !Q_stricmp( modDir, BASEGAME ) ) {
+			Q_strncpyz( description, "Quake III Arena", descriptionLen );
+		}
+#endif
 	}
 
 	if ( descHandle ) {

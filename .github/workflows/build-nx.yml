@@ -27,13 +27,19 @@ jobs:
         run: |
           command -v gcc >/dev/null && command -v bison >/dev/null || (apt-get update && apt-get install -y build-essential bison)
           make -j"$(nproc)" BUILD_DIR=/tmp/qvm BUILD_CLIENT=0 BUILD_SERVER=0 BUILD_GAME_SO=0 \
-            BUILD_GAME_QVM=1 BUILD_BASEGAME=1 BUILD_MISSIONPACK=0 \
+            BUILD_GAME_QVM=1 BUILD_BASEGAME=1 BUILD_MISSIONPACK=1 BUILD_OPENARENA=1 \
             BUILD_RENDERER_OPENGL1=0 BUILD_RENDERER_OPENGL2=0 BUILD_AUTOUPDATER=0
           mkdir -p dist/switch/quake3/baseq3/vm
           cp ioquake3nx.nro dist/switch/quake3/
           for q in ui cgame qagame; do
             cp "$(find /tmp/qvm -path "*baseq3/vm/$q.qvm" | head -n1)" dist/switch/quake3/baseq3/vm/
           done
+          # OpenArena's menus
+          mkdir -p dist/switch/quake3/baseoa/vm
+          cp "$(find /tmp/qvm -path "*baseoa/vm/ui.qvm" | head -n1)" dist/switch/quake3/baseoa/vm/
+          # Team Arena's menus
+          mkdir -p dist/switch/quake3/missionpack/vm
+          cp "$(find /tmp/qvm -path "*missionpack/vm/ui.qvm" | head -n1)" dist/switch/quake3/missionpack/vm/
 
       - uses: actions/upload-artifact@v6
         with:

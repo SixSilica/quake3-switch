@@ -827,7 +827,9 @@ static void CL_AimAssistUpdate( void ) {
 	AngleVectors( viewAngles, fwd, NULL, NULL );
 
 	info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
-	teamplay = ( atoi( Info_ValueForKey( info, "g_gametype" ) ) >= GT_TEAM );
+	// (some mods have free-for-all modes numbered after the team ones)
+	teamplay = ( atoi( Info_ValueForKey( info, "g_gametype" ) ) >= GT_TEAM
+		&& ps->persistant[PERS_TEAM] != TEAM_FREE );
 
 	if ( cod ) {
 		CL_AimAssistCod( ps, viewAngles, range, teamplay, prevTarget, dt );
@@ -1727,7 +1729,6 @@ module, including the ones on pure servers. The wheel is drawn by cl_scrn.c.
 ===============================================================================
 */
 
-#define WHEEL_SLOTS		9		// gauntlet to BFG
 #define WHEEL_PUSH		0.5f	// how far the stick has to go to pick
 #define WHEEL_GYRO_PICK		4.0f	// degrees of wrist movement to pick with the gyro
 #define WHEEL_GYRO_REACH	10.0f	// and the furthest the gyro cursor goes
@@ -1736,6 +1737,8 @@ static qboolean	wheelOpen;
 static int		wheelChoice;	// 0 while nothing has been picked
 static float	wheelGyroX, wheelGyroY;	// degrees moved since the wheel opened
 static int		lastWeapon, heldWeapon;
+static int		weaponStat = STAT_WEAPONS;	// which stat has the owned weapons
+static int		weaponsSeen;				// every one held on this map
 
 /*
 =================
@@ -1757,16 +1760,43 @@ static qboolean CL_CanUseWeapons( void ) {
 =================
 CL_OwnedWeapons
 
-One bit for each weapon the player has. Team Arena keeps it one stat later
+One bit for each weapon the player has. Team Arena, and mods built on it, keep
+it one stat later than Quake 3, so CL_TrackWeapon watches for which it is
 =================
 */
 int CL_OwnedWeapons( void ) {
-	int stat = STAT_WEAPONS;
+	return cl.snap.ps.stats[weaponStat];
+}
 
+// for a new game module
+void CL_ResetWeapons( void ) {
+	weaponStat = STAT_WEAPONS;
 	if ( !Q_stricmp( Cvar_VariableString( "fs_game" ), "missionpack" ) ) {
-		stat++;
+		weaponStat++;
 	}
-	return cl.snap.ps.stats[stat];
+	weaponsSeen = 0;
+	lastWeapon = heldWeapon = WP_NONE;
+}
+
+/*
+=================
+CL_WheelWeapons
+
+The weapons the wheel has slots for: the usual nine, and any others that are on
+this map or have been held on it, so slots stay where they are
+=================
+*/
+int CL_WheelWeapons( const clWeapon_t *list[MAX_WEAPONS] ) {
+	const clWeapon_t	*all;
+	const int			num = CL_GameWeapons( &all );
+	int					i, count = 0;
+
+	for ( i = 0; i < num && count < MAX_WEAPONS; i++ ) {
+		if ( all[i].number <= WP_BFG || all[i].onMap || ( weaponsSeen & ( 1 << all[i].number ) ) ) {
+			list[count++] = &all[i];
+		}
+	}
+	return count;
 }
 
 static void CL_SelectWeapon( int weapon ) {
@@ -1784,6 +1814,17 @@ ones only scrolled past don't count
 =================
 */
 void CL_TrackWeapon( const playerState_t *ps ) {
+	// the stat with the weapons in it always has the one in hand
+	if ( ps->weapon > WP_NONE && ps->weapon < MAX_WEAPONS && ps->stats[STAT_HEALTH] > 0 ) {
+		const qboolean	here = ( ps->stats[STAT_WEAPONS] & ( 1 << ps->weapon ) ) != 0;
+		const qboolean	later = ( ps->stats[STAT_WEAPONS + 1] & ( 1 << ps->weapon ) ) != 0;
+
+		if ( here != later ) {
+			weaponStat = STAT_WEAPONS + ( later ? 1 : 0 );
+		}
+		weaponsSeen |= ps->stats[weaponStat];
+	}
+
 	if ( ps->clientNum != clc.clientNum ) {
 		return;
 	}
@@ -1828,9 +1869,14 @@ int CL_WeaponWheelChoice( void ) {
 
 // the slot in a direction, y down. Slot 1 is at the top and they run clockwise
 static int CL_WheelSlot( float x, float y ) {
-	const float	turns = atan2( x, -y ) / ( 2.0f * M_PI );
+	const float			turns = atan2( x, -y ) / ( 2.0f * M_PI );
+	const clWeapon_t	*list[MAX_WEAPONS];
+	const int			count = CL_WheelWeapons( list );
 
-	return 1 + ( (int)floor( turns * WHEEL_SLOTS + 0.5f ) + WHEEL_SLOTS ) % WHEEL_SLOTS;
+	if ( !count ) {
+		return WP_NONE;
+	}
+	return list[( (int)floor( turns * count + 0.5f ) + count ) % count]->number;
 }
 
 // the gyro picks on the wheel, and doesn't turn you while it is up
@@ -1904,9 +1950,9 @@ static int	barTapTime;		// when the last tap was, 0 once it stops mattering
 static int	barShownTime;	// when the game last started showing the bar
 static int	barWeapon;		// and the weapon selected then
 
-// x and y are on the 640x480 screen the bar is laid out on
+// x and y are in screen pixels
 void CL_WeaponBarTap( float x, float y ) {
-	int		i, weapon, owned, count, left;
+	int		i, weapon, icon, owned, count, left;
 
 	if ( !CL_CanUseWeapons() || CL_WeaponWheelOpen() ) {
 		return;
@@ -1914,26 +1960,34 @@ void CL_WeaponBarTap( float x, float y ) {
 	CL_WeaponBarFrame();
 	weapon = cl.cgameUserCmdValue;
 
-	// icons only count while the bar is there to be seen
-	if ( barShownTime && cls.realtime - barShownTime < BAR_FADE_MS && y >= 366 && y <= 428 ) {
-		// laid out as CG_DrawWeaponSelect does it
-		owned = CL_OwnedWeapons();
-		count = 0;
-		for ( i = 1; i < MAX_WEAPONS; i++ ) {
-			if ( owned & ( 1 << i ) ) {
-				count++;
-			}
+	// the icon under the finger, wherever the game has drawn it
+	if ( CL_WeaponIconAt( x, y, &icon ) ) {
+		if ( icon != WP_NONE ) {
+			weapon = icon;
 		}
-		left = 320 - count * 20 - 4;
-		for ( i = 1; i < MAX_WEAPONS; i++ ) {
-			if ( !( owned & ( 1 << i ) ) ) {
-				continue;
+	} else if ( barShownTime && cls.realtime - barShownTime < BAR_FADE_MS ) {
+		// no icons it knows are on screen: go by where Quake 3 lays them out
+		x *= 640.0f / cls.glconfig.vidWidth;
+		y *= 480.0f / cls.glconfig.vidHeight;
+		if ( y >= 366 && y <= 428 ) {
+			owned = CL_OwnedWeapons();
+			count = 0;
+			for ( i = 1; i < MAX_WEAPONS; i++ ) {
+				if ( owned & ( 1 << i ) ) {
+					count++;
+				}
 			}
-			if ( x >= left && x < left + 40 ) {
-				weapon = i;
-				break;
+			left = 320 - count * 20 - 4;
+			for ( i = 1; i < MAX_WEAPONS; i++ ) {
+				if ( !( owned & ( 1 << i ) ) ) {
+					continue;
+				}
+				if ( x >= left && x < left + 40 ) {
+					weapon = i;
+					break;
+				}
+				left += 40;
 			}
-			left += 40;
 		}
 	}
 

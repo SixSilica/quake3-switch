@@ -1202,6 +1202,28 @@ static void Key_BindIfEmpty( const char *key, const char *cmd ) {
 	Key_SetBinding( k, cmd );
 }
 
+// Takes every controller bind and stick setting back to the Switch ones
+static void Key_ClearControllerConfig( void ) {
+	static const char *sticks[][2] = {
+		{ "in_joystickUseAnalog", "1" },
+		{ "j_pitch", "0.005" },  { "j_yaw", "-0.0065" },
+		{ "j_forward", "-0.25" }, { "j_side", "0.25" }, { "j_up", "0.25" },
+		{ "j_pitch_axis", "3" }, { "j_yaw_axis", "2" },
+		{ "j_forward_axis", "1" }, { "j_side_axis", "0" }, { "j_up_axis", "4" },
+	};
+	int i;
+
+	for ( i = K_PAD0_A; i <= K_PAD0_RIGHTTRIGGER; i++ ) {
+		Key_SetBinding( i, "" );
+	}
+	for ( i = K_AUX13; i <= K_AUX16; i++ ) {
+		Key_SetBinding( i, "" );
+	}
+	for ( i = 0; i < ARRAY_LEN( sticks ); i++ ) {
+		Cvar_Set( sticks[i][0], sticks[i][1] );
+	}
+}
+
 /*
 ===================
 Key_SwitchPadBinds_f
@@ -1219,6 +1241,13 @@ static void Key_SwitchPadBinds_f( void ) {
 
 	if ( done->integer >= 9 && !force ) {
 		return;
+	}
+
+	// OpenArena, Team Arena and mods can come with a q3config.cfg made for a
+	// keyboard or another port. One this build never saved is not kept
+	if ( !force && !done->integer
+		&& ( Q_stricmp( com_basegame->string, BASEGAME ) || Cvar_VariableString( "fs_game" )[0] ) ) {
+		Key_ClearControllerConfig();
 	}
 
 	if ( !done->integer || force ) {

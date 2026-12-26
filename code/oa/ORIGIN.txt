@@ -1,0 +1,4 @@
+OpenArena 0.8.8 game code (GPLv2 or later), http://openarena.ws
+
+Only what is needed to build its menus (baseoa/vm/ui.qvm), with the Switch
+menu changes added.

@@ -30,6 +30,21 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../game/bg_public.h"
 #include "ui_shared.h"
 
+// ui_nx.c: the Switch settings screens and controller handling
+void UI_NX_AddMenus( void );
+qboolean UI_NX_MenuScript( const char *name, char **args );
+qboolean UI_NX_KeyEvent( menuDef_t *menu, int *key );
+void UI_NX_KeyDone( void );
+void UI_NX_Frame( void );
+void UI_NX_LoadSliders( void );
+void UI_NX_Draw( void );
+
+// ui_nx_server.c: the server pop-up, server settings and missing maps
+qboolean UI_NX_MissingMap( void );
+int UI_NX_FeederCount( int feeder );
+const char *UI_NX_FeederText( int feeder, int index, int column );
+void UI_NX_FeederPick( int feeder, int index );
+
 // global display context
 
 extern vmCvar_t	ui_ffa_fraglimit;
@@ -143,7 +158,9 @@ extern vmCvar_t ui_serverStatusTimeOut;
 #define	MAX_EDIT_LINE			256
 
 #define MAX_MENUDEPTH			8
+#ifndef MAX_MENUITEMS
 #define MAX_MENUITEMS			96
+#endif
 
 #define MTYPE_NULL				0
 #define MTYPE_SLIDER			1	

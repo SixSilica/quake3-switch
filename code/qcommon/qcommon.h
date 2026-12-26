@@ -371,6 +371,7 @@ intptr_t		QDECL VM_Call( vm_t *vm, int callNum, ... );
 void	VM_Debug( int level );
 
 void	*VM_ArgPtr( intptr_t intValue );
+const byte	*VM_Data( vm_t *vm, int *length );
 void	*VM_ExplicitArgPtr( vm_t *vm, intptr_t intValue );
 
 #define	VMA(x) VM_ArgPtr(args[x])
@@ -553,6 +554,9 @@ qboolean Cvar_Command( void );
 // was handled. (print or change)
 
 void 	Cvar_WriteVariables( fileHandle_t f );
+#ifdef __SWITCH__
+void	Cvar_WriteShared( fileHandle_t f );
+#endif
 // writes lines containing "set variable value" for all variables
 // with the archive flag set to true.
 

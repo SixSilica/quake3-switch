@@ -510,7 +510,21 @@ void IN_CenterView (void);
 // gyro aiming is on: toggled, or held with +gyroaim
 qboolean CL_GyroOn( void );
 
+// the weapons of the game module that is running
+typedef struct {
+	int			number;				// as in "weapon N"
+	char		icon[MAX_QPATH];
+	char		name[32];
+	char		classname[32];
+	qboolean	onMap;				// the map has one to pick up
+} clWeapon_t;
+
+int CL_GameWeapons( const clWeapon_t **list );
+qboolean CL_WeaponIconAt( float x, float y, int *weapon );
+
 // the weapon wheel and last weapon
+void CL_ResetWeapons( void );
+int CL_WheelWeapons( const clWeapon_t *list[MAX_WEAPONS] );
 void CL_TrackWeapon( const playerState_t *ps );
 qboolean CL_WeaponWheelOpen( void );
 qboolean CL_WheelUsesGyro(void);

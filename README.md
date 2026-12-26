@@ -3,7 +3,7 @@
 [![Build](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSixSilica%2Fquake3-switch%2Fbadges%2Fbuild.json)](https://github.com/SixSilica/quake3-switch/actions/workflows/build-nx.yml)
 [![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch?color=blue)](https://github.com/SixSilica/quake3-switch/releases/latest)
 
-A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble and crash fixes. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
+A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble and crash fixes. Supports Team Arena and OpenArena. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
 
 Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
@@ -11,19 +11,27 @@ Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
 1. On your SD card, create the folder `sd:/switch/quake3`.
 2. Extract `ioquake3nx.zip` into that folder.
-3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder.
+3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. If you have Team Arena and/or OpenArena, copy `missionpack` and `baseoa` alongside it.
 4. If you have issues, delete `baseq3/q3config.cfg` (back up its `g_sp*` lines first to keep single-player progress).
 5. Launch it from the Homebrew Menu or from a forwarder.
 
 ```
 sd:/switch/quake3/
 ├── ioquake3nx.nro
-└── baseq3/
+├── baseq3/
+│   ├── pak0.pk3
+│   ├── ...
+│   └── vm/
+│       ├── ui.qvm
+│       └── ...
+├── missionpack/        (optional)
+│   ├── pak0.pk3
+│   ├── ...
+│   └── vm/ui.qvm
+└── baseoa/             (optional)
     ├── pak0.pk3
     ├── ...
-    └── vm/
-        ├── ui.qvm
-        └── ...
+    └── vm/ui.qvm
 ```
 
 ## Features
@@ -33,13 +41,14 @@ sd:/switch/quake3/
 - **Joy-Con motion:** Bind twists and flicks, or turn by twisting.
 - **Aim assist:** Call of Duty style. Off by default; toggle with right Joy-Con `SR`. Disabled while gyro aiming is on. Server-enforced limits.
 - **180° turn:** Spins you around smoothly (right stick click).
+- **Weapon wheel:** Hold `D-pad up`, or tap the screen to show the weapon bar. Includes mod weapons.
 - **Menu navigation:** More intuitive, with touchscreen support.
 - **Joy-Con pointer:** Move the menu cursor like a Wii Remote. Toggle with `R` in menus.
-- **Controller improvements:** Joy-Con SL/SR binds, damage rumble, straighter walking (stops you from drifting off ledges).
+- **Controller improvements:** Joy-Con SL/SR binds, rumble, straighter walking (stops you from drifting off ledges).
 - **Automatic resolution:** 720p handheld, 1080p docked.
 - Crash fixes and upstream ioquake3 fixes.
 
-Controller settings are in Setup > Controls.
+Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between the three games; binds are per game.
 
 ## Default controls (in game)
 
@@ -52,7 +61,8 @@ Controller settings are in Setup > Controls.
 | Crouch / swim down | `L` |
 | Next weapon | `D-pad right`, `Right SL` |
 | Previous weapon | `D-pad left`, `Left SR` |
-| Zoom (hold) | `D-pad up`, `Left stick click` |
+| Zoom (hold) | `Left stick click` |
+| Weapon wheel (hold) | `D-pad up`, pick with the `Right stick` |
 | 180° turn | `Right stick click` |
 | Use held item | `X` |
 | Gesture / taunt | `Y` |
@@ -73,7 +83,7 @@ Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds f
 | D-pad | Navigate | Left/right move the cursor, up/down go through earlier commands |
 | `A` | Enter | Enter |
 | `B` | Back | Space |
-| `X` | Backspace / center pointer cursor | Backspace |
+| `X` | Backspace in text boxes, unbind a key, server options, otherwise center pointer cursor | Backspace |
 | `L` | On-screen keyboard | On-screen keyboard |
 | `R` | Toggle Joy-Con pointer | |
 | `ZR` | Left click | |
@@ -85,10 +95,11 @@ Open and close the console with `Y`. `D-pad down` to open it in a match.
 ## Gyro, touch and pointer
 
 - **Gyro:** Toggle with `R` in a match. If twisting your wrist moves the aim, try `in_joycon_aim_angle 20` or `-20`.
-- **Wii-style turning:** On by default with gyro. The closer you point to the screen edge, the faster you turn. Sensitivity, speed and dead zone each have yaw and pitch sliders. `B` re-centers.
+- **Wii-style turning:** On by default with gyro. The closer you point to the screen edge, the faster you turn. Sensitivity, speed and dead zone each have yaw and pitch sliders, with presets. `B` re-centers.
 - **Wii-style aiming:** Off by default. Point at the screen to shoot in that direction.
+- **Weapon wheel:** The gyro can pick weapons too (on by default).
 - **Motion binds:** Twist or flick a detached Joy-Con.
-- **Touchscreen:** Tap menu items. If taps land to one side, set `in_touchBias 0`.
+- **Touchscreen:** Tap menu items. In a match, tap to show the weapon bar, then tap a weapon. If taps land to one side, set `in_touchBias 0`.
 - **Joy-Con pointer:** Point with the right Joy-Con detached. Toggle with `R` in menus, click with `ZR`.
 
 ## Commands
@@ -97,11 +108,15 @@ Open and close the console with `Y`. `D-pad down` to open it in a match.
 |---|---|---|
 | `toggleaimassist` | `AUX16` (right `SR`) | Toggles aim assist |
 | `turn180` | Right stick click | Spins you around 180° |
+| `+weaponwheel` | `D-pad up` | Holds the weapon wheel open |
+| `weaplast` | | Switches to your last weapon |
 | `togglegyro` | `R` | Toggles gyro aiming |
+| `+gyroaim` | | Gyro aiming while held |
 | `gyrorecenter` | `B` (with `centerview`) | Re-centers Wii-style turning and aiming |
 | `togglepointer` | `R` (in menus) | Toggles the Joy-Con pointer |
 | `showosk` | `L` (in menus and console) | Opens the on-screen keyboard |
 | `nx_padbinds force` | | Re-binds controller keys you have unbound |
+| `copytoclipboard <text>` | | Copies text for the game's "paste" button |
 | `rumbletest [damage]` | | Plays the damage rumble, for example `rumbletest 50` |
 
 ## Settings (cvars)
@@ -125,6 +140,9 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `j_zoomScale` | `0.5` | Right stick look speed while zoomed (`1` = no change) |
 | `in_joystickSnap` | `15` | Left stick snap-to-straight in degrees (`0` = off) |
 | `in_rumble` | `1` | Damage rumble strength, 0 to 1 |
+| `in_rumble_fire` | `0.5` | Weapon fire rumble strength, 0 to 1 |
+| `in_rumble_explosion` | `1` | Explosion rumble strength, 0 to 1 |
+| `in_rumble_hit` | `0.5` | Hit rumble strength, 0 to 1 |
 | `in_gyromouse` | `0` | `1` turns gyro aiming on |
 | `in_gyromouse_yaw` | `-30` | Left/right speed (flip the sign to invert) |
 | `in_gyromouse_pitch` | `-27` | Up/down speed (flip the sign to invert) |
@@ -135,6 +153,10 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_gyromouse_turnsens_yaw` / `_pitch` | `0.8` | Turning sensitivity |
 | `in_gyromouse_turnspeed_yaw` / `_pitch` | `260` | Turn speed at the edge, degrees per second |
 | `in_gyromouse_zoomscale` | `0.78` | Turn speed while zoomed (`1` = no change) |
+| `in_gyromouse_wheel` | `1` | Pick weapons in the wheel with the gyro |
+| `in_gyromouse_preset` | `0` | Preset shown in the menu: `0` gyro turn, `1` wii turn, `2` saved, `3` custom |
+| `in_gyromouse_saved` | `80 80 260 260 26 26 78` | Saved preset: yaw/pitch sens, speed and dead zone, then zoom turn speed |
+| `in_gyromouse_custom` | | Custom preset, same order |
 | `in_gyromouse_freeaim` | `0` | `1` turns on Wii-style aiming |
 | `in_gyromouse_gunfollow` | `1` | How far the gun turns toward the crosshair (0 to 1) |
 | `in_gyromouse_turndots` | `1` | Dots showing how close you are to turning |
@@ -156,6 +178,7 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_pointer` | `0` | `1` turns the Joy-Con pointer on |
 | `in_pointer_yaw` / `in_pointer_pitch` | `10400` | Pointer speed (flip the sign to invert) |
 | `in_pointer_deadzone` | `0.01` | Ignores slow drift |
+| `recentserver1` to `recentserver16` | | The last 16 servers you joined |
 
 In multiplayer, the server sets the most aim assist you can use. On servers with `sv_pure 1`, the 180° turn takes at least 200 ms.
 
@@ -188,7 +211,7 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that `PAD0_
 | `PAD0_LEFTSTICK_LEFT` | Left stick left | `+moveleft` |
 | `PAD0_LEFTSTICK_RIGHT` | Left stick right | `+moveright` |
 | `PAD0_LEFTSTICK_CLICK` | Left stick click | `+zoom` |
-| `PAD0_DPAD_UP` | D-pad up | `+zoom` |
+| `PAD0_DPAD_UP` | D-pad up | `+weaponwheel` |
 | `PAD0_DPAD_DOWN` | D-pad down | Unbound (opens console) |
 | `PAD0_DPAD_LEFT` | D-pad left | `weapprev` |
 | `PAD0_DPAD_RIGHT` | D-pad right | `weapnext` |
@@ -234,4 +257,4 @@ Built with devkitPro (`devkita64`, `switch-sdl2`, `switch-openal-soft`). See [`.
 
 ## Credits
 
-Based on [ioquake3](https://ioquake3.org/) and the Switch port [fgsfdsfgs/ioq3](https://github.com/fgsfdsfgs/ioq3). Quake III Arena is a trademark of id Software; this project does not include any game files. Licensed under the GPLv2 (see `COPYING.txt`).
+Based on [ioquake3](https://ioquake3.org/) and the Switch port [fgsfdsfgs/ioq3](https://github.com/fgsfdsfgs/ioq3). OpenArena's menu code is from the [OpenArena](https://openarena.ws/) project (GPLv2). Quake III Arena is a trademark of id Software; this project does not include any game files. Licensed under the GPLv2 (see `COPYING.txt`).

@@ -77,7 +77,7 @@ static qboolean Menu_OverActiveItem(menuDef_t *menu, float x, float y);
 #ifdef CGAME
 #define MEM_POOL_SIZE  128 * 1024
 #else
-#define MEM_POOL_SIZE  1024 * 1024
+#define MEM_POOL_SIZE  1152 * 1024	// with room for the Switch settings
 #endif
 
 static char		memoryPool[MEM_POOL_SIZE];
@@ -1730,9 +1730,37 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 	listBoxDef_t *listPtr = (listBoxDef_t*)item->typeData;
 	int count = DC->feederCount(item->special);
 	int max, viewmax;
+	qboolean pointed = Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory);
 
-	if (force || (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS)) {
+#ifndef CGAME
+	// the d-pad moves the highlight without moving the pointer
+	if (key == K_UPARROW || key == K_DOWNARROW || key == K_LEFTARROW || key == K_RIGHTARROW) {
+		pointed = qtrue;
+	}
+#endif
+
+	if (force || (pointed && item->window.flags & WINDOW_HASFOCUS)) {
 		max = Item_ListBox_MaxScroll(item);
+#ifndef CGAME
+		if (!force) {
+			qboolean horizontal = (item->window.flags & WINDOW_HORIZONTAL) != 0;
+			qboolean back = horizontal ? key == K_LEFTARROW : key == K_UPARROW;
+			qboolean on = horizontal ? key == K_RIGHTARROW : key == K_DOWNARROW;
+
+			if ((back || on) && !listPtr->notselectable) {
+				// carry on from the selection, not from the row the pointer is on
+				listPtr->cursorPos = item->cursorPos < count ? item->cursorPos : count - 1;
+				if (listPtr->cursorPos < 0) {
+					listPtr->cursorPos = 0;
+				}
+			}
+			// at the end of the list, the d-pad moves off it
+			if ((back && (listPtr->notselectable ? listPtr->startPos <= 0 : listPtr->cursorPos <= 0))
+				|| (on && (listPtr->notselectable ? listPtr->startPos >= max : listPtr->cursorPos >= count - 1))) {
+				return qfalse;
+			}
+		}
+#endif
 		if (item->window.flags & WINDOW_HORIZONTAL) {
 			viewmax = (item->window.rect.w / listPtr->elementWidth);
 			if ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) 
@@ -2392,6 +2420,19 @@ void Item_StopCapture(itemDef_t *item) {
 
 }
 
+// keeps a slider that has its own step on it, and inside its ends
+static float Item_Slider_Snap(editFieldDef_t *editDef, float value) {
+	if (!editDef->step) {
+		return value;
+	}
+	if (value < editDef->minVal) {
+		value = editDef->minVal;
+	} else if (value > editDef->maxVal) {
+		value = editDef->maxVal;
+	}
+	return editDef->minVal + (int)((value - editDef->minVal) / editDef->step + 0.5f) * editDef->step;
+}
+
 qboolean Item_Slider_HandleKey(itemDef_t *item, int key, qboolean down) {
 	float x, value, width, work;
 
@@ -2422,6 +2463,7 @@ qboolean Item_Slider_HandleKey(itemDef_t *item, int key, qboolean down) {
 					// vm fuckage
 					// value = (((float)(DC->cursorx - x)/ SLIDER_WIDTH) * (editDef->maxVal - editDef->minVal));
 					value += editDef->minVal;
+					value = Item_Slider_Snap(editDef, value);
 					DC->setCVar(item->cvar, va("%f", value));
 					return qtrue;
 				}
@@ -2432,7 +2474,7 @@ qboolean Item_Slider_HandleKey(itemDef_t *item, int key, qboolean down) {
 				editFieldDef_t *editDef = item->typeData;
 				if (editDef) {
 					// 20 is number of steps
-					value = DC->getCVarValue(item->cvar) + (((editDef->maxVal - editDef->minVal)/20) * select);
+					value = DC->getCVarValue(item->cvar) + ((editDef->step ? editDef->step : (editDef->maxVal - editDef->minVal)/20) * select);
 
 					if (value < editDef->minVal)
 						value = editDef->minVal;
@@ -2699,6 +2741,272 @@ int UI_SelectForKey(int key)
 	return 0;
 }
 
+#ifndef CGAME
+// the Switch screens are drawn over everything else, and are built in ui_nx.c
+qboolean Menu_IsSwitchPage(menuDef_t *menu) {
+	return menu && menu->window.name && !Q_stricmpn(menu->window.name, "nx_", 3);
+}
+
+// Team Arena's main menu has headings that swap for a row of choices while the
+// pointer is on their bar
+static qboolean Item_HasHoverBar(itemDef_t *item) {
+	menuDef_t *menu = (menuDef_t*)item->parent;
+	itemDef_t *bar;
+	int i;
+
+	for (i = 0; i < menu->itemCount; i++) {
+		bar = menu->items[i];
+		if (bar != item && bar->mouseEnter && (bar->window.flags & WINDOW_DECORATION)
+			&& Rect_ContainsPoint(&bar->window.rect, item->window.rect.x + item->window.rect.w / 2,
+				item->window.rect.y + item->window.rect.h / 2)) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// somewhere the d-pad can stop
+static qboolean Item_CanFocus(itemDef_t *item) {
+	if (!(item->window.flags & WINDOW_VISIBLE) || (item->window.flags & WINDOW_DECORATION)) {
+		return qfalse;
+	}
+	if (item->cvarFlags & (CVAR_ENABLE | CVAR_DISABLE) && !Item_EnableShowViaCvar(item, CVAR_ENABLE)) {
+		return qfalse;
+	}
+	if (item->cvarFlags & (CVAR_SHOW | CVAR_HIDE) && !Item_EnableShowViaCvar(item, CVAR_SHOW)) {
+		return qfalse;
+	}
+	if (item->window.rect.w <= 0 || item->window.rect.h <= 0) {
+		return qfalse;
+	}
+	switch (item->type) {
+		case ITEM_TYPE_YESNO:
+		case ITEM_TYPE_MULTI:
+		case ITEM_TYPE_SLIDER:
+		case ITEM_TYPE_BIND:
+		case ITEM_TYPE_EDITFIELD:
+		case ITEM_TYPE_NUMERICFIELD:
+		case ITEM_TYPE_LISTBOX:
+			return qtrue;
+		case ITEM_TYPE_OWNERDRAW:
+			// map previews are only there to be looked at
+			return item->window.ownerDraw != UI_STARTMAPCINEMATIC && item->window.ownerDraw != UI_NETMAPCINEMATIC
+				&& item->window.ownerDraw != UI_MAPCINEMATIC && item->window.ownerDraw != UI_PREVIEWCINEMATIC;
+		default:
+			return item->action != NULL || Item_HasHoverBar(item);
+	}
+}
+
+// what the item looks like it covers
+static rectDef_t Item_FocusRect(itemDef_t *item) {
+	if (item->type == ITEM_TYPE_TEXT && item->textRect.w) {
+		return *Item_CorrectedTextRect(item);
+	}
+	return item->window.rect;
+}
+
+// puts the highlight on an item, running the menu's own highlight scripts by
+// pretending the pointer moved there
+static void Menu_FocusItem(menuDef_t *menu, itemDef_t *target) {
+	rectDef_t a, b;
+	itemDef_t *item, *nearest = NULL;
+	float distance, best = 0;
+	int i;
+
+	a = Item_FocusRect(target);
+	Menu_HandleMouseMove(menu, a.x + a.w / 2, a.y + a.h / 2);
+
+	// a heading that swapped for its choices: go to the middle one
+	if (!(target->window.flags & WINDOW_VISIBLE)) {
+		for (i = 0; i < menu->itemCount; i++) {
+			item = menu->items[i];
+			if (!item->action || !Item_CanFocus(item)) {
+				continue;
+			}
+			b = Item_FocusRect(item);
+			if (MIN(a.y + a.h, b.y + b.h) - MAX(a.y, b.y) <= 0) {
+				continue;
+			}
+			distance = fabs((b.x + b.w / 2) - (a.x + a.w / 2));
+			if (!nearest || distance < best) {
+				nearest = item;
+				best = distance;
+			}
+		}
+		if (!nearest) {
+			return;
+		}
+		target = nearest;
+		a = Item_FocusRect(target);
+		Menu_HandleMouseMove(menu, a.x + a.w / 2, a.y + a.h / 2);
+	}
+
+	if (!(target->window.flags & WINDOW_HASFOCUS)) {
+		Item_SetFocus(target, a.x + a.w / 2, a.y + a.h / 2);
+	}
+}
+
+// Moves the highlight to the nearest item in the direction pressed. Items in the
+// other menus on screen count too, unless this one is a pop-up over them.
+qboolean Menu_MoveFocus(menuDef_t *menu, itemDef_t *from, int dx, int dy) {
+	menuDef_t *m, *bestMenu = NULL;
+	itemDef_t *item, *best = NULL;
+	rectDef_t a, b;
+	float ax, ay, bx, by, main, gap, cost, bestCost = 0;
+	qboolean alone;
+	int i, j;
+
+	if (!from) {
+		// nothing highlighted yet: the first one there is
+		for (j = 0; j < menu->itemCount; j++) {
+			if (Item_CanFocus(menu->items[j])) {
+				Menu_FocusItem(menu, menu->items[j]);
+				return qtrue;
+			}
+		}
+		return qfalse;
+	}
+
+	alone = (menu->window.flags & (WINDOW_POPUP | WINDOW_OOB_CLICK)) != 0;
+	a = Item_FocusRect(from);
+	ax = a.x + a.w / 2;
+	ay = a.y + a.h / 2;
+
+	// lists are big, so go by the edge being left
+	if (from->type == ITEM_TYPE_LISTBOX) {
+		ax += dx * a.w / 2;
+		ay += dy * a.h / 2;
+	}
+
+	for (i = 0; i < menuCount; i++) {
+		m = &Menus[i];
+		if (alone ? m != menu : !(m->window.flags & WINDOW_VISIBLE) || (m->window.flags & WINDOW_OOB_CLICK)) {
+			continue;
+		}
+		for (j = 0; j < m->itemCount; j++) {
+			item = m->items[j];
+			if (item == from || !Item_CanFocus(item)) {
+				continue;
+			}
+			b = Item_FocusRect(item);
+			bx = b.x + b.w / 2;
+			by = b.y + b.h / 2;
+
+			if (dx) {
+				main = (bx - ax) * dx;
+				gap = MAX(a.y, b.y) - MIN(a.y + a.h, b.y + b.h);
+			} else {
+				main = (by - ay) * dy;
+				gap = MAX(a.x, b.x) - MIN(a.x + a.w, b.x + b.w);
+			}
+			// left and right don't jump to something far above or below
+			if (main <= 2 || (dx && gap > 30)) {
+				continue;
+			}
+			if (dx) {
+				// left and right stay on the same line where they can
+				cost = main + (gap >= 0 ? 1000 + 3 * gap : 0);
+			} else {
+				cost = main + (gap > 0 ? 4 * gap : 0) + 0.1f * fabs(bx - ax);
+			}
+			if (!best || cost < bestCost) {
+				best = item;
+				bestMenu = m;
+				bestCost = cost;
+			}
+		}
+	}
+
+	if (!best) {
+		return qfalse;
+	}
+
+	if (bestMenu != menu) {
+		// lets the item being left stop looking picked
+		a = Item_FocusRect(best);
+		Menu_HandleMouseMove(menu, a.x + a.w / 2, a.y + a.h / 2);
+		Menu_ClearFocus(menu);
+		menu->window.flags &= ~WINDOW_HASFOCUS;
+		bestMenu->window.flags |= WINDOW_HASFOCUS;
+	}
+
+	Menu_FocusItem(bestMenu, best);
+	return qtrue;
+}
+
+// the d-pad can leave a panel's neighbor in charge, so a click on the panel
+// has to hand it back first
+menuDef_t *Menu_ForClick(menuDef_t *menu) {
+	menuDef_t *m;
+	int i;
+	float x = DC->cursorx, y = DC->cursory;
+
+	if ((menu->window.flags & (WINDOW_POPUP | WINDOW_OOB_CLICK)) || Menu_IsSwitchPage(menu)
+		|| !Rect_ContainsPoint(&menu->window.rect, x, y) || Menu_OverActiveItem(menu, x, y)) {
+		return menu;
+	}
+	for (i = menuCount - 1; i >= 0; i--) {
+		m = &Menus[i];
+		if (m != menu && !m->fullScreen && !(m->window.flags & WINDOW_OOB_CLICK)
+			&& Menu_OverActiveItem(m, x, y)) {
+			Menu_ClearFocus(menu);
+			menu->window.flags &= ~WINDOW_HASFOCUS;
+			m->window.flags |= WINDOW_HASFOCUS;
+			Menu_HandleMouseMove(m, x, y);
+			return m;
+		}
+	}
+	return menu;
+}
+
+// a menu with no items yet, for ui_nx.c to fill
+menuDef_t *Menu_NewEmpty(void) {
+	if (menuCount >= MAX_MENUS) {
+		return NULL;
+	}
+	Menu_Init(&Menus[menuCount]);
+	return &Menus[menuCount++];
+}
+
+void Menu_Hide(menuDef_t *menu) {
+	Menu_RunCloseScript(menu);
+	menu->window.flags &= ~(WINDOW_VISIBLE | WINDOW_HASFOCUS);
+}
+
+qboolean Display_EditingField(void) {
+	return g_editingField;
+}
+
+itemDef_t *Menu_SliderAtCursor(menuDef_t *menu) {
+	itemDef_t *item;
+	int i;
+
+	for (i = 0; i < menu->itemCount; i++) {
+		item = menu->items[i];
+		if (item->type == ITEM_TYPE_SLIDER && (item->window.flags & WINDOW_HASFOCUS)
+			&& (item->window.flags & WINDOW_VISIBLE)
+			&& Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory)) {
+			return item;
+		}
+	}
+	return NULL;
+}
+
+// for a slider held under a finger or ZR
+void Item_Slider_SetFromCursor(itemDef_t *item) {
+	editFieldDef_t *editDef = item->typeData;
+	float x, value;
+
+	if (!editDef || !item->cvar) {
+		return;
+	}
+	x = item->text ? item->textRect.x + item->textRect.w + 8 : item->window.rect.x;
+	value = (DC->cursorx - x) / SLIDER_WIDTH;
+	value = Com_Clamp(0, 1, value) * (editDef->maxVal - editDef->minVal) + editDef->minVal;
+	DC->setCVar(item->cvar, va("%f", Item_Slider_Snap(editDef, value)));
+}
+#endif
+
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 	int i;
 	itemDef_t *item = NULL;
@@ -2771,8 +3079,24 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 			break;
 		case K_KP_UPARROW:
 		case K_UPARROW:
+#ifndef CGAME
+			if (Menu_MoveFocus(menu, item, 0, -1)) {
+				break;
+			}
+#endif
 			Menu_SetPrevCursorItem(menu);
 			break;
+
+#ifndef CGAME
+		case K_KP_LEFTARROW:
+		case K_LEFTARROW:
+			Menu_MoveFocus(menu, item, -1, 0);
+			break;
+		case K_KP_RIGHTARROW:
+		case K_RIGHTARROW:
+			Menu_MoveFocus(menu, item, 1, 0);
+			break;
+#endif
 
 		case K_ESCAPE:
 			if (!g_waitingForKey && menu->onESC) {
@@ -2781,9 +3105,14 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		    Item_RunScript(&it, menu->onESC);
 			}
 			break;
-		case K_TAB:
 		case K_KP_DOWNARROW:
 		case K_DOWNARROW:
+#ifndef CGAME
+			if (Menu_MoveFocus(menu, item, 0, 1)) {
+				break;
+			}
+#endif
+		case K_TAB:
 			Menu_SetNextCursorItem(menu);
 			break;
 
@@ -3284,7 +3613,16 @@ static bind_t g_bindings[] =
 	{"messagemode",  -1,					-1,		-1, -1},
 	{"messagemode2", -1,						-1,		-1, -1},
 	{"messagemode3", -1,						-1,		-1, -1},
-	{"messagemode4", -1,						-1,		-1, -1}
+	{"messagemode4", -1,						-1,		-1, -1},
+	// the Switch actions
+	{"togglegyro",			-1,				-1,		-1, -1},
+	{"+gyroaim",			-1,				-1,		-1, -1},
+	{"toggleaimassist",		-1,				-1,		-1, -1},
+	{"turn180",				-1,				-1,		-1, -1},
+	{"gyrorecenter",		-1,				-1,		-1, -1},
+	{"centerview; gyrorecenter",	-1,		-1,		-1, -1},
+	{"+weaponwheel",		-1,				-1,		-1, -1},
+	{"weaplast",			-1,				-1,		-1, -1}
 };
 
 
@@ -3305,6 +3643,17 @@ static configcvar_t g_configcvars[] =
 };
 #endif
 
+// which keys are worth one of the two places shown: Joy-Con buttons before
+// SL, SR and gestures, and those before the keyboard and mouse
+static int Controls_KeyRank( int key )
+{
+	if ( key >= K_PAD0_A && key <= K_PAD0_RIGHTTRIGGER )
+		return 2;
+	if ( key >= K_LJC_FLICK_UP || ( key >= K_AUX1 && key <= K_AUX16 ) )
+		return 1;
+	return 0;
+}
+
 /*
 =================
 Controls_GetKeyAssignment
@@ -3314,22 +3663,30 @@ static void Controls_GetKeyAssignment (char *command, int *twokeys)
 {
 	int		count;
 	int		j;
+	int		i;
 	char	b[256];
 
 	twokeys[0] = twokeys[1] = -1;
 	count = 0;
 
-	for ( j = 0; j < 256; j++ )
+	// controller buttons are numbered above 256
+	for ( j = 0; j < MAX_KEYS; j++ )
 	{
 		DC->getBindingBuf( j, b, 256 );
 		if ( *b == 0 ) {
 			continue;
 		}
 		if ( !Q_stricmp( b, command ) ) {
-			twokeys[count] = j;
-			count++;
-			if (count == 2) {
-				break;
+			if ( count < 2 ) {
+				twokeys[count++] = j;
+				continue;
+			}
+			// both are taken: this one replaces the lesser of them
+			i = Controls_KeyRank( twokeys[1] ) <= Controls_KeyRank( twokeys[0] );
+			if ( Controls_KeyRank( j ) > Controls_KeyRank( twokeys[i] ) ) {
+				if ( i == 0 )
+					twokeys[0] = twokeys[1];
+				twokeys[1] = j;
 			}
 		}
 	}
@@ -3471,6 +3828,33 @@ void BindingFromName(const char *cvar) {
 	strcpy(g_nameBind1, "???");
 }
 
+#ifndef CGAME
+// Switch: X on a key bind offers to unbind it
+qboolean Item_Bind_HasKey(itemDef_t *item) {
+	int id;
+
+	if (!item || item->type != ITEM_TYPE_BIND || !item->cvar) {
+		return qfalse;
+	}
+	id = BindingIDFromName(item->cvar);
+	return id != -1 && g_bindings[id].bind1 != -1;
+}
+
+void Controls_Unbind(const char *command) {
+	char	b[256];
+	int		j;
+
+	// every key it has, including any there was no room to show
+	for (j = 0; j < MAX_KEYS; j++) {
+		DC->getBindingBuf(j, b, sizeof(b));
+		if (!Q_stricmp(b, command)) {
+			DC->setBinding(j, "");
+		}
+	}
+	Controls_GetConfig();
+}
+#endif
+
 void Item_Slider_Paint(itemDef_t *item) {
 	vec4_t newColor, lowLight;
 	float x, y;
@@ -3502,6 +3886,10 @@ void Item_Slider_Paint(itemDef_t *item) {
 
 void Item_Bind_Paint(itemDef_t *item) {
 	vec4_t newColor, lowLight;
+	float scale;
+#ifndef CGAME
+	float space, width;
+#endif
 	int maxChars = 0;
 	menuDef_t *parent = (menuDef_t*)item->parent;
 	editFieldDef_t *editPtr = (editFieldDef_t*)item->typeData;
@@ -3529,7 +3917,19 @@ void Item_Bind_Paint(itemDef_t *item) {
 	if (item->text) {
 		Item_Text_Paint(item);
 		BindingFromName(item->cvar);
-		DC->drawText(item->textRect.x + item->textRect.w + 8, item->textRect.y, item->textscale, newColor, g_nameBind1, 0, maxChars, item->textStyle);
+		scale = item->textscale;
+#ifndef CGAME
+		// two keys with long controller names are squeezed to stay inside
+		// the menu, rather than cut off or left hanging out of it
+		space = parent->window.rect.x + parent->window.rect.w - 12
+			- (item->textRect.x + item->textRect.w + 8);
+		width = DC->textWidth(g_nameBind1, scale, 0);
+		if (space > 0 && width > space) {
+			scale *= space / width;
+		}
+		maxChars = 0;
+#endif
+		DC->drawText(item->textRect.x + item->textRect.w + 8, item->textRect.y, scale, newColor, g_nameBind1, 0, maxChars, item->textStyle);
 	} else {
 		DC->drawText(item->textRect.x, item->textRect.y, item->textscale, newColor, "FIXME", 0, maxChars, item->textStyle);
 	}
@@ -3545,6 +3945,12 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 
 	if (!g_waitingForKey)
 	{
+#ifndef CGAME
+		// the arrows move off the item
+		if (key == K_UPARROW || key == K_DOWNARROW || key == K_LEFTARROW || key == K_RIGHTARROW) {
+			return qfalse;
+		}
+#endif
 		if (down && ((key == K_MOUSE1 && Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory))
 				|| key == K_ENTER || key == K_KP_ENTER || key == K_JOY1 || key == K_JOY2 || key == K_JOY3 || key == K_JOY4)) {
 			g_waitingForKey = qtrue;
@@ -5907,8 +6313,18 @@ void Menu_PaintAll(void) {
 	}
 
 	for (i = 0; i < Menu_Count(); i++) {
+#ifndef CGAME
+		if (!Menu_IsSwitchPage(&Menus[i]))
+#endif
 		Menu_Paint(&Menus[i], qfalse);
 	}
+#ifndef CGAME
+	for (i = 0; i < Menu_Count(); i++) {
+		if (Menu_IsSwitchPage(&Menus[i])) {
+			Menu_Paint(&Menus[i], qfalse);
+		}
+	}
+#endif
 
 	if (debugMode) {
 		vec4_t v = {1, 1, 1, 1};

@@ -378,6 +378,206 @@ void CL_CM_LoadMap( const char *mapname ) {
 }
 
 /*
+===============================================================================
+
+THE GAME'S WEAPONS
+
+The weapon list is read from the item table inside the game module, so the
+weapon wheel fits whatever weapons a mod has. The pictures the module draws are
+watched too, so a tap finds a weapon's icon wherever the mod's HUD puts it
+
+===============================================================================
+*/
+
+// gitem_t (bg_public.h) as it is laid out inside a game module
+#define ITEM_SIZE		52
+#define ITEM_ICON		24
+#define ITEM_NAME		28
+#define ITEM_TYPE		36
+#define ITEM_TAG		40
+
+#define MAX_ICON_DRAWS	48
+#define ICON_DRAWN_MS	200		// an icon drawn this lately is still on screen
+
+static clWeapon_t	gameWeapons[MAX_WEAPONS];
+static int			numGameWeapons;
+
+static qhandle_t	weaponShaders[MAX_WEAPONS];	// by number, as the game registers them
+static struct {
+	int		weapon, time;
+	float	x, y, w, h;
+} iconDraws[MAX_ICON_DRAWS];
+static int			nextIconDraw;
+
+// a string in the module's memory, NULL if there isn't a sensible one there
+static const char *CL_ModuleString( const byte *data, int length, int offset ) {
+	int		i;
+
+	if ( offset <= 0 || offset >= length ) {
+		return NULL;
+	}
+	for ( i = offset; i < length && i < offset + MAX_QPATH; i++ ) {
+		if ( !data[i] ) {
+			return (const char *)data + offset;
+		}
+		if ( data[i] < ' ' ) {
+			break;
+		}
+	}
+	return NULL;
+}
+
+static int CL_ModuleInt( const byte *data, int offset ) {
+	int		value;
+
+	Com_Memcpy( &value, data + offset, sizeof( value ) );
+	return value;
+}
+
+static void CL_LoadGameWeapons( void ) {
+	// used when the game's own list can't be read
+	static const char *const stock[][2] = {
+		{ "gauntlet", "Gauntlet" },	{ "machinegun", "Machinegun" },
+		{ "shotgun", "Shotgun" },	{ "grenade", "Grenade Launcher" },
+		{ "rocket", "Rocket Launcher" },	{ "lightning", "Lightning Gun" },
+		{ "railgun", "Railgun" },	{ "plasma", "Plasma Gun" },
+		{ "bfg", "BFG10K" },
+	};
+	static clWeapon_t	found[MAX_WEAPONS];
+	const byte	*data;
+	const char	*classname, *icon, *name;
+	int			length, i, number;
+
+	Com_Memset( found, 0, sizeof( found ) );
+	Com_Memset( weaponShaders, 0, sizeof( weaponShaders ) );
+	Com_Memset( iconDraws, 0, sizeof( iconDraws ) );
+	numGameWeapons = 0;
+
+	data = VM_Data( cgvm, &length );
+	for ( i = 0; data && i + ITEM_SIZE <= length; i += 4 ) {
+		if ( CL_ModuleInt( data, i + ITEM_TYPE ) != IT_WEAPON ) {
+			continue;
+		}
+		number = CL_ModuleInt( data, i + ITEM_TAG );
+		if ( number <= WP_NONE || number >= MAX_WEAPONS || found[number].number ) {
+			continue;
+		}
+		classname = CL_ModuleString( data, length, CL_ModuleInt( data, i ) );
+		if ( !classname || Q_stricmpn( classname, "weapon_", 7 ) ) {
+			continue;
+		}
+		icon = CL_ModuleString( data, length, CL_ModuleInt( data, i + ITEM_ICON ) );
+		name = CL_ModuleString( data, length, CL_ModuleInt( data, i + ITEM_NAME ) );
+		if ( !icon || !icon[0] || !name ) {
+			continue;
+		}
+		found[number].number = number;
+		COM_StripExtension( icon, found[number].icon, sizeof( found[number].icon ) );
+		Q_strncpyz( found[number].name, name, sizeof( found[number].name ) );
+		Q_strncpyz( found[number].classname, classname, sizeof( found[number].classname ) );
+	}
+
+	for ( i = 1; i < MAX_WEAPONS; i++ ) {
+		if ( found[i].number ) {
+			gameWeapons[numGameWeapons++] = found[i];
+		}
+	}
+
+	if ( numGameWeapons < 2 ) {
+		for ( numGameWeapons = 0; numGameWeapons < ARRAY_LEN( stock ); numGameWeapons++ ) {
+			clWeapon_t	*w = &gameWeapons[numGameWeapons];
+
+			w->number = WP_GAUNTLET + numGameWeapons;
+			Com_sprintf( w->icon, sizeof( w->icon ), "icons/iconw_%s", stock[numGameWeapons][0] );
+			Com_sprintf( w->classname, sizeof( w->classname ), "weapon_%s", stock[numGameWeapons][0] );
+			Q_strncpyz( w->name, stock[numGameWeapons][1], sizeof( w->name ) );
+			w->onMap = qfalse;
+		}
+	}
+}
+
+// once the map is in: which weapons it has lying about
+static void CL_FindMapWeapons( void ) {
+	const char	*entities = CM_EntityString();
+	int			i;
+
+	for ( i = 0; i < numGameWeapons; i++ ) {
+		gameWeapons[i].onMap = entities
+			&& Q_stristr( entities, va( "\"%s\"", gameWeapons[i].classname ) ) != NULL;
+	}
+}
+
+// all of the game's weapons, in number order
+int CL_GameWeapons( const clWeapon_t **list ) {
+	*list = gameWeapons;
+	return numGameWeapons;
+}
+
+static qhandle_t CL_NoteShader( const char *name, qhandle_t handle ) {
+	char	stripped[MAX_QPATH];
+	int		i;
+
+	COM_StripExtension( name, stripped, sizeof( stripped ) );
+	for ( i = 0; i < numGameWeapons; i++ ) {
+		if ( !Q_stricmp( stripped, gameWeapons[i].icon ) ) {
+			weaponShaders[gameWeapons[i].number] = handle;
+		}
+	}
+	return handle;
+}
+
+static void CL_NoteIconDraw( float x, float y, float w, float h, qhandle_t shader ) {
+	int		i;
+
+	if ( !shader ) {
+		return;
+	}
+	for ( i = 1; i < MAX_WEAPONS; i++ ) {
+		if ( weaponShaders[i] == shader ) {
+			iconDraws[nextIconDraw].weapon = i;
+			iconDraws[nextIconDraw].time = cls.realtime;
+			iconDraws[nextIconDraw].x = x + w * 0.5f;
+			iconDraws[nextIconDraw].y = y + h * 0.5f;
+			iconDraws[nextIconDraw].w = w;
+			iconDraws[nextIconDraw].h = h;
+			nextIconDraw = ( nextIconDraw + 1 ) % MAX_ICON_DRAWS;
+			return;
+		}
+	}
+}
+
+/*
+=================
+CL_WeaponIconAt
+
+The weapon whose icon the game has on screen at x, y (in pixels), 0 for none.
+qfalse if there are no weapon icons it knows on screen at all
+=================
+*/
+qboolean CL_WeaponIconAt( float x, float y, int *weapon ) {
+	const float	least = 16.0f * cls.glconfig.vidHeight / 480.0f;
+	float		dx, dy, best = 3.0f;
+	qboolean	any = qfalse;
+	int			i;
+
+	*weapon = WP_NONE;
+	for ( i = 0; i < MAX_ICON_DRAWS; i++ ) {
+		if ( !iconDraws[i].weapon || cls.realtime - iconDraws[i].time > ICON_DRAWN_MS ) {
+			continue;
+		}
+		any = qtrue;
+		// a little more than the icon itself, up and down most of all
+		dx = fabs( x - iconDraws[i].x ) / ( MAX( fabs( iconDraws[i].w ), least ) * 0.65f );
+		dy = fabs( y - iconDraws[i].y ) / MAX( fabs( iconDraws[i].h ), least );
+		if ( dx <= 1.0f && dy <= 1.0f && dx * dx + dy * dy < best ) {
+			best = dx * dx + dy * dy;
+			*weapon = iconDraws[i].weapon;
+		}
+	}
+	return any;
+}
+
+/*
 ====================
 CL_ShutdonwCGame
 
@@ -740,9 +940,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_R_REGISTERSKIN:
 		return re.RegisterSkin( VMA(1) );
 	case CG_R_REGISTERSHADER:
-		return re.RegisterShader( VMA(1) );
+		return CL_NoteShader( VMA(1), re.RegisterShader( VMA(1) ) );
 	case CG_R_REGISTERSHADERNOMIP:
-		return re.RegisterShaderNoMip( VMA(1) );
+		return CL_NoteShader( VMA(1), re.RegisterShaderNoMip( VMA(1) ) );
 	case CG_R_REGISTERFONT:
 		re.RegisterFont( VMA(1), args[2], VMA(3));
 		return 0;
@@ -774,6 +974,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		re.SetColor( VMA(1) );
 		return 0;
 	case CG_R_DRAWSTRETCHPIC:
+		CL_NoteIconDraw( VMF(1), VMF(2), VMF(3), VMF(4), args[9] );
 		re.DrawStretchPic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
 		return 0;
 	case CG_R_MODELBOUNDS:
@@ -944,10 +1145,15 @@ void CL_InitCGame( void ) {
 	}
 	clc.state = CA_LOADING;
 
+	// before it starts registering the pictures
+	CL_LoadGameWeapons();
+	CL_ResetWeapons();
+
 	// init for this gamestate
 	// use the lastExecutedServerCommand instead of the serverCommandSequence
 	// otherwise server commands sent just before a gamestate are dropped
 	VM_Call( cgvm, CG_INIT, clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum );
+	CL_FindMapWeapons();
 
 	// reset any CVAR_CHEAT cvars registered by cgame
 	if ( !clc.demoplaying && !cl_connectedToCheatServer )

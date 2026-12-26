@@ -608,7 +608,7 @@ static void SCR_DrawTurnDots( void ) {
 =================
 SCR_DrawWeaponWheel
 
-Shown while +weaponwheel is held: the nine weapons around the middle of the
+Shown while +weaponwheel is held: the game's weapons around the middle of the
 screen, each with its ammo. Ones you don't have are faint
 =================
 */
@@ -643,17 +643,6 @@ static void SCR_DrawWheelDisc( float cx, float cy, float outer, float inner, con
 }
 
 static void SCR_DrawWeaponWheel( void ) {
-	static const struct { const char *icon, *name; } weapons[] = {
-		{ "icons/iconw_gauntlet",	"Gauntlet" },
-		{ "icons/iconw_machinegun",	"Machinegun" },
-		{ "icons/iconw_shotgun",	"Shotgun" },
-		{ "icons/iconw_grenade",	"Grenade Launcher" },
-		{ "icons/iconw_rocket",		"Rocket Launcher" },
-		{ "icons/iconw_lightning",	"Lightning Gun" },
-		{ "icons/iconw_railgun",	"Railgun" },
-		{ "icons/iconw_plasma",		"Plasma Gun" },
-		{ "icons/iconw_bfg",		"BFG10K" },
-	};
 	const vec4_t	back = { 0.0f, 0.0f, 0.0f, 0.45f };
 	const vec4_t	slot = { 0.15f, 0.15f, 0.15f, 0.8f };
 	const vec4_t	picked = { 1.0f, 0.75f, 0.1f, 0.9f };
@@ -661,9 +650,11 @@ static void SCR_DrawWeaponWheel( void ) {
 	const vec4_t	white = { 1.0f, 1.0f, 1.0f, 1.0f };
 	const vec4_t	grey = { 0.6f, 0.6f, 0.6f, 1.0f };
 	const playerState_t	*ps = &cl.snap.ps;
+	const clWeapon_t	*weapons[MAX_WEAPONS];
+	const char	*name = NULL;
 	vec4_t	tint;
-	float	unit, midX, midY, x, y, angle, size, ring;
-	int		i, weapon, owned, choice, shown;
+	float	unit, midX, midY, x, y, angle, size, ring, fit;
+	int		i, count, weapon, owned, choice, shown;
 
 	if ( !CL_WeaponWheelOpen() ) {
 		return;
@@ -674,21 +665,28 @@ static void SCR_DrawWeaponWheel( void ) {
 	ring = 215.0f * unit;
 	owned = CL_OwnedWeapons();
 	choice = CL_WeaponWheelChoice();
+	count = CL_WheelWeapons( weapons );
+	// slots shrink when a mod has more weapons than fit full size
+	fit = count > 12 ? 12.0f / count : 1.0f;
+	shown = choice ? choice : ps->weapon;
 
 	SCR_DrawWheelDisc( midX, midY, ring + 70.0f * unit, ring - 70.0f * unit, back );
 
-	for ( i = 0; i < ARRAY_LEN( weapons ); i++ ) {
-		weapon = WP_GAUNTLET + i;
-		angle = i * 2.0f * M_PI / ARRAY_LEN( weapons );
+	for ( i = 0; i < count; i++ ) {
+		weapon = weapons[i]->number;
+		angle = i * 2.0f * M_PI / count;
 		x = midX + sin( angle ) * ring;
 		y = midY - cos( angle ) * ring;
 
-		if ( choice == weapon ) {
-			SCR_DrawWheelDisc( x, y, 54.0f * unit, 0, picked );
-		} else if ( ps->weapon == weapon ) {
-			SCR_DrawWheelDisc( x, y, 54.0f * unit, 48.0f * unit, inHand );
+		if ( shown == weapon ) {
+			name = weapons[i]->name;
 		}
-		SCR_DrawWheelDisc( x, y, 48.0f * unit, 0, slot );
+		if ( choice == weapon ) {
+			SCR_DrawWheelDisc( x, y, 54.0f * unit * fit, 0, picked );
+		} else if ( ps->weapon == weapon ) {
+			SCR_DrawWheelDisc( x, y, 54.0f * unit * fit, 48.0f * unit * fit, inHand );
+		}
+		SCR_DrawWheelDisc( x, y, 48.0f * unit * fit, 0, slot );
 
 		// faint if you don't have it, half if it is out of ammo
 		tint[0] = tint[1] = tint[2] = tint[3] = 1.0f;
@@ -697,14 +695,14 @@ static void SCR_DrawWeaponWheel( void ) {
 		} else if ( !ps->ammo[weapon] ) {
 			tint[3] = 0.45f;
 		}
-		size = ( choice == weapon ? 64.0f : 54.0f ) * unit;
+		size = ( choice == weapon ? 64.0f : 54.0f ) * unit * fit;
 		re.SetColor( tint );
 		re.DrawStretchPic( x - size * 0.5f, y - size * 0.55f, size, size, 0, 0, 1, 1,
-			re.RegisterShaderNoMip( weapons[i].icon ) );
+			re.RegisterShaderNoMip( weapons[i]->icon ) );
 
 		// (the gauntlet has no ammo to count)
 		if ( ( owned & ( 1 << weapon ) ) && weapon != WP_GAUNTLET && ps->ammo[weapon] >= 0 ) {
-			SCR_DrawWheelText( va( "%i", ps->ammo[weapon] ), x, y + 25.0f * unit, 14.0f * unit, white );
+			SCR_DrawWheelText( va( "%i", ps->ammo[weapon] ), x, y + 25.0f * unit * fit, 14.0f * unit * fit, white );
 		}
 	}
 
@@ -715,9 +713,8 @@ static void SCR_DrawWeaponWheel( void ) {
 	}
 
 	// the name of what letting go will give you, in the middle
-	shown = choice ? choice : ps->weapon;
-	if ( shown >= WP_GAUNTLET && shown < WP_GAUNTLET + ARRAY_LEN( weapons ) ) {
-		SCR_DrawWheelText( weapons[shown - WP_GAUNTLET].name, midX, midY + 30.0f * unit, 18.0f * unit,
+	if ( name ) {
+		SCR_DrawWheelText( name, midX, midY + 30.0f * unit, 18.0f * unit,
 			( owned & ( 1 << shown ) ) ? white : grey );
 	}
 	re.SetColor( NULL );

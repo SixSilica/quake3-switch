@@ -180,6 +180,7 @@ typedef struct
 #define ID_TURNZOOM		74
 #define ID_TURNDOTS		129
 #define ID_ZOOMPCT		130
+#define ID_FOV			140
 #define ID_SETTLE		126
 #define ID_GAPFILL		127
 #define ID_MOTIONINFO	128
@@ -280,6 +281,7 @@ typedef struct
 	menuslider_s		stickpitch;
 	menuslider_s		zoomscale;
 	menuslider_s		zoompct;
+	menuslider_s		fov;
 	menuslider_s		gyroyaw;
 	menuslider_s		gyropitch;
 	menuslider_s		gyrodeadzone;
@@ -438,6 +440,7 @@ static configcvar_t g_configcvars[] =
 	{"in_gyromouse_info",	0,		0},
 	{"in_gyromouse_zoomscale",	0,		0},
 	{"cg_zoomfov",				0,		0},
+	{"cg_fov",					0,		0},
 	{"in_twist_left",	0,					0},
 	{"in_twist_right",	0,					0},
 	{"in_twist_sens_left",	0,				0},
@@ -495,6 +498,7 @@ static menucommon_s *g_looking_controls[] = {
 	(menucommon_s *)&s_controls.centerboth,
 	(menucommon_s *)&s_controls.zoomview,
 	(menucommon_s *)&s_controls.zoompct,
+	(menucommon_s *)&s_controls.fov,
 	(menucommon_s *)&s_controls.turn180,
 	NULL,
 };
@@ -932,7 +936,7 @@ static void Controls_DrawKeyBinding( void *self )
 		{
 			UI_DrawChar( x, y, 13, UI_CENTER|UI_BLINK|UI_SMALLFONT, text_color_highlight);
 			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.78, "Press ENTER or CLICK to change", UI_SMALLFONT|UI_CENTER, colorWhite );
-			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.82, "Press BACKSPACE to clear", UI_SMALLFONT|UI_CENTER, colorWhite );
+			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.82, "Press X to unbind", UI_SMALLFONT|UI_CENTER, colorWhite );
 		}
 	}
 	else
@@ -982,6 +986,17 @@ static void Controls_DrawPlayer( void *self ) {
 }
 
 
+// which keys are worth one of the two places shown: Joy-Con buttons before
+// SL, SR and gestures, and those before the keyboard and mouse
+static int Controls_KeyRank( int key )
+{
+	if ( key >= K_PAD0_A && key <= K_PAD0_RIGHTTRIGGER )
+		return 2;
+	if ( key >= K_LJC_FLICK_UP || ( key >= K_AUX1 && key <= K_AUX16 ) )
+		return 1;
+	return 0;
+}
+
 /*
 =================
 Controls_GetKeyAssignment
@@ -991,6 +1006,7 @@ static void Controls_GetKeyAssignment (char *command, int *twokeys)
 {
 	int		count;
 	int		j;
+	int		i;
 	char	b[256];
 
 	twokeys[0] = twokeys[1] = -1;
@@ -1003,10 +1019,17 @@ static void Controls_GetKeyAssignment (char *command, int *twokeys)
 			continue;
 		}
 		if ( !Q_stricmp( b, command ) ) {
-			twokeys[count] = j;
-			count++;
-			if (count == 2)
-				break;
+			if ( count < 2 ) {
+				twokeys[count++] = j;
+				continue;
+			}
+			// both are taken: this one replaces the lesser of them
+			i = Controls_KeyRank( twokeys[1] ) <= Controls_KeyRank( twokeys[0] );
+			if ( Controls_KeyRank( j ) > Controls_KeyRank( twokeys[i] ) ) {
+				if ( i == 0 )
+					twokeys[0] = twokeys[1];
+				twokeys[1] = j;
+			}
 		}
 	}
 }
@@ -1044,6 +1067,7 @@ static float Controls_Value( char *name, qboolean defaults )
 #define ZOOM_PCT_MAX		300
 
 static int	s_zoomLoaded;		// what the slider showed when it was read
+static int	s_fovLoaded;
 
 static float Controls_HalfTan( float fov )
 {
@@ -1234,6 +1258,9 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.zoompct.curvalue      = Controls_ZoomPercent( Controls_Value( "cg_zoomfov", defaults ) );
 	if ( !defaults )
 		s_zoomLoaded = s_controls.zoompct.curvalue;
+	s_controls.fov.curvalue          = Controls_Round( Controls_Value( "cg_fov", defaults ), 60, 130 );
+	if ( !defaults )
+		s_fovLoaded = s_controls.fov.curvalue;
 
 	s_controls.gyroenable.curvalue   = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse", defaults ) );
 	s_controls.gyroyaw.curvalue      = Controls_Round( fabs( Controls_Value( "in_gyromouse_yaw", defaults ) ), 1, 60 );
@@ -1302,6 +1329,10 @@ static void Controls_SetJoycon( void )
 	if ( (int)s_controls.zoompct.curvalue != s_zoomLoaded ) {
 		s_zoomLoaded = s_controls.zoompct.curvalue;
 		trap_Cvar_SetValue( "cg_zoomfov", Controls_ZoomFov( s_zoomLoaded ) );
+	}
+	if ( (int)s_controls.fov.curvalue != s_fovLoaded ) {
+		s_fovLoaded = s_controls.fov.curvalue;
+		trap_Cvar_SetValue( "cg_fov", s_fovLoaded );
 	}
 
 	trap_Cvar_SetValue( "in_gyromouse", s_controls.gyroenable.curvalue );
@@ -1461,6 +1492,60 @@ static void Controls_SetDefaults( void )
 
 /*
 =================
+X on a key bind (Switch)
+
+Asks whether to take the highlighted action's keys away.
+=================
+*/
+static int		unbindId;
+static char		unbindName[32];
+
+// the highlighted action if it has a key to take away, or -1
+static int Controls_UnbindTarget( void )
+{
+	menucommon_s	*item;
+
+	if ( uis.activemenu != &s_controls.menu || s_controls.waitingforkey )
+		return -1;
+	item = Menu_ItemAtCursor( &s_controls.menu );
+	if ( !item || item->ownerdraw != Controls_DrawKeyBinding
+		|| ( item->flags & ( QMF_HIDDEN | QMF_INACTIVE | QMF_GRAYED ) ) )
+		return -1;
+	return g_bindings[item->id].bind1 == -1 ? -1 : item->id;
+}
+
+// the engine leaves X to the menu when this says so
+qboolean Controls_WantsX( void )
+{
+	return Controls_UnbindTarget() >= 0;
+}
+
+static void Controls_Unbind_Action( qboolean result )
+{
+	char	b[256];
+	int		j;
+
+	if ( !result )
+		return;
+
+	// every key it has, including any there was no room to show
+	for ( j = 0; j < MAX_KEYS; j++ ) {
+		trap_Key_GetBindingBuf( j, b, sizeof( b ) );
+		if ( !Q_stricmp( b, g_bindings[unbindId].command ) )
+			trap_Key_SetBinding( j, "" );
+	}
+	g_bindings[unbindId].bind1 = -1;
+	g_bindings[unbindId].bind2 = -1;
+	s_controls.changesmade = qtrue;
+}
+
+static void Controls_Unbind_Draw( void )
+{
+	UI_DrawProportionalString( 320, 234, unbindName, UI_CENTER|UI_SMALLFONT, color_yellow );
+}
+
+/*
+=================
 Controls_MenuKey
 =================
 */
@@ -1481,6 +1566,16 @@ static sfxHandle_t Controls_MenuKey( int key )
 			case K_KP_DEL:
 				key = -1;
 				break;
+
+			case K_PAD0_Y:	// the Switch's X button
+				id = Controls_UnbindTarget();
+				if (id < 0)
+					goto ignorekey;
+				unbindId = id;
+				Q_strncpyz( unbindName, g_bindings[id].label, sizeof( unbindName ) );
+				Q_strupr( unbindName );
+				UI_ConfirmMenu( "UNBIND KEY?", Controls_Unbind_Draw, Controls_Unbind_Action );
+				return menu_in_sound;
 		
 			case K_MOUSE2:
 			case K_ESCAPE:
@@ -1787,6 +1882,7 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_STICKPITCH:
 		case ID_ZOOMSCALE:
 		case ID_ZOOMPCT:
+		case ID_FOV:
 		case ID_GYROYAW:
 		case ID_GYROPITCH:
 		case ID_GYRODEADZONE:
@@ -2386,6 +2482,7 @@ static void Controls_MenuInit( void )
 	Controls_InitSlider( &s_controls.zoomscale, "zoom look scale %", ID_ZOOMSCALE, 0, 100, 5 );
 	Controls_InitSlider( &s_controls.zoompct, "zoom %", ID_ZOOMPCT, ZOOM_PCT_MIN, ZOOM_PCT_MAX, 5 );
 	s_controls.zoompct.generic.statusbar = Controls_MotionStatusBar;
+	Controls_InitSlider( &s_controls.fov, "field of view", ID_FOV, 60, 130, 1 );
 
 	Controls_InitRadio( &s_controls.gyroenable, "gyro aiming", ID_GYROENABLE );
 	Controls_InitSlider( &s_controls.gyroyaw, "gyro yaw speed", ID_GYROYAW, 1, 60, 1 );
@@ -2512,6 +2609,7 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.centerview );
 	Menu_AddItem( &s_controls.menu, &s_controls.zoomview );
 	Menu_AddItem( &s_controls.menu, &s_controls.zoompct );
+	Menu_AddItem( &s_controls.menu, &s_controls.fov );
 	Menu_AddItem( &s_controls.menu, &s_controls.joythreshold );
 	Menu_AddItem( &s_controls.menu, &s_controls.stickyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.stickpitch );
@@ -2607,6 +2705,7 @@ static void Controls_MenuInit( void )
 
 	// the game code registers this one, which may not have run yet
 	trap_Cvar_Register( NULL, "cg_zoomfov", "22.5", CVAR_ARCHIVE );
+	trap_Cvar_Register( NULL, "cg_fov", "90", CVAR_ARCHIVE );
 
 	// initialize the configurable cvars
 	Controls_InitCvars();

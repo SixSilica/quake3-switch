@@ -61,7 +61,10 @@ static const int numSkillLevels = ARRAY_LEN( skillLevels );
 #define UIAS_GLOBAL3			4
 #define UIAS_GLOBAL4			5
 #define UIAS_GLOBAL5			6
-#define UIAS_FAVORITES			7
+#define UIAS_RECENT				7
+#define UIAS_FAVORITES			8
+
+#define MAX_RECENTSERVERS		16		// the engine keeps them in recentserver1-16
 
 static const char *netSources[] = {
 	"Local",
@@ -71,6 +74,7 @@ static const char *netSources[] = {
 	"Master3",
 	"Master4",
 	"Master5",
+	"Recent",
 	"Favorites"
 };
 static const int numNetSources = ARRAY_LEN( netSources );
@@ -621,7 +625,9 @@ void _UI_Refresh( int realtime )
 
 	if (Menu_Count() > 0) {
 		// paint all the menus
+		UI_NX_Frame();
 		Menu_PaintAll();
+		UI_NX_Draw();
 		// refresh server browser list
 		UI_DoServerRefresh();
 		// refresh server status
@@ -990,6 +996,7 @@ void UI_Load(void) {
 #endif
 
 	UI_LoadMenus(menuSet, qtrue);
+	UI_NX_AddMenus();
 	Menus_CloseAll();
 	Menus_ActivateByName(lastName);
 
@@ -1000,6 +1007,7 @@ int UI_SourceForLAN(void) {
 	switch (ui_netSource.integer) {
 		default:
 		case UIAS_LOCAL:
+		case UIAS_RECENT:		// borrows the LAN list, see UI_LoadRecentServers
 			return AS_LOCAL;
 		case UIAS_GLOBAL0:
 		case UIAS_GLOBAL1:
@@ -1732,7 +1740,7 @@ static int UI_OwnerDrawWidth(int ownerDraw, float scale) {
 			if (Display_KeyBindPending()) {
 				s = "Waiting for new key... Press ESCAPE to cancel";
 			} else {
-				s = "Press ENTER or CLICK to change, Press BACKSPACE to clear";
+				s = "Press ENTER or CLICK to change, Press X to unbind";
 			}
 			break;
 		case UI_SERVERREFRESHDATE:
@@ -1921,7 +1929,7 @@ static void UI_DrawKeyBindStatus(rectDef_t *rect, float scale, vec4_t color, int
 	if (Display_KeyBindPending()) {
 		Text_Paint(rect->x, rect->y, scale, color, "Waiting for new key... Press ESCAPE to cancel", 0, 0, textStyle);
 	} else {
-		Text_Paint(rect->x, rect->y, scale, color, "Press ENTER or CLICK to change, Press BACKSPACE to clear", 0, 0, textStyle);
+		Text_Paint(rect->x, rect->y, scale, color, "Press ENTER or CLICK to change, Press X to unbind", 0, 0, textStyle);
 	}
 }
 
@@ -2666,23 +2674,23 @@ static qboolean UI_OwnerDrawHandleKey(int ownerDraw, int flags, float *special, 
 		case UI_BLUETEAM3:
 		case UI_BLUETEAM4:
 		case UI_BLUETEAM5:
-      UI_TeamMember_HandleKey(flags, special, key, qtrue, ownerDraw - UI_BLUETEAM1 + 1);
+      return UI_TeamMember_HandleKey(flags, special, key, qtrue, ownerDraw - UI_BLUETEAM1 + 1);
       break;
     case UI_REDTEAM1:
 		case UI_REDTEAM2:
 		case UI_REDTEAM3:
 		case UI_REDTEAM4:
 		case UI_REDTEAM5:
-      UI_TeamMember_HandleKey(flags, special, key, qfalse, ownerDraw - UI_REDTEAM1 + 1);
+      return UI_TeamMember_HandleKey(flags, special, key, qfalse, ownerDraw - UI_REDTEAM1 + 1);
       break;
 		case UI_NETSOURCE:
-      UI_NetSource_HandleKey(flags, special, key);
+      return UI_NetSource_HandleKey(flags, special, key);
 			break;
 		case UI_NETFILTER:
-      UI_NetFilter_HandleKey(flags, special, key);
+      return UI_NetFilter_HandleKey(flags, special, key);
 			break;
 		case UI_OPPONENT_NAME:
-			UI_OpponentName_HandleKey(flags, special, key);
+			return UI_OpponentName_HandleKey(flags, special, key);
 			break;
 		case UI_BOTNAME:
 			return UI_BotName_HandleKey(flags, special, key);
@@ -2691,13 +2699,13 @@ static qboolean UI_OwnerDrawHandleKey(int ownerDraw, int flags, float *special, 
 			return UI_BotSkill_HandleKey(flags, special, key);
 			break;
 		case UI_REDBLUE:
-			UI_RedBlue_HandleKey(flags, special, key);
+			return UI_RedBlue_HandleKey(flags, special, key);
 			break;
 		case UI_CROSSHAIR:
-			UI_Crosshair_HandleKey(flags, special, key);
+			return UI_Crosshair_HandleKey(flags, special, key);
 			break;
 		case UI_SELECTEDPLAYER:
-			UI_SelectedPlayer_HandleKey(flags, special, key);
+			return UI_SelectedPlayer_HandleKey(flags, special, key);
 			break;
     default:
       break;
@@ -3163,7 +3171,9 @@ static void UI_RunMenuScript(char **args) {
 	char buff[1024];
 
 	if (String_Parse(args, &name)) {
-		if (Q_stricmp(name, "StartServer") == 0) {
+		if (UI_NX_MenuScript(name, args)) {
+			// one of the Switch screens' buttons
+		} else if (Q_stricmp(name, "StartServer") == 0) {
 			int i, clients, oldclients;
 			float skill;
 			trap_Cvar_Set("cg_thirdPerson", "0");
@@ -3273,6 +3283,7 @@ static void UI_RunMenuScript(char **args) {
 			Controls_SetConfig(qtrue);
 		} else if (Q_stricmp(name, "loadControls") == 0) {
 			Controls_GetConfig();
+			UI_NX_LoadSliders();
 		} else if (Q_stricmp(name, "clearError") == 0) {
 			trap_Cvar_Set("com_errorMessage", "");
 		} else if (Q_stricmp(name, "loadGameInfo") == 0) {
@@ -3795,11 +3806,11 @@ static void UI_BuildServerDisplayList(int force) {
 		visible = qtrue;
 		// get the ping for this server
 		ping = trap_LAN_GetServerPing(lanSource, i);
-		if (ping > 0 || ui_netSource.integer == UIAS_FAVORITES) {
+		if (ping > 0 || ui_netSource.integer == UIAS_FAVORITES || ui_netSource.integer == UIAS_RECENT) {
 			// Remove favorite servers so they do not appear multiple times
 			// or appear when the cached server info was not filtered out
 			// but the new server info is filtered out.
-			if (ui_netSource.integer == UIAS_FAVORITES) {
+			if (ui_netSource.integer == UIAS_FAVORITES || ui_netSource.integer == UIAS_RECENT) {
 				UI_RemoveServerFromDisplayList(i);
 			}
 
@@ -3845,7 +3856,17 @@ static void UI_BuildServerDisplayList(int force) {
 				}
 			}
 			// insert the server into the list
-			UI_BinaryServerInsertion(i);
+			if (ui_netSource.integer == UIAS_RECENT) {
+				int position;
+
+				// newest first, whichever answers first
+				for (position = 0; position < uiInfo.serverStatus.numDisplayServers
+					&& uiInfo.serverStatus.displayServers[position] < i; position++) {
+				}
+				UI_InsertServerIntoDisplayList(i, position);
+			} else {
+				UI_BinaryServerInsertion(i);
+			}
 			// done with this server
 			if (ping > 0) {
 				trap_LAN_MarkServerVisible(lanSource, i, qfalse);
@@ -4219,6 +4240,9 @@ UI_FeederCount
 ==================
 */
 static int UI_FeederCount(float feederID) {
+	if (feederID >= 100) {		// ui_nx_server.c
+		return UI_NX_FeederCount(feederID);
+	}
 	if (feederID == FEEDER_HEADS) {
 		return UI_HeadCountByTeam();
 	} else if (feederID == FEEDER_Q3HEADS) {
@@ -4315,6 +4339,9 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 	static int lastColumn = -1;
 	static int lastTime = 0;
 	*handle = -1;
+	if (feederID >= 100) {		// ui_nx_server.c
+		return UI_NX_FeederText(feederID, index, column);
+	}
 	if (feederID == FEEDER_HEADS) {
 		int actual;
 		return UI_SelectedHead(index, &actual);
@@ -4457,6 +4484,10 @@ static qhandle_t UI_FeederItemImage(float feederID, int index) {
 
 static void UI_FeederSelection(float feederID, int index) {
 	static char info[MAX_STRING_CHARS];
+  if (feederID >= 100) {		// ui_nx_server.c
+	UI_NX_FeederPick(feederID, index);
+	return;
+  }
   if (feederID == FEEDER_HEADS) {
 	int actual;
 	UI_SelectedHead(index, &actual);
@@ -5188,6 +5219,7 @@ void _UI_Init( qboolean inGameLoad ) {
 	UI_LoadMenus("ui/ingame.txt", qfalse);
 #endif
 	
+	UI_NX_AddMenus();
 	Menus_CloseAll();
 
 	trap_LAN_LoadCachedServers();
@@ -5229,10 +5261,18 @@ void _UI_KeyEvent( int key, qboolean down ) {
   if (Menu_Count() > 0) {
     menuDef_t *menu = Menu_GetFocused();
 		if (menu) {
-			if (key == K_ESCAPE && down && !Menus_AnyFullScreenVisible()) {
+			if (down && key == K_MOUSE1 && !Display_KeyBindPending() && !Display_EditingField()) {
+				menu = Menu_ForClick(menu);
+			}
+			if (down && UI_NX_KeyEvent(menu, &key)) {
+				// handled
+			} else if (key == K_ESCAPE && down && !Menus_AnyFullScreenVisible()) {
 				Menus_CloseAll();
 			} else {
 				Menu_HandleKey(menu, key, down );
+			}
+			if (down) {
+				UI_NX_KeyDone();
 			}
 		} else {
 			trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
@@ -5285,6 +5325,7 @@ void UI_LoadNonIngame( void ) {
 		menuSet = "ui/menus.txt";
 	}
 	UI_LoadMenus(menuSet, qfalse);
+	UI_NX_AddMenus();
 	uiInfo.inGameLoad = qfalse;
 }
 
@@ -5314,6 +5355,9 @@ void _UI_SetActiveMenu( uiMenuCommand_t menu ) {
 			}
 			Menus_CloseAll();
 			Menus_ActivateByName("main");
+			if (UI_NX_MissingMap()) {
+				return;		// instead of the plain error
+			}
 			trap_Cvar_VariableStringBuffer("com_errorMessage", buf, sizeof(buf));
 			if (strlen(buf)) {
 				if (!ui_singlePlayerActive.integer) {
@@ -5972,7 +6016,7 @@ static void UI_DoServerRefresh( void )
 	if (!uiInfo.serverStatus.refreshActive) {
 		return;
 	}
-	if (ui_netSource.integer != UIAS_FAVORITES) {
+	if (ui_netSource.integer != UIAS_FAVORITES && ui_netSource.integer != UIAS_RECENT) {
 		if (ui_netSource.integer == UIAS_LOCAL) {
 			if (!trap_LAN_GetServerCount(AS_LOCAL)) {
 				wait = qtrue;
@@ -6009,6 +6053,31 @@ static void UI_DoServerRefresh( void )
 
 /*
 =================
+UI_LoadRecentServers
+
+The engine has no list of its own for these, so they go where the LAN servers
+do. A LAN refresh empties that list again.
+=================
+*/
+static void UI_LoadRecentServers( void )
+{
+	char	address[MAX_ADDRESSLENGTH];
+	int		i;
+
+	for (i = trap_LAN_GetServerCount(AS_LOCAL); i > 0; i--) {
+		trap_LAN_GetServerAddressString(AS_LOCAL, i - 1, address, sizeof(address));
+		trap_LAN_RemoveServer(AS_LOCAL, address);
+	}
+	for (i = 0; i < MAX_RECENTSERVERS; i++) {
+		trap_Cvar_VariableStringBuffer(va("recentserver%d", i + 1), address, sizeof(address));
+		if (address[0]) {
+			trap_LAN_AddServer(AS_LOCAL, address, address);
+		}
+	}
+}
+
+/*
+=================
 UI_StartServerRefresh
 =================
 */
@@ -6040,6 +6109,10 @@ static void UI_StartServerRefresh(qboolean full, qboolean force)
 	// clear number of displayed servers
 	uiInfo.serverStatus.numDisplayServers = 0;
 	uiInfo.serverStatus.numPlayersOnServers = 0;
+
+	if( ui_netSource.integer == UIAS_RECENT ) {
+		UI_LoadRecentServers();
+	}
 
 	lanSource = UI_SourceForLAN();
 	// mark all servers as visible so we store ping updates for them

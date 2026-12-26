@@ -2367,6 +2367,114 @@ void Com_Setenv_f(void)
         }
 }
 
+#ifdef __SWITCH__
+/*
+===============================================================================
+
+OPENARENA AND THE SHARED SETTINGS
+
+OpenArena is a game of its own rather than a mod of Quake 3, so picking it (or
+going back) in a Mods menu changes the base game. Each game keeps its own
+config, and the settings about the Switch itself are shared between them
+
+===============================================================================
+*/
+#define BASEOA		"baseoa"
+#define SHARED_CFG	"nx_settings.cfg"
+
+// whether a game's folder has a pak0.pk3
+static qboolean Com_HasGame( const char *game ) {
+	const char	*path = Cvar_VariableString( "fs_basepath" );
+	FILE		*f = fopen( va( "%s/%s/pak0.pk3", path[0] ? path : ".", game ), "rb" );
+
+	if ( !f ) {
+		return qfalse;
+	}
+	fclose( f );
+	return qtrue;
+}
+
+// with OpenArena installed and no Quake 3, start that
+static void Com_PickBaseGame( void ) {
+	if ( !Q_stricmp( com_basegame->string, BASEGAME ) && !Com_HasGame( BASEGAME ) && Com_HasGame( BASEOA ) ) {
+		Cvar_Set2( "com_basegame", BASEOA, qtrue );
+	}
+}
+
+// a game picked in a menu: change the base game if it needs a different one
+static void Com_SwitchBaseGame( void ) {
+	const char	*game = Cvar_VariableString( "fs_game" );
+	const char	*base;
+
+	if ( !Q_stricmp( game, BASEOA ) ) {
+		base = BASEOA;
+	} else if ( !Q_stricmp( game, BASEGAME ) || !Q_stricmp( game, BASETA ) ) {
+		base = BASEGAME;
+	} else {
+		return;		// an ordinary mod goes on top of the game that is running
+	}
+
+	// Team Arena stays a mod, the other two are the base game themselves
+	if ( Q_stricmp( game, BASETA ) ) {
+		Cvar_Set( "fs_game", "" );
+	}
+	if ( Q_stricmp( base, com_basegame->string ) ) {
+		Cvar_Set2( "com_basegame", base, qtrue );
+	}
+}
+
+// use another master server, unless a config has set one of its own
+static void Com_SwapMaster( const char *name, const char *usual, const char *other ) {
+	const char	*now = Cvar_VariableString( name );
+
+	if ( !now[0] || !Q_stricmp( now, usual ) ) {
+		Cvar_Set( name, other );
+	}
+}
+
+// OpenArena 0.8.8 speaks protocol 71 and has its own master server
+// (changing back, Cvar_Restart has already put Quake 3's masters back)
+static void Com_BaseGameNetwork( void ) {
+	const qboolean	oa = !Q_stricmp( com_basegame->string, BASEOA );
+
+	Cvar_Set2( "com_legacyprotocol", va( "%i", oa ? PROTOCOL_VERSION : PROTOCOL_LEGACY_VERSION ), qtrue );
+	Cvar_Set2( "protocol", Cvar_VariableString( "com_legacyprotocol" ), qtrue );
+	if ( oa ) {
+		Com_SwapMaster( "sv_master1", MASTER_SERVER_NAME, "dpmaster.deathmask.net" );
+		Com_SwapMaster( "sv_master2", "master.ioquake3.org", "" );
+	}
+}
+
+static void Com_WriteSharedSettings( void ) {
+	const fileHandle_t	f = FS_SV_FOpenFileWrite( SHARED_CFG );
+
+	if ( !f ) {
+		Com_Printf( "Couldn't write %s.\n", SHARED_CFG );
+		return;
+	}
+	FS_Printf( f, "// Switch settings, used by every game\n" );
+	Cvar_WriteShared( f );
+	FS_FCloseFile( f );
+}
+
+static void Com_ExecSharedSettings( void ) {
+	static char		text[0x4000];
+	fileHandle_t	f;
+	const long		len = FS_SV_FOpenFileRead( SHARED_CFG, &f );
+
+	if ( !f ) {
+		return;
+	}
+	if ( len > 0 && len < sizeof( text ) ) {
+		FS_Read( text, len, f );
+		text[len] = '\0';
+		Cbuf_ExecuteText( EXEC_INSERT, text );
+		Cbuf_Execute();
+	}
+	FS_FCloseFile( f );
+}
+#endif
+
 /*
 ==================
 Com_ExecuteCfg
@@ -2386,6 +2494,8 @@ void Com_ExecuteCfg(void)
 		Cbuf_ExecuteText(EXEC_NOW, "exec " Q3CONFIG_CFG "\n");
 		Cbuf_Execute();
 #ifdef __SWITCH__
+		Com_ExecSharedSettings();
+
 		// a q3config.cfg copied over from the PC version has no controller binds
 		Cbuf_ExecuteText(EXEC_NOW, "nx_padbinds\n");
 		Cbuf_Execute();
@@ -2423,10 +2533,21 @@ void Com_GameRestart(int checksumFeed, qboolean disconnect)
 			CL_Shutdown("Game directory changed", disconnect, qfalse);
 		}
 
+#ifdef __SWITCH__
+		// when the player picks a game, not when a server does
+		if(disconnect)
+			Com_SwitchBaseGame();
+#endif
+
 		FS_Restart(checksumFeed);
 	
 		// Clean out any user and VM created cvars
 		Cvar_Restart(qtrue);
+#ifdef __SWITCH__
+		Com_BaseGameNetwork();
+		// whether it has the controller layout is up to each game's config
+		Cvar_Set("nx_padbinds", "0");
+#endif
 		Com_ExecuteCfg();
 
 		if(disconnect)
@@ -2718,6 +2839,10 @@ void Com_Init( char *commandLine ) {
 	com_basegame = Cvar_Get("com_basegame", BASEGAME, CVAR_INIT);
 	com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT|CVAR_PROTECTED);
 
+#ifdef __SWITCH__
+	Com_PickBaseGame();
+#endif
+
 	FS_InitFilesystem ();
 
 	Com_InitJournaling();
@@ -2811,6 +2936,9 @@ void Com_Init( char *commandLine ) {
 	else
 #endif
 		Cvar_Get("protocol", com_protocol->string, CVAR_ROM);
+#ifdef __SWITCH__
+	Com_BaseGameNetwork();
+#endif
 
 #ifndef DEDICATED
 	con_autochat = Cvar_Get("con_autochat", "1", CVAR_ARCHIVE);
@@ -2967,6 +3095,9 @@ void Com_WriteConfiguration( void ) {
 	cvar_modifiedFlags &= ~CVAR_ARCHIVE;
 
 	Com_WriteConfigToFile( Q3CONFIG_CFG );
+#ifdef __SWITCH__
+	Com_WriteSharedSettings();
+#endif
 
 	// not needed for dedicated or standalone
 #if !defined(DEDICATED) && !defined(STANDALONE)

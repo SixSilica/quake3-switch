@@ -1275,7 +1275,7 @@ void UI_Refresh( int realtime )
 
 		trap_Cvar_SetValue( "nx_textfield", item && item->type == MTYPE_FIELD );
 		// and whether the menu uses X itself, as the server browser does
-		trap_Cvar_SetValue( "nx_xmenu", ArenaServers_WantsX() );
+		trap_Cvar_SetValue( "nx_xmenu", ArenaServers_WantsX() || Controls_WantsX() );
 	}
 
 	if ( uis.activemenu )

@@ -745,6 +745,21 @@ void VM_Forced_Unload_Done(void) {
 	forced_unload = 0;
 }
 
+/*
+==============
+VM_Data
+
+The data segment of an interpreted or compiled module, NULL for a native one
+==============
+*/
+const byte *VM_Data( vm_t *vm, int *length ) {
+	if ( !vm || vm->entryPoint || !vm->dataBase ) {
+		return NULL;
+	}
+	*length = vm->dataMask + 1;
+	return vm->dataBase;
+}
+
 void *VM_ArgPtr( intptr_t intValue ) {
 	if ( !intValue ) {
 		return NULL;

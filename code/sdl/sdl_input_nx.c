@@ -1567,7 +1567,7 @@ static void IN_PollTouch( void )
 				if ( clc.state == CA_ACTIVE && catcher == 0 ) {
 					touchHeld = qtrue;
 					touchSkipped = qtrue;
-					CL_WeaponBarTap( tx * 640.0f / 1280.0f, ty * 480.0f / 720.0f );
+					CL_WeaponBarTap( tx * cls.glconfig.vidWidth / 1280.0f, ty * cls.glconfig.vidHeight / 720.0f );
 				}
 				return;
 			}

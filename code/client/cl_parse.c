@@ -202,14 +202,18 @@ someone, and missiles going off nearby. It only reads what every server sends
 */
 static void CL_SnapshotRumble( const clSnapshot_t *old, const clSnapshot_t *new ) {
 	// for each weapon: how hard firing it kicks, and its explosion going off
-	static const float fire[] = { 0.0f, 0.35f, 0.22f, 0.7f, 0.45f, 0.65f, 0.2f, 0.75f, 0.12f, 0.8f };
-	static const float blast[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 1.0f, 0.0f, 0.0f, 0.25f, 1.0f };
+	// (after the BFG: grappling hook, nailgun, proximity mines, chaingun)
+	static const float fire[] = { 0.0f, 0.35f, 0.22f, 0.7f, 0.45f, 0.65f, 0.2f, 0.75f, 0.12f, 0.8f,
+		0.0f, 0.5f, 0.55f, 0.15f };
+	static const float blast[] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.9f, 1.0f, 0.0f, 0.0f, 0.25f, 1.0f,
+		0.0f, 0.0f, 0.9f, 0.0f };
 	// and how long each of those lasts in ms
-	static const int fireTime[] = { 0, 60, 60, 60, 60, 60, 60, 60, 30, 60 };
-	static const int blastTime[] = { 0, 0, 0, 0, 220, 220, 0, 0, 60, 220 };
+	static const int fireTime[] = { 0, 60, 60, 60, 60, 60, 60, 60, 30, 60, 0, 60, 60, 30 };
+	static const int blastTime[] = { 0, 0, 0, 0, 220, 220, 0, 0, 60, 220, 0, 0, 220, 0 };
 	// a blast starts to be felt at 3 times its splash damage radius (g_missile.c):
-	// grenade 150, rocket 120, plasma 20, BFG 120
-	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 450.0f, 360.0f, 0.0f, 0.0f, 60.0f, 360.0f };
+	// grenade 150, rocket 120, plasma 20, BFG 120, proximity mine 150
+	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 450.0f, 360.0f, 0.0f, 0.0f, 60.0f, 360.0f,
+		0.0f, 0.0f, 450.0f, 0.0f };
 	static int	seenEvent[MAX_GENTITIES], seenIn[MAX_GENTITIES];
 	const entityState_t	*es;
 	vec3_t	offset;

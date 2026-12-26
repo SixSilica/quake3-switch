@@ -945,6 +945,34 @@ void Cvar_WriteVariables(fileHandle_t f)
 	}
 }
 
+#ifdef __SWITCH__
+// the settings about the Switch itself, which every game reads
+void Cvar_WriteShared( fileHandle_t f ) {
+	static const char *const prefixes[] = {
+		"cl_aimAssist", "in_flick", "in_gyromouse", "in_joycon", "in_pointer",
+		"in_rumble", "in_touch", "in_twist",
+		"nx_motion", "nx_turn", "nx_twist",		// defaults already moved across
+	};
+	cvar_t	*var;
+	char	buffer[1024];
+	int		i;
+
+	for ( var = cvar_vars; var; var = var->next ) {
+		if ( !var->name || !( var->flags & CVAR_ARCHIVE ) ) {
+			continue;
+		}
+		for ( i = 0; i < ARRAY_LEN( prefixes ); i++ ) {
+			if ( !Q_stricmpn( var->name, prefixes[i], strlen( prefixes[i] ) ) ) {
+				Com_sprintf( buffer, sizeof( buffer ), "seta %s \"%s\"\n", var->name,
+					var->latchedString ? var->latchedString : var->string );
+				FS_Write( buffer, strlen( buffer ), f );
+				break;
+			}
+		}
+	}
+}
+#endif
+
 /*
 ============
 Cvar_List_f

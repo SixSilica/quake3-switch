@@ -35,7 +35,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define MAX_MENUDEFFILE 4096
 #define MAX_MENUFILE 32768
 #define MAX_MENUS 64
+#ifdef CGAME
 #define MAX_MENUITEMS 96
+#else
+#define MAX_MENUITEMS 192			// room for the Switch settings
+#endif
 #define MAX_COLOR_RANGES 10
 #define MAX_OPEN_MENUS 16
 
@@ -193,6 +197,7 @@ typedef struct editFieldDef_s {
   int maxChars;                  // for edit fields
   int maxPaintChars;             // for edit fields
 	int paintOffset;							 // 
+  float step;                    // a slider's step, 0 for a twentieth of its range
 } editFieldDef_t;
 
 #define MAX_MULTI_CVARS 32
@@ -440,8 +445,25 @@ void UI_InitMemory( void );
 qboolean UI_OutOfMemory( void );
 
 void Controls_GetConfig( void );
+qboolean Item_Bind_HasKey( itemDef_t *item );
+void Controls_Unbind( const char *command );
 void Controls_SetConfig(qboolean restart);
 void Controls_SetDefaults( void );
+
+itemDef_t *Menu_FindItemByName(menuDef_t *menu, const char *p);
+void Menu_UpdatePosition(menuDef_t *menu);
+qboolean Rect_ContainsPoint(rectDef_t *rect, float x, float y);
+void Item_ValidateTypeData(itemDef_t *item);
+#ifndef CGAME
+qboolean Menu_IsSwitchPage(menuDef_t *menu);
+qboolean Menu_MoveFocus(menuDef_t *menu, itemDef_t *from, int dx, int dy);
+menuDef_t *Menu_NewEmpty(void);
+menuDef_t *Menu_ForClick(menuDef_t *menu);
+void Menu_Hide(menuDef_t *menu);
+qboolean Display_EditingField(void);
+itemDef_t *Menu_SliderAtCursor(menuDef_t *menu);
+void Item_Slider_SetFromCursor(itemDef_t *item);
+#endif
 
 int			trap_PC_AddGlobalDefine( char *define );
 int			trap_PC_LoadSource( const char *filename );

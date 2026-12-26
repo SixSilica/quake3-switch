@@ -430,6 +430,7 @@ extern void SpecifyServer_Cache( void );
 
 extern void UI_ArenaServersMenu( void );
 extern qboolean ArenaServers_WantsX( void );
+extern qboolean Controls_WantsX( void );
 extern void ArenaServers_DrawBehind( void );
 extern qboolean ArenaServers_IsFavourite( const char *adrstr );
 extern qboolean ArenaServers_CanAddFavourite( void );
