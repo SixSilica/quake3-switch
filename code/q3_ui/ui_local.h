@@ -429,12 +429,30 @@ extern void SpecifyServer_Cache( void );
 #define MAX_FAVORITESERVERS 16
 
 extern void UI_ArenaServersMenu( void );
+extern qboolean ArenaServers_WantsX( void );
+extern void ArenaServers_DrawBehind( void );
+extern qboolean ArenaServers_IsFavourite( const char *adrstr );
+extern qboolean ArenaServers_CanAddFavourite( void );
+extern void ArenaServers_ToggleFavourite( const char *adrstr );
+
+//
+// ui_serveroptions.c
+//
+extern void UI_ServerPopupMenu( const char *address, const char *name );
+extern void UI_SplitAddress( const char *address, char *ip, int ipSize, char *port, int portSize );
+
+//
+// ui_qr.c
+//
+#define QR_SIZE		29
+extern int QR_Encode( const char *text, unsigned char modules[QR_SIZE][QR_SIZE] );
 extern void ArenaServers_Cache( void );
 
 //
 // ui_startserver.c
 //
 extern void UI_StartServerMenu( qboolean multiplayer );
+extern void UI_ServerSettingsMenu( void );
 extern void StartServer_Cache( void );
 extern void ServerOptions_Cache( void );
 extern void UI_BotSelectMenu( char *bot );

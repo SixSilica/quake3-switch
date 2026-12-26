@@ -2610,6 +2610,40 @@ void CL_ServersResponsePacket( const netadr_t* from, msg_t *msg, qboolean extend
 
 /*
 =================
+CL_AddRecentServer
+
+Keeps the last 16 servers joined, newest first, in recentserver1-16
+for the server browser's "Recent" page.
+=================
+*/
+#define MAX_RECENT_SERVERS	16
+
+static void CL_AddRecentServer( netadr_t adr ) {
+	char		list[MAX_RECENT_SERVERS][64];
+	const char	*old;
+	int			i, n;
+
+	// not the server this console is hosting
+	if ( adr.type != NA_IP && adr.type != NA_IP6 ) {
+		return;
+	}
+
+	Q_strncpyz( list[0], NET_AdrToStringwPort( adr ), sizeof( list[0] ) );
+	for ( i = 1, n = 1; i <= MAX_RECENT_SERVERS && n < MAX_RECENT_SERVERS; i++ ) {
+		old = Cvar_VariableString( va( "recentserver%i", i ) );
+		if ( *old && Q_stricmp( old, list[0] ) ) {
+			Q_strncpyz( list[n++], old, sizeof( list[0] ) );
+		}
+	}
+
+	for ( i = 0; i < n; i++ ) {
+		Cvar_Get( va( "recentserver%i", i + 1 ), "", CVAR_ARCHIVE );
+		Cvar_Set( va( "recentserver%i", i + 1 ), list[i] );
+	}
+}
+
+/*
+=================
 CL_ConnectionlessPacket
 
 Responses to broadcasts, etc
@@ -2758,6 +2792,8 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 		Netchan_Setup(NS_CLIENT, &clc.netchan, from, Cvar_VariableValue("net_qport"),
 			      clc.challenge, qfalse);
 #endif
+
+		CL_AddRecentServer( clc.serverAddress );
 
 		clc.state = CA_CONNECTED;
 		clc.lastPacketSentTime = -9999;		// send first packet immediately

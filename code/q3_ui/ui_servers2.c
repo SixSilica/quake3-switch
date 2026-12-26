@@ -87,8 +87,11 @@ MULTIPLAYER MENU (SERVER BROWSER)
 #define UIAS_GLOBAL3			4
 #define UIAS_GLOBAL4			5
 #define UIAS_GLOBAL5			6
-#define UIAS_FAVORITES			7
-#define UIAS_NUM_SOURCES		8
+#define UIAS_RECENT				7
+#define UIAS_FAVORITES			8
+#define UIAS_NUM_SOURCES		9
+
+#define MAX_RECENTSERVERS		16	// the engine keeps them in recentserver1-16
 
 #define UI_MAX_MASTER_SERVERS	6
 
@@ -114,6 +117,7 @@ static const char *master_items[] = {
 	"Master3",
 	"Master4",
 	"Master5",
+	"Recent",
 	"Favorites",
 	NULL
 };
@@ -194,6 +198,7 @@ typedef struct servernode_s {
 	int		minPing;
 	int		maxPing;
 	qboolean bPB;
+	int		order;		// place in the recent list
 
 } servernode_t; 
 
@@ -241,6 +246,8 @@ typedef struct {
 	int					refreshtime;
 	char				favoriteaddresses[MAX_FAVORITESERVERS][MAX_ADDRESSLENGTH];
 	int					numfavoriteaddresses;
+	char				recentaddresses[MAX_RECENTSERVERS][MAX_ADDRESSLENGTH];
+	int					numrecentaddresses;
 
 	menulist_s		punkbuster;
 	menubitmap_s	pblogo;
@@ -255,6 +262,8 @@ static servernode_t		g_localserverlist[MAX_LOCALSERVERS];
 static int				g_numlocalservers;
 static servernode_t		g_favoriteserverlist[MAX_FAVORITESERVERS];
 static int				g_numfavoriteservers;
+static servernode_t		g_recentserverlist[MAX_RECENTSERVERS];
+static int				g_numrecentservers;
 static int				g_servertype;
 static int				g_gametype;
 static int				g_sortkey;
@@ -291,6 +300,11 @@ static int QDECL ArenaServers_Compare( const void *arg1, const void *arg2 ) {
 
 	t1 = (servernode_t *)arg1;
 	t2 = (servernode_t *)arg2;
+
+	// the recent page stays newest first
+	if( g_servertype == UIAS_RECENT ) {
+		return t1->order - t2->order;
+	}
 
 	switch( g_sortkey ) {
 	case SORT_HOST:
@@ -359,9 +373,37 @@ int ArenaServers_SourceForLAN(void) {
 	case UIAS_GLOBAL4:
 	case UIAS_GLOBAL5:
 		return AS_GLOBAL;
+	case UIAS_RECENT:
 	case UIAS_FAVORITES:
 		return AS_FAVORITES;
 	}
+}
+
+/*
+=================
+Favourites and recent servers are lists of addresses that the menu pings
+itself, not lists that come from the engine
+=================
+*/
+static qboolean ArenaServers_IsAddressList( void ) {
+	return g_servertype == UIAS_FAVORITES || g_servertype == UIAS_RECENT;
+}
+
+static int ArenaServers_NumAddresses( void ) {
+	return g_servertype == UIAS_RECENT ? g_arenaservers.numrecentaddresses : g_arenaservers.numfavoriteaddresses;
+}
+
+static void ArenaServers_LoadRecent( void ) {
+	int		i, n;
+	char	adrstr[MAX_ADDRESSLENGTH];
+
+	for( i = 0, n = 0; i < MAX_RECENTSERVERS; i++ ) {
+		trap_Cvar_VariableStringBuffer( va( "recentserver%d", i + 1 ), adrstr, MAX_ADDRESSLENGTH );
+		if( adrstr[0] ) {
+			strcpy( g_arenaservers.recentaddresses[n++], adrstr );
+		}
+	}
+	g_arenaservers.numrecentaddresses = n;
 }
 
 /*
@@ -651,7 +693,7 @@ static void ArenaServers_Insert( char* adrstr, char* info, int pingtime )
 	int				i;
 
 
-	if ((pingtime >= ArenaServers_MaxPing()) && (g_servertype != UIAS_FAVORITES))
+	if ((pingtime >= ArenaServers_MaxPing()) && !ArenaServers_IsAddressList())
 	{
 		// slow global or local servers do not get entered
 		return;
@@ -667,6 +709,14 @@ static void ArenaServers_Insert( char* adrstr, char* info, int pingtime )
 	}
 
 	Q_strncpyz( servernodeptr->adrstr, adrstr, MAX_ADDRESSLENGTH );
+
+	servernodeptr->order = 0;
+	for( i = 0; i < g_arenaservers.numrecentaddresses; i++ ) {
+		if( !Q_stricmp( g_arenaservers.recentaddresses[i], adrstr ) ) {
+			servernodeptr->order = i;
+			break;
+		}
+	}
 
 	Q_strncpyz( servernodeptr->hostname, Info_ValueForKey( info, "hostname"), MAX_HOSTNAMELENGTH );
 	Q_CleanStr( servernodeptr->hostname );
@@ -836,7 +886,7 @@ static void ArenaServers_DoRefresh( void )
 
 	if (uis.realtime < g_arenaservers.refreshtime)
 	{
-	  if (g_servertype != UIAS_FAVORITES) {
+	  if (!ArenaServers_IsAddressList()) {
 			if (g_servertype == UIAS_LOCAL) {
 				if (!trap_LAN_GetServerCount(AS_LOCAL)) {
 					return;
@@ -901,7 +951,7 @@ static void ArenaServers_DoRefresh( void )
 				time    = maxPing;
 
 				// set hostname for nonresponsive favorite server
-				if (g_servertype == UIAS_FAVORITES) {
+				if (ArenaServers_IsAddressList()) {
 					Info_SetValueForKey( info, "hostname", adrstr );
 					Info_SetValueForKey( info, "game", "???" );
 				}
@@ -924,8 +974,8 @@ static void ArenaServers_DoRefresh( void )
 
 	// get results of servers query
 	// counts can increase as servers respond
-	if (g_servertype == UIAS_FAVORITES) {
-	  g_arenaservers.numqueriedservers = g_arenaservers.numfavoriteaddresses;
+	if (ArenaServers_IsAddressList()) {
+	  g_arenaservers.numqueriedservers = ArenaServers_NumAddresses();
 	} else {
 	  g_arenaservers.numqueriedservers = trap_LAN_GetServerCount(ArenaServers_SourceForLAN());
 	}
@@ -954,7 +1004,9 @@ static void ArenaServers_DoRefresh( void )
 
 		// get an address to ping
 
-		if (g_servertype == UIAS_FAVORITES) {
+		if (g_servertype == UIAS_RECENT) {
+		  strcpy( adrstr, g_arenaservers.recentaddresses[g_arenaservers.currentping] );
+		} else if (g_servertype == UIAS_FAVORITES) {
 		  strcpy( adrstr, g_arenaservers.favoriteaddresses[g_arenaservers.currentping] ); 		
 		} else {
 		  trap_LAN_GetServerAddressString(ArenaServers_SourceForLAN(), g_arenaservers.currentping, adrstr, MAX_ADDRESSLENGTH );
@@ -1147,6 +1199,14 @@ int ArenaServers_SetType( int type )
 		g_arenaservers.maxservers = MAX_GLOBALSERVERS;
 		break;
 
+	case UIAS_RECENT:
+		g_arenaservers.remove.generic.flags |= (QMF_INACTIVE|QMF_HIDDEN);
+		g_arenaservers.serverlist = g_recentserverlist;
+		g_arenaservers.numservers = &g_numrecentservers;
+		g_arenaservers.maxservers = MAX_RECENTSERVERS;
+		ArenaServers_LoadRecent();
+		break;
+
 	case UIAS_FAVORITES:
 		g_arenaservers.remove.generic.flags &= ~(QMF_INACTIVE|QMF_HIDDEN);
 		g_arenaservers.serverlist = g_favoriteserverlist;
@@ -1156,7 +1216,8 @@ int ArenaServers_SetType( int type )
 
 	}
 
-	if( !*g_arenaservers.numservers ) {
+	// the recent list changes with every server joined, so always ask again
+	if( !*g_arenaservers.numservers || type == UIAS_RECENT ) {
 		ArenaServers_StartRefresh();
 	}
 	else {
@@ -1293,6 +1354,79 @@ static void ArenaServers_Event( void* ptr, int event ) {
 
 /*
 =================
+What the pop-up in ui_serveroptions.c needs from the browser
+=================
+*/
+// true while a server in the list is highlighted, so X opens the pop-up
+qboolean ArenaServers_WantsX( void ) {
+	return uis.activemenu == &g_arenaservers.menu
+		&& Menu_ItemAtCursor( &g_arenaservers.menu ) == &g_arenaservers.list
+		&& !( g_arenaservers.list.generic.flags & QMF_GRAYED )
+		&& g_arenaservers.list.numitems > 0;
+}
+
+void ArenaServers_DrawBehind( void ) {
+	Menu_Draw( &g_arenaservers.menu );
+}
+
+static int ArenaServers_FavouriteIndex( const char *adrstr ) {
+	int		i;
+
+	for( i = 0; i < g_arenaservers.numfavoriteaddresses; i++ ) {
+		if( !Q_stricmp( g_arenaservers.favoriteaddresses[i], adrstr ) ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+qboolean ArenaServers_IsFavourite( const char *adrstr ) {
+	return ArenaServers_FavouriteIndex( adrstr ) >= 0;
+}
+
+qboolean ArenaServers_CanAddFavourite( void ) {
+	return g_arenaservers.numfavoriteaddresses < MAX_FAVORITESERVERS;
+}
+
+void ArenaServers_ToggleFavourite( const char *adrstr ) {
+	int			i;
+	const char	*message;
+
+	i = ArenaServers_FavouriteIndex( adrstr );
+	if( i >= 0 ) {
+		message = "Removed from favorites";
+		if( g_servertype == UIAS_FAVORITES ) {
+			// it is the highlighted one
+			ArenaServers_Remove();
+			ArenaServers_UpdateMenu();
+		}
+		else {
+			for( ; i < g_arenaservers.numfavoriteaddresses - 1; i++ ) {
+				strcpy( g_arenaservers.favoriteaddresses[i], g_arenaservers.favoriteaddresses[i + 1] );
+			}
+			g_arenaservers.numfavoriteaddresses--;
+		}
+		ArenaServers_SaveChanges();
+		ArenaServers_LoadFavorites();
+	}
+	else if( ArenaServers_CanAddFavourite() ) {
+		message = "Added to favorites";
+		Q_strncpyz( g_arenaservers.favoriteaddresses[g_arenaservers.numfavoriteaddresses++], adrstr, MAX_ADDRESSLENGTH );
+		ArenaServers_SaveChanges();
+		ArenaServers_LoadFavorites();
+		// ask them all again when the favourites page is next opened
+		g_numfavoriteservers = 0;
+	}
+	else {
+		return;
+	}
+
+	strcpy( g_arenaservers.status.string, message );
+}
+
+
+/*
+=================
 ArenaServers_MenuDraw
 =================
 */
@@ -1300,6 +1434,10 @@ static void ArenaServers_MenuDraw( void )
 {
 	if (g_arenaservers.refreshservers)
 		ArenaServers_DoRefresh();
+
+	if( g_servertype == UIAS_RECENT ) {
+		g_arenaservers.sortkey.generic.flags |= QMF_GRAYED;
+	}
 
 	Menu_Draw( &g_arenaservers.menu );
 }
@@ -1311,6 +1449,18 @@ ArenaServers_MenuKey
 =================
 */
 static sfxHandle_t ArenaServers_MenuKey( int key ) {
+	// the Switch's X button (the engine calls it PAD0_Y)
+	if( key == K_PAD0_Y && ArenaServers_WantsX() ) {
+		servernode_t	*node;
+
+		ArenaServers_StopRefresh();
+		if( ArenaServers_WantsX() ) {
+			node = g_arenaservers.table[g_arenaservers.list.curvalue].servernode;
+			UI_ServerPopupMenu( node->adrstr, node->hostname );
+		}
+		return menu_in_sound;
+	}
+
 	if( key == K_SPACE  && g_arenaservers.refreshservers ) {
 		ArenaServers_StopRefresh();	
 		return menu_move_sound;

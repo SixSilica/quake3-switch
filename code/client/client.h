@@ -519,6 +519,8 @@ qboolean CL_WeaponWheelCursor(float *x, float *y);
 void CL_WeaponWheelStick( float x, float y );
 int CL_WeaponWheelChoice( void );
 int CL_OwnedWeapons( void );
+void CL_WeaponBarTap( float x, float y );
+void CL_WeaponBarFrame( void );
 
 #ifdef __SWITCH__
 typedef enum {

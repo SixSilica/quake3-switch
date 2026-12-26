@@ -34,7 +34,7 @@ INGAME MENU
 
 #define INGAME_FRAME					"menu/art/addbotframe"
 //#define INGAME_FRAME					"menu/art/cut_frame"
-#define INGAME_MENU_VERTICAL_SPACING	28
+#define INGAME_MENU_VERTICAL_SPACING	26
 
 #define ID_TEAM					10
 #define ID_ADDBOTS				11
@@ -46,6 +46,7 @@ INGAME MENU
 #define ID_QUIT					17
 #define ID_RESUME				18
 #define ID_TEAMORDERS			19
+#define ID_SERVERSETTINGS		20
 
 
 typedef struct {
@@ -55,6 +56,7 @@ typedef struct {
 	menutext_s		team;
 	menutext_s		setup;
 	menutext_s		server;
+	menutext_s		serversettings;
 	menutext_s		leave;
 	menutext_s		restart;
 	menutext_s		addbots;
@@ -131,6 +133,10 @@ void InGame_Event( void *ptr, int notification ) {
 		UI_ServerInfoMenu();
 		break;
 
+	case ID_SERVERSETTINGS:
+		UI_ServerSettingsMenu();
+		break;
+
 	case ID_ADDBOTS:
 		UI_AddBotsMenu();
 		break;
@@ -178,7 +184,7 @@ void InGame_MenuInit( void ) {
 	s_ingame.frame.height				= 332;//256;
 
 	//y = 96;
-	y = 88;
+	y = 84;
 	s_ingame.team.generic.type			= MTYPE_PTEXT;
 	s_ingame.team.generic.flags			= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_ingame.team.generic.x				= 320;
@@ -261,6 +267,21 @@ void InGame_MenuInit( void ) {
 	s_ingame.server.color				= color_red;
 	s_ingame.server.style				= UI_CENTER|UI_SMALLFONT;
 
+	// for whoever is hosting
+	y += INGAME_MENU_VERTICAL_SPACING;
+	s_ingame.serversettings.generic.type		= MTYPE_PTEXT;
+	s_ingame.serversettings.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_ingame.serversettings.generic.x			= 320;
+	s_ingame.serversettings.generic.y			= y;
+	s_ingame.serversettings.generic.id			= ID_SERVERSETTINGS;
+	s_ingame.serversettings.generic.callback	= InGame_Event;
+	s_ingame.serversettings.string				= "SERVER SETTINGS";
+	s_ingame.serversettings.color				= color_red;
+	s_ingame.serversettings.style				= UI_CENTER|UI_SMALLFONT;
+	if( !trap_Cvar_VariableValue( "sv_running" ) || (trap_Cvar_VariableValue( "g_gametype" ) == GT_SINGLE_PLAYER) ) {
+		s_ingame.serversettings.generic.flags |= QMF_GRAYED;
+	}
+
 	y += INGAME_MENU_VERTICAL_SPACING;
 	s_ingame.restart.generic.type		= MTYPE_PTEXT;
 	s_ingame.restart.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
@@ -315,6 +336,7 @@ void InGame_MenuInit( void ) {
 	Menu_AddItem( &s_ingame.menu, &s_ingame.teamorders );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.setup );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.server );
+	Menu_AddItem( &s_ingame.menu, &s_ingame.serversettings );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.restart );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.resume );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.leave );

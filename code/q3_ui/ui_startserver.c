@@ -2052,3 +2052,380 @@ void UI_BotSelectMenu( char *bot ) {
 	UI_BotSelectMenu_Init( bot );
 	UI_PushMenu( &botSelectInfo.menu );
 }
+
+/*
+=============================================================================
+
+SERVER SETTINGS
+
+The pause menu's screen for whoever is hosting: game type, map, player limit
+and rules. Changing the first three reloads the map; the rules apply at once.
+
+=============================================================================
+*/
+
+#define SERVERSET_FRAME			"menu/art/addbotframe"
+
+#define ID_SS_GAMETYPE			30
+#define ID_SS_MAP				31
+#define ID_SS_APPLY				32
+#define ID_SS_BACK				33
+#define ID_SS_RULE				34
+
+typedef struct {
+	menuframework_s	menu;
+
+	menubitmap_s	frame;
+	menutext_s		title;
+	menulist_s		gametype;
+	menulist_s		map;
+	menubitmap_s	levelshot;
+	menuslider_s	maxclients;
+	menuslider_s	fraglimit;
+	menuslider_s	capturelimit;
+	menuslider_s	timelimit;
+	menuradiobutton_s	friendlyfire;
+	menutext_s		apply;
+	menutext_s		back;
+
+	// as they were when the menu was opened
+	int				oldGametype;
+	int				oldMaxclients;
+	int				oldFraglimit;
+	int				oldCapturelimit;
+	int				oldTimelimit;
+	int				oldFriendlyfire;
+	char			oldMap[MAX_QPATH];
+
+	char			picname[MAX_QPATH];
+	char			mapnames[MAX_ARENAS][MAX_NAMELENGTH];
+	const char		*mapitems[MAX_ARENAS + 1];
+} serversettings_t;
+
+static serversettings_t	s_serverset;
+
+static int ServerSettings_Gametype( void ) {
+	return gametype_remap[s_serverset.gametype.curvalue];
+}
+
+static int ServerSettings_Value( menuslider_s *s ) {
+	return (int)( s->curvalue + 0.5f );
+}
+
+// shows what goes with the game type and the map that are picked
+static void ServerSettings_Update( void ) {
+	int		gametype;
+
+	gametype = ServerSettings_Gametype();
+
+	s_serverset.fraglimit.generic.flags &= ~( QMF_HIDDEN|QMF_INACTIVE );
+	s_serverset.capturelimit.generic.flags &= ~( QMF_HIDDEN|QMF_INACTIVE );
+	if( gametype == GT_CTF ) {
+		s_serverset.fraglimit.generic.flags |= ( QMF_HIDDEN|QMF_INACTIVE );
+	}
+	else {
+		s_serverset.capturelimit.generic.flags |= ( QMF_HIDDEN|QMF_INACTIVE );
+	}
+
+	s_serverset.friendlyfire.generic.flags &= ~QMF_GRAYED;
+	if( gametype < GT_TEAM ) {
+		s_serverset.friendlyfire.generic.flags |= QMF_GRAYED;
+	}
+
+	Com_sprintf( s_serverset.picname, sizeof( s_serverset.picname ), "levelshots/%s",
+		s_serverset.mapitems[s_serverset.map.curvalue] );
+	s_serverset.levelshot.shader = 0;
+}
+
+// the maps for the picked game type, keeping the one named if it is among them
+static void ServerSettings_BuildMaps( const char *want ) {
+	const char	*info;
+	char		name[MAX_NAMELENGTH];
+	int			gametype;
+	int			matchbits;
+	int			count;
+	int			i, n;
+	int			wanted, current;
+
+	gametype = ServerSettings_Gametype();
+	matchbits = 1 << gametype;
+	if( gametype == GT_FFA ) {
+		matchbits |= ( 1 << GT_SINGLE_PLAYER );
+	}
+
+	count = UI_GetNumArenas();
+	wanted = current = -1;
+	for( i = 0, n = 0; i < count && n < MAX_ARENAS - 1; i++ ) {
+		info = UI_GetArenaInfoByNumber( i );
+		if( !( GametypeBits( Info_ValueForKey( info, "type" ) ) & matchbits ) ) {
+			continue;
+		}
+		Q_strncpyz( name, Info_ValueForKey( info, "map" ), sizeof( name ) );
+		Q_strupr( name );
+		if( !Q_stricmp( name, want ) ) {
+			wanted = n;
+		}
+		if( !Q_stricmp( name, s_serverset.oldMap ) ) {
+			current = n;
+		}
+		Q_strncpyz( s_serverset.mapnames[n], name, MAX_NAMELENGTH );
+		n++;
+	}
+
+	// the map being played is always there to stay on
+	if( current < 0 && ( gametype == s_serverset.oldGametype || !n ) ) {
+		current = n;
+		Q_strncpyz( s_serverset.mapnames[n], s_serverset.oldMap, MAX_NAMELENGTH );
+		Q_strupr( s_serverset.mapnames[n] );
+		if( !Q_stricmp( s_serverset.mapnames[n], want ) ) {
+			wanted = n;
+		}
+		n++;
+	}
+
+	for( i = 0; i < n; i++ ) {
+		s_serverset.mapitems[i] = s_serverset.mapnames[i];
+	}
+	s_serverset.mapitems[n] = NULL;
+	s_serverset.map.numitems = n;
+	s_serverset.map.curvalue = wanted >= 0 ? wanted : ( current >= 0 ? current : 0 );
+}
+
+static qboolean ServerSettings_NeedsReload( void ) {
+	return ServerSettings_Gametype() != s_serverset.oldGametype
+		|| ServerSettings_Value( &s_serverset.maxclients ) != s_serverset.oldMaxclients
+		|| Q_stricmp( s_serverset.mapitems[s_serverset.map.curvalue], s_serverset.oldMap );
+}
+
+// only what was changed, so that values the sliders can't show are left alone
+static void ServerSettings_SetRules( void ) {
+	if( ServerSettings_Value( &s_serverset.fraglimit ) != s_serverset.oldFraglimit ) {
+		trap_Cvar_SetValue( "fraglimit", ServerSettings_Value( &s_serverset.fraglimit ) );
+	}
+	if( ServerSettings_Value( &s_serverset.capturelimit ) != s_serverset.oldCapturelimit ) {
+		trap_Cvar_SetValue( "capturelimit", ServerSettings_Value( &s_serverset.capturelimit ) );
+	}
+	if( ServerSettings_Value( &s_serverset.timelimit ) != s_serverset.oldTimelimit ) {
+		trap_Cvar_SetValue( "timelimit", ServerSettings_Value( &s_serverset.timelimit ) );
+	}
+	if( s_serverset.friendlyfire.curvalue != s_serverset.oldFriendlyfire ) {
+		trap_Cvar_SetValue( "g_friendlyfire", s_serverset.friendlyfire.curvalue );
+	}
+}
+
+static void ServerSettings_Reload( qboolean result ) {
+	int		gametype;
+	int		autoJoin;
+	char	map[MAX_NAMELENGTH];
+
+	if( !result ) {
+		return;
+	}
+
+	gametype = ServerSettings_Gametype();
+	Q_strncpyz( map, s_serverset.mapitems[s_serverset.map.curvalue], sizeof( map ) );
+	ServerSettings_SetRules();
+	UI_ForceMenuOff();
+
+	// these two only take effect with the next map. They have to be set with
+	// "set": writing them directly from here would upset the running server
+	trap_Cmd_ExecuteText( EXEC_APPEND, va( "set g_gametype %i\n", gametype ) );
+	trap_Cmd_ExecuteText( EXEC_APPEND, va( "set sv_maxclients %i\n",
+		ServerSettings_Value( &s_serverset.maxclients ) ) );
+
+	// a new team game would leave everyone, bots too, as spectators
+	if( gametype != s_serverset.oldGametype && gametype >= GT_TEAM ) {
+		autoJoin = trap_Cvar_VariableValue( "g_teamAutoJoin" );
+		trap_Cmd_ExecuteText( EXEC_APPEND, "set g_teamAutoJoin 1\n" );
+		trap_Cmd_ExecuteText( EXEC_APPEND, va( "map %s\n", map ) );
+		trap_Cmd_ExecuteText( EXEC_APPEND, va( "wait 5 ; set g_teamAutoJoin %i\n", autoJoin ) );
+	}
+	else {
+		trap_Cmd_ExecuteText( EXEC_APPEND, va( "map %s\n", map ) );
+	}
+}
+
+static void ServerSettings_Event( void *ptr, int event ) {
+	char	map[MAX_NAMELENGTH];
+
+	if( event != QM_ACTIVATED ) {
+		return;
+	}
+
+	switch( ((menucommon_s*)ptr)->id ) {
+	case ID_SS_GAMETYPE:
+		Q_strncpyz( map, s_serverset.mapitems[s_serverset.map.curvalue], sizeof( map ) );
+		ServerSettings_BuildMaps( map );
+		ServerSettings_Update();
+		break;
+
+	case ID_SS_MAP:
+		ServerSettings_Update();
+		break;
+
+	case ID_SS_APPLY:
+		if( ServerSettings_NeedsReload() ) {
+			UI_ConfirmMenu( "RESTART MATCH?", 0, ServerSettings_Reload );
+		}
+		else {
+			ServerSettings_SetRules();
+			UI_PopMenu();
+		}
+		break;
+
+	case ID_SS_BACK:
+		UI_PopMenu();
+		break;
+	}
+}
+
+static void ServerSettings_StatusBar( void *self ) {
+	UI_DrawString( 320, 386, "0 = no limit", UI_CENTER|UI_SMALLFONT, colorWhite );
+}
+
+static void ServerSettings_InitSlider( menuslider_s *s, const char *name, int y, int value,
+	int min, int max, int step ) {
+	s->generic.type		= MTYPE_SLIDER;
+	s->generic.flags	= QMF_SMALLFONT;
+	s->generic.name		= name;
+	s->generic.id		= ID_SS_RULE;
+	s->generic.x		= 320;
+	s->generic.y		= y;
+	s->minvalue			= min;
+	s->maxvalue			= value > max ? value : max;
+	s->curvalue			= value;
+	s->step				= step;
+}
+
+static void ServerSettings_InitText( menutext_s *t, const char *string, int id, int y ) {
+	t->generic.type		= MTYPE_PTEXT;
+	t->generic.flags	= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	t->generic.id		= id;
+	t->generic.callback	= ServerSettings_Event;
+	t->generic.x		= 320;
+	t->generic.y		= y;
+	t->string			= (char *)string;
+	t->color			= color_red;
+	t->style			= UI_CENTER|UI_SMALLFONT;
+}
+
+static void ServerSettings_MenuInit( void ) {
+	char	info[MAX_INFO_STRING];
+	int		players;
+	int		i;
+
+	memset( &s_serverset, 0, sizeof( s_serverset ) );
+	trap_R_RegisterShaderNoMip( SERVERSET_FRAME );
+
+	s_serverset.menu.wrapAround = qtrue;
+	s_serverset.menu.fullscreen = qfalse;
+
+	s_serverset.oldGametype = Com_Clamp( GT_FFA, GT_CTF, trap_Cvar_VariableValue( "g_gametype" ) );
+	s_serverset.oldMaxclients = trap_Cvar_VariableValue( "sv_maxclients" );
+	s_serverset.oldFraglimit = trap_Cvar_VariableValue( "fraglimit" );
+	s_serverset.oldCapturelimit = trap_Cvar_VariableValue( "capturelimit" );
+	s_serverset.oldTimelimit = trap_Cvar_VariableValue( "timelimit" );
+	s_serverset.oldFriendlyfire = trap_Cvar_VariableValue( "g_friendlyfire" ) != 0;
+	trap_Cvar_VariableStringBuffer( "mapname", s_serverset.oldMap, sizeof( s_serverset.oldMap ) );
+	Q_strupr( s_serverset.oldMap );
+
+	// the server can't go below the highest player slot that is taken
+	for( i = 0, players = 2; i < MAX_CLIENTS; i++ ) {
+		trap_GetConfigString( CS_PLAYERS + i, info, sizeof( info ) );
+		if( info[0] && i + 1 > players ) {
+			players = i + 1;
+		}
+	}
+
+	s_serverset.frame.generic.type		= MTYPE_BITMAP;
+	s_serverset.frame.generic.flags		= QMF_INACTIVE;
+	s_serverset.frame.generic.name		= SERVERSET_FRAME;
+	s_serverset.frame.generic.x			= 320-233;
+	s_serverset.frame.generic.y			= 240-166;
+	s_serverset.frame.width				= 466;
+	s_serverset.frame.height			= 332;
+
+	ServerSettings_InitText( &s_serverset.title, "SERVER SETTINGS", 0, 96 );
+	s_serverset.title.generic.flags		= QMF_CENTER_JUSTIFY|QMF_INACTIVE;
+	s_serverset.title.color				= color_white;
+
+	s_serverset.gametype.generic.type		= MTYPE_SPINCONTROL;
+	s_serverset.gametype.generic.flags		= QMF_SMALLFONT;
+	s_serverset.gametype.generic.name		= "game type";
+	s_serverset.gametype.generic.id			= ID_SS_GAMETYPE;
+	s_serverset.gametype.generic.callback	= ServerSettings_Event;
+	s_serverset.gametype.generic.x			= 320;
+	s_serverset.gametype.generic.y			= 122;
+	s_serverset.gametype.itemnames			= gametype_items;
+	s_serverset.gametype.curvalue			= gametype_remap2[s_serverset.oldGametype];
+
+	s_serverset.map.generic.type		= MTYPE_SPINCONTROL;
+	s_serverset.map.generic.flags		= QMF_SMALLFONT;
+	s_serverset.map.generic.name		= "map";
+	s_serverset.map.generic.id			= ID_SS_MAP;
+	s_serverset.map.generic.callback	= ServerSettings_Event;
+	s_serverset.map.generic.x			= 320;
+	s_serverset.map.generic.y			= 140;
+	s_serverset.map.itemnames			= s_serverset.mapitems;
+	ServerSettings_BuildMaps( s_serverset.oldMap );
+
+	s_serverset.levelshot.generic.type	= MTYPE_BITMAP;
+	s_serverset.levelshot.generic.flags	= QMF_INACTIVE;
+	s_serverset.levelshot.generic.name	= s_serverset.picname;
+	s_serverset.levelshot.generic.x		= 320-60;
+	s_serverset.levelshot.generic.y		= 160;
+	s_serverset.levelshot.width			= 120;
+	s_serverset.levelshot.height		= 90;
+	s_serverset.levelshot.errorpic		= GAMESERVER_UNKNOWNMAP;
+
+	ServerSettings_InitSlider( &s_serverset.maxclients, "player limit", 260,
+		s_serverset.oldMaxclients, players, 16, 1 );
+	ServerSettings_InitSlider( &s_serverset.fraglimit, "frag limit", 278,
+		s_serverset.oldFraglimit, 0, 100, 5 );
+	ServerSettings_InitSlider( &s_serverset.capturelimit, "capture limit", 278,
+		s_serverset.oldCapturelimit, 0, 20, 1 );
+	ServerSettings_InitSlider( &s_serverset.timelimit, "time limit", 296,
+		s_serverset.oldTimelimit, 0, 60, 1 );
+	s_serverset.fraglimit.generic.statusbar		= ServerSettings_StatusBar;
+	s_serverset.capturelimit.generic.statusbar	= ServerSettings_StatusBar;
+	s_serverset.timelimit.generic.statusbar		= ServerSettings_StatusBar;
+
+	s_serverset.friendlyfire.generic.type	= MTYPE_RADIOBUTTON;
+	s_serverset.friendlyfire.generic.flags	= QMF_SMALLFONT;
+	s_serverset.friendlyfire.generic.name	= "friendly fire";
+	s_serverset.friendlyfire.generic.id		= ID_SS_RULE;
+	s_serverset.friendlyfire.generic.x		= 320;
+	s_serverset.friendlyfire.generic.y		= 314;
+	s_serverset.friendlyfire.curvalue		= s_serverset.oldFriendlyfire;
+
+	ServerSettings_InitText( &s_serverset.apply, "APPLY", ID_SS_APPLY, 340 );
+	ServerSettings_InitText( &s_serverset.back, "BACK", ID_SS_BACK, 364 );
+
+	ServerSettings_Update();
+
+	Menu_AddItem( &s_serverset.menu, &s_serverset.frame );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.title );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.gametype );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.map );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.levelshot );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.maxclients );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.fraglimit );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.capturelimit );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.timelimit );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.friendlyfire );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.apply );
+	Menu_AddItem( &s_serverset.menu, &s_serverset.back );
+
+	// the map names change with the game type, so allow for a long one
+	s_serverset.map.generic.right = s_serverset.map.generic.x + MAX_NAMELENGTH * SMALLCHAR_WIDTH;
+}
+
+/*
+=================
+UI_ServerSettingsMenu
+=================
+*/
+void UI_ServerSettingsMenu( void ) {
+	ServerSettings_MenuInit();
+	UI_PushMenu( &s_serverset.menu );
+}

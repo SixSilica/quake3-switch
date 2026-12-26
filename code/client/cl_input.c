@@ -1887,6 +1887,84 @@ void CL_WeaponWheelStick( float x, float y ) {
 	wheelGyroX = wheelGyroY = 0.0f;
 }
 
+/*
+=================
+CL_WeaponBarTap, CL_WeaponBarFrame
+
+A tap on the screen brings up the game's own weapon bar, and a tap on one of
+its icons changes to that weapon. The game module draws the bar for a moment
+after any "weapon N" command, so this works with pure servers too
+=================
+*/
+#define BAR_FADE_MS		1400	// how long the game leaves the bar up
+#define BAR_REFRESH_MS	800		// after a tap it is asked for again this often
+#define BAR_REFRESH_FOR	2000	// for this long, about 3 seconds in all
+
+static int	barTapTime;		// when the last tap was, 0 once it stops mattering
+static int	barShownTime;	// when the game last started showing the bar
+static int	barWeapon;		// and the weapon selected then
+
+// x and y are on the 640x480 screen the bar is laid out on
+void CL_WeaponBarTap( float x, float y ) {
+	int		i, weapon, owned, count, left;
+
+	if ( !CL_CanUseWeapons() || CL_WeaponWheelOpen() ) {
+		return;
+	}
+	CL_WeaponBarFrame();
+	weapon = cl.cgameUserCmdValue;
+
+	// icons only count while the bar is there to be seen
+	if ( barShownTime && cls.realtime - barShownTime < BAR_FADE_MS && y >= 366 && y <= 428 ) {
+		// laid out as CG_DrawWeaponSelect does it
+		owned = CL_OwnedWeapons();
+		count = 0;
+		for ( i = 1; i < MAX_WEAPONS; i++ ) {
+			if ( owned & ( 1 << i ) ) {
+				count++;
+			}
+		}
+		left = 320 - count * 20 - 4;
+		for ( i = 1; i < MAX_WEAPONS; i++ ) {
+			if ( !( owned & ( 1 << i ) ) ) {
+				continue;
+			}
+			if ( x >= left && x < left + 40 ) {
+				weapon = i;
+				break;
+			}
+			left += 40;
+		}
+	}
+
+	CL_SelectWeapon( weapon );
+	barWeapon = weapon;
+	barShownTime = barTapTime = cls.realtime;
+}
+
+void CL_WeaponBarFrame( void ) {
+	if ( !CL_CanUseWeapons() ) {
+		barTapTime = barShownTime = 0;
+		return;
+	}
+	// the wheel makes its own choice, which mustn't be undone
+	if ( CL_WeaponWheelOpen() ) {
+		barTapTime = 0;
+	}
+	if ( cl.cgameUserCmdValue != barWeapon ) {
+		// the game shows the bar by itself when the weapon is changed
+		barWeapon = cl.cgameUserCmdValue;
+		barShownTime = cls.realtime;
+	} else if ( barTapTime && cls.realtime - barShownTime >= BAR_REFRESH_MS ) {
+		if ( cls.realtime - barTapTime < BAR_REFRESH_FOR ) {
+			CL_SelectWeapon( barWeapon );
+			barShownTime = cls.realtime;
+		} else {
+			barTapTime = 0;
+		}
+	}
+}
+
 static void IN_WheelDown( void ) {
 	if ( CL_CanUseWeapons() ) {
 		wheelOpen = qtrue;

@@ -132,6 +132,7 @@ static SDL_Window *SDL_window = NULL;
 #define CTRL(a) ((a)-'a'+1)
 
 static void IN_ShowOSK_f( void );
+static void IN_CopyToClipboard_f( void );
 
 /*
 ===============
@@ -1038,7 +1039,9 @@ static void IN_GamepadMove( void )
 		{
 			if (typing)
 				Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
-			else if (( Key_GetCatcher( ) & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "in_pointer" ))
+			// (the menu gets this button as a key too, and may have its own use for it)
+			else if (( Key_GetCatcher( ) & KEYCATCH_UI ) && !Cvar_VariableIntegerValue( "nx_xmenu" )
+				&& Cvar_VariableIntegerValue( "in_pointer" ))
 				IN_CentreMenuCursor( );
 		}
 
@@ -1467,7 +1470,8 @@ Touchscreen
 
 The menus only take relative mouse movement, so a tap is turned into a move
 to the top left corner (the cursor can't go past it) followed by a move out to
-where the finger is, then a left click. Taps do nothing outside the menus.
+where the finger is, then a left click. In a match, a tap brings up the
+weapon bar instead (see CL_WeaponBarTap).
 ===============
 */
 static cvar_t *in_touchBias = NULL;
@@ -1526,6 +1530,8 @@ static void IN_PollTouch( void )
 		Cmd_ExecuteString( "-attack" );
 	}
 
+	CL_WeaponBarFrame( );
+
 	memset( &state, 0, sizeof( state ) );
 	if ( hidGetTouchScreenStates( &state, 1 ) == 0 ) {
 		return;
@@ -1557,6 +1563,12 @@ static void IN_PollTouch( void )
 				return;
 			}
 			if ( !menu ) {
+				// in a match: show the weapon bar, or pick from it
+				if ( clc.state == CA_ACTIVE && catcher == 0 ) {
+					touchHeld = qtrue;
+					touchSkipped = qtrue;
+					CL_WeaponBarTap( tx * 640.0f / 1280.0f, ty * 480.0f / 720.0f );
+				}
 				return;
 			}
 			touchHeld = qtrue;
@@ -3251,6 +3263,7 @@ void IN_Init( void *windowData )
 	if (!in_mouse) // HACK: check if this wasn't already called
 	{
 		Cmd_AddCommand( "showosk", IN_ShowOSK_f );
+		Cmd_AddCommand( "copytoclipboard", IN_CopyToClipboard_f );
 		Cmd_AddCommand( "togglegyro", IN_ToggleGyro_f );
 		Cmd_AddCommand( "gyrorecenter", IN_GyroRecenter_f );
 		Cmd_AddCommand( "rumbletest", IN_RumbleTest_f );
@@ -3475,6 +3488,19 @@ void IN_SwitchKeyboard( char *out, int out_len )
 			strncpy( out, tmp_out, out_len ); 
 		swkbdClose( &kbd );
 	}
+}
+
+/*
+=============
+IN_CopyToClipboard_f
+
+The Switch has no clipboard shared between programs, so this is kept
+by the game, for its own "paste".
+=============
+*/
+static void IN_CopyToClipboard_f( void )
+{
+	SDL_SetClipboardText( Cmd_Argv( 1 ) );
 }
 
 /*

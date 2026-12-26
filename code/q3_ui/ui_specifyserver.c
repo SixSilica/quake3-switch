@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #define ID_SPECIFYSERVERBACK	102
 #define ID_SPECIFYSERVERGO		103
+#define ID_SPECIFYSERVERPASTE	104
 
 static char* specifyserver_artlist[] =
 {
@@ -57,6 +58,7 @@ typedef struct
 	menufield_s		port;
 	menubitmap_s	go;
 	menubitmap_s	back;
+	menutext_s		paste;
 } specifyserver_t;
 
 static specifyserver_t	s_specifyserver;
@@ -83,6 +85,21 @@ static void SpecifyServer_Event( void* ptr, int event )
 					Com_sprintf( buff+strlen(buff), 128, ":%s", s_specifyserver.port.field.buffer );
 
 				trap_Cmd_ExecuteText( EXEC_APPEND, va( "connect %s\n", buff ) );
+			}
+			break;
+
+		case ID_SPECIFYSERVERPASTE:
+			if (event != QM_ACTIVATED)
+				break;
+
+			trap_GetClipboardData( buff, sizeof( buff ) );
+			if (buff[0])
+			{
+				UI_SplitAddress( buff, s_specifyserver.domain.field.buffer, s_specifyserver.domain.field.maxchars,
+					s_specifyserver.port.field.buffer, 6 );
+				s_specifyserver.domain.field.cursor = strlen( s_specifyserver.domain.field.buffer );
+				s_specifyserver.domain.field.scroll = 0;
+				s_specifyserver.port.field.cursor = strlen( s_specifyserver.port.field.buffer );
 			}
 			break;
 
@@ -176,6 +193,25 @@ void SpecifyServer_MenuInit( void )
 	Menu_AddItem( &s_specifyserver.menu, &s_specifyserver.framer );
 	Menu_AddItem( &s_specifyserver.menu, &s_specifyserver.domain );
 	Menu_AddItem( &s_specifyserver.menu, &s_specifyserver.port );
+	// fills in what "copy" in the server browser kept
+	{
+		char	clip[64];
+
+		trap_GetClipboardData( clip, sizeof( clip ) );
+
+		s_specifyserver.paste.generic.type		= MTYPE_PTEXT;
+		s_specifyserver.paste.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+		s_specifyserver.paste.generic.callback	= SpecifyServer_Event;
+		s_specifyserver.paste.generic.id		= ID_SPECIFYSERVERPASTE;
+		s_specifyserver.paste.generic.x			= 320;
+		s_specifyserver.paste.generic.y			= 322;
+		s_specifyserver.paste.string			= "PASTE";
+		s_specifyserver.paste.color				= color_red;
+		s_specifyserver.paste.style				= UI_CENTER|UI_SMALLFONT;
+		if (!clip[0])
+			s_specifyserver.paste.generic.flags |= QMF_GRAYED;
+		Menu_AddItem( &s_specifyserver.menu, &s_specifyserver.paste );
+	}
 	Menu_AddItem( &s_specifyserver.menu, &s_specifyserver.go );
 	Menu_AddItem( &s_specifyserver.menu, &s_specifyserver.back );
 
