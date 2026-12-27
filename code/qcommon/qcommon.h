@@ -632,6 +632,9 @@ qboolean FS_FileExists( const char *file );
 qboolean FS_CreatePath (char *OSPath);
 
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll);
+#ifdef __SWITCH__	// mod menus
+qboolean FS_ModMenus(void);
+#endif
 
 char   *FS_BuildOSPath( const char *base, const char *game, const char *qpath );
 qboolean FS_CompareZipChecksum(const char *zipfile);
@@ -1082,6 +1085,10 @@ NON-PORTABLE SYSTEM SERVICES
 
 ==============================================================
 */
+
+#ifdef __SWITCH__
+qboolean	Sys_FullMemory( void );
+#endif
 
 #define MAX_JOYSTICK_AXIS 16
 

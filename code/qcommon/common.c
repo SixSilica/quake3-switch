@@ -42,6 +42,7 @@ int demo_protocols[] =
 #define MIN_COMHUNKMEGS		256
 #define DEF_COMHUNKMEGS 	256
 #define DEF_COMZONEMEGS		48
+#define URT_COMHUNKMEGS		512		// Urban Terror doesn't fit in the usual amount
 #else
 #define MIN_COMHUNKMEGS		56
 #define DEF_COMHUNKMEGS 	128
@@ -1547,6 +1548,26 @@ void Hunk_SmallLog( void) {
 	FS_Flush(logfile);
 }
 
+#ifdef __SWITCH__
+// Memory is reserved once, before a game is picked, so Urban Terror needs
+// to be looked for up front. Applet mode doesn't have room for it.
+static qboolean Com_WantsUrTMemory( void ) {
+	const char	*path = Cvar_VariableString( "fs_basepath" );
+	FILE		*f;
+
+	if ( !Sys_FullMemory() ) {
+		return qfalse;
+	}
+
+	f = fopen( va( "%s/q3ut4/zUrT43_qvm.pk3", path[0] ? path : "." ), "rb" );
+	if ( !f ) {
+		return qfalse;
+	}
+	fclose( f );
+	return qtrue;
+}
+#endif
+
 /*
 =================
 Com_InitHunkZoneMemory
@@ -1576,6 +1597,11 @@ void Com_InitHunkMemory( void ) {
 	}
 	else {
 		nMinAlloc = MIN_COMHUNKMEGS;
+#ifdef __SWITCH__
+		if ( Com_WantsUrTMemory() ) {
+			nMinAlloc = URT_COMHUNKMEGS;
+		}
+#endif
 		pMsg = "Minimum com_hunkMegs is %i, allocating %i megs.\n";
 	}
 

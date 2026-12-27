@@ -523,7 +523,8 @@ For wii-style turning without wii-style aiming (in_gyromouse_turndots): a line
 of dots from the crosshair to where the wii-style aiming crosshair would be.
 Hidden until that is close to leaving the dead zone, then fading in; past the
 dead zone the dots open into bubbles that grow towards the edge of the screen.
-The dots nearer the crosshair are fainter, so as not to be mistaken for it
+The dots nearer the crosshair are fainter, so as not to be mistaken for it.
+Each is white edged with black, so one of the two shows on any background
 =================
 */
 #define TURN_DOTS		6
@@ -531,13 +532,16 @@ The dots nearer the crosshair are fainter, so as not to be mistaken for it
 #define TURN_DOT_ALPHA	0.425f	// the most opaque they get
 #define TURN_DOT_START	0.6f	// first seen this far through the dead zone
 #define TURN_DOT_CURVE	2.0f	// how steeply they fade in, higher is later
+#define TURN_DOT_EDGE	1.75f	// how wide the black edge is, at 720p
+#define TURN_DOT_DARK	1.8f	// and how much more opaque than the white
 
 static void SCR_DrawTurnDots( void ) {
 	const playerState_t	*ps = &cl.snap.ps;
 	float	x, y, r, a, b, inner, innerYaw, innerPitch, alpha, unit, halfW, halfH;
 	float	f, d, t, radius, ring, cx, cy;
 	vec4_t	color = { 1.0f, 1.0f, 1.0f, 1.0f };
-	vec4_t	shadow = { 0.0f, 0.0f, 0.0f, 1.0f };
+	vec4_t	dark = { 0.0f, 0.0f, 0.0f, 1.0f };
+	float	edge, hole;
 	int		i;
 
 	if ( !Cvar_VariableIntegerValue( "in_gyromouse_turndots" )
@@ -551,7 +555,7 @@ static void SCR_DrawTurnDots( void ) {
 		return;
 	}
 	// not when dead, spectating, following or at the intermission
-	if ( ps->pm_type != PM_NORMAL || ( ps->pm_flags & PMF_FOLLOW ) ) {
+	if ( ps->pm_type != PM_NORMAL || CL_Following( ps ) ) {
 		return;
 	}
 
@@ -582,6 +586,7 @@ static void SCR_DrawTurnDots( void ) {
 	halfW = cls.glconfig.vidWidth * 0.5f;
 	halfH = cls.glconfig.vidHeight * 0.5f;
 	ring = 2.5f * unit;		// a dot smaller than this stays solid
+	edge = TURN_DOT_EDGE * unit;
 
 	for ( i = 1; i <= TURN_DOTS; i++ ) {
 		f = (float)i / TURN_DOTS;
@@ -596,10 +601,15 @@ static void SCR_DrawTurnDots( void ) {
 		if ( color[3] < 0.01f ) {
 			continue;
 		}
-		// a dark edge so they show up against bright walls and sky
-		shadow[3] = color[3] * 0.5f;
-		SCR_DrawDot( cx, cy, radius + unit, Com_Clamp( 0.0f, radius, radius - ring - unit ), shadow );
-		SCR_DrawDot( cx, cy, radius, Com_Clamp( 0.0f, radius, radius - ring ), color );
+		// The black goes beside the white, not under it, to leave it as white
+		// as it was: outside, and inside a bubble too
+		dark[3] = Com_Clamp( 0.0f, 1.0f, color[3] * TURN_DOT_DARK );
+		hole = Com_Clamp( 0.0f, radius, radius - ring );
+		SCR_DrawDot( cx, cy, radius + edge, radius, dark );
+		SCR_DrawDot( cx, cy, radius, hole, color );
+		if ( hole > 0.0f ) {
+			SCR_DrawDot( cx, cy, hole, Com_Clamp( 0.0f, hole, hole - edge ), dark );
+		}
 	}
 	re.SetColor( NULL );
 }
@@ -877,6 +887,9 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	qboolean uiFullscreen;
 
 	re.BeginFrame( stereoFrame );
+#ifdef __SWITCH__	// mod menus
+	CL_NxMenu_BeginFrame();
+#endif
 
 	uiFullscreen = (uivm && VM_Call( uivm, UI_IS_FULLSCREEN ));
 
@@ -944,6 +957,10 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	if ( Key_GetCatcher( ) & KEYCATCH_UI && uivm ) {
 		VM_Call( uivm, UI_REFRESH, cls.realtime );
 	}
+
+#ifdef __SWITCH__	// mod menus
+	CL_NxMenu_Draw();
+#endif
 
 	// console draws next
 	Con_DrawConsole ();

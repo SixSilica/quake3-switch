@@ -798,7 +798,7 @@ static void IN_CentreMenuCursor( void )
 	float bias = 0.0f;
 
 	// on a wide screen the menu's cursor can also reach into the side bars
-	if ( vh > 0.0f && vw * 480.0f > vh * 640.0f ) {
+	if ( vh > 0.0f && vw * 480.0f > vh * 640.0f && !CL_NxMenu_Stretched( ) ) {
 		bias = 0.5f * ( vw - vh * ( 640.0f / 480.0f ) ) / ( vh / 480.0f );
 	}
 
@@ -1009,6 +1009,7 @@ static void IN_GamepadMove( void )
 	{
 		int mousedx = stick_state.oldaaxes[0];
 		int mousedy = stick_state.oldaaxes[1];
+		CL_NxMenu_Stick( stick_state.oldaaxes[SDL_CONTROLLER_AXIS_RIGHTY] );
 		// while the Controls menu waits for a new key, a press is only that key
 		const qboolean binding = ( Key_GetCatcher( ) & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "ui_waitingforkey" );
 
@@ -1041,7 +1042,7 @@ static void IN_GamepadMove( void )
 				Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
 			// (the menu gets this button as a key too, and may have its own use for it)
 			else if (( Key_GetCatcher( ) & KEYCATCH_UI ) && !Cvar_VariableIntegerValue( "nx_xmenu" )
-				&& Cvar_VariableIntegerValue( "in_pointer" ))
+				&& !CL_NxMenu_IsOpen( ) && Cvar_VariableIntegerValue( "in_pointer" ))
 				IN_CentreMenuCursor( );
 		}
 
@@ -1051,10 +1052,10 @@ static void IN_GamepadMove( void )
 
 		// show OSK if L is pressed in a menu
 		// (the console branch below handles L and R while the console is open)
-		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_LEFTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_LEFTSHOULDER])
+		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && !CL_NxMenu_IsOpen( ) && changed[SDL_CONTROLLER_BUTTON_LEFTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_LEFTSHOULDER])
 			IN_ShowOSK_f( );
 		// R turns the Joy-Con pointer on or off
-		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER])
+		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && !CL_NxMenu_IsOpen( ) && changed[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER])
 			Cmd_ExecuteString( "togglepointer" );
 		// RT is a left click
 		{
@@ -1495,7 +1496,7 @@ static void IN_TouchCursor( float fx, float fy, qboolean log )
 		return;
 	}
 
-	if ( in_touchBias->integer && vw * 480.0f > vh * 640.0f ) {
+	if ( in_touchBias->integer && !CL_NxMenu_Stretched( ) && vw * 480.0f > vh * 640.0f ) {
 		// 4:3 menus centred on a wide screen, with the cursor allowed to
 		// reach into the bars at the sides
 		const float scale = vh / 480.0f;
@@ -3162,6 +3163,36 @@ void IN_DamageRumble( int damage )
 
 /*
 ===============
+IN_FallRumble
+
+A landing that doesn't hurt: from a faint tick at 0 up to, at 1, two thirds of
+what the damage rumble gives for Urban Terror's gentlest fall that does (22
+health), in strength and in length
+===============
+*/
+void IN_FallRumble( float hardness )
+{
+	const float hurts = 0.15f + 0.85f * sqrtf( 22 / 100.0f );
+	const float level = IN_RumbleLevel( RUMBLE_DAMAGE );
+	float strength;
+
+	if ( in_kbmActive || level <= 0.0f ) {
+		return;
+	}
+
+	strength = ( 0.15f + ( hurts - 0.15f ) * hardness ) * level * 2.0f / 3.0f;
+
+	// being shot on the way down matters more
+	if ( rumbles[RUMBLE_DAMAGE].until - Sys_Milliseconds( ) > 0
+		&& strength * 0.6f < rumbles[RUMBLE_DAMAGE].low ) {
+		return;
+	}
+
+	IN_RumbleStart( RUMBLE_DAMAGE, strength * 0.6f, strength * 0.4f, 27 + (int)( 56 * hardness ) );
+}
+
+/*
+===============
 IN_GameRumble
 
 Firing, explosions nearby and landing hits
@@ -3461,6 +3492,7 @@ void IN_Restart( void )
 {
 	IN_ShutdownJoystick( );
 	IN_Init( SDL_window );
+	CL_ReleaseStrafe( );	// a mod's controls menu restarts input as it closes
 }
 
 /*

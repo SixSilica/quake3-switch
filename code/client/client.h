@@ -489,6 +489,24 @@ qboolean CL_CheckPaused(void);
 
 //
 // cl_input
+#ifdef __SWITCH__	// mod menus
+//
+// cl_nxmenu.c
+//
+void		CL_NxMenu_InitUI( void );
+void		CL_NxMenu_Font( const fontInfo_t *font );
+void		CL_NxMenu_BeginFrame( void );
+void		CL_NxMenu_Quad( float x, float y, float w, float h, float s, float t, qhandle_t shader );
+void		CL_NxMenu_Bound( void );
+qboolean	CL_NxMenu_KeyEvent( int *key, qboolean down );
+qboolean	CL_NxMenu_MouseEvent( int dx, int dy );
+void		CL_NxMenu_Draw( void );
+void		CL_NxMenu_Stick( int y );
+qboolean	CL_NxMenu_IsOpen( void );
+qboolean	CL_NxMenu_Stretched( void );
+void		CL_NxMenu_f( void );
+#endif
+
 //
 typedef struct {
 	int			down[2];		// key nums holding it down
@@ -499,6 +517,10 @@ typedef struct {
 } kbutton_t;
 
 void CL_InitInput(void);
+qboolean CL_Following( const playerState_t *ps );
+#ifdef __SWITCH__	// mod menus
+void CL_ReleaseStrafe( void );
+#endif
 void CL_ShutdownInput(void);
 void CL_SendCmd (void);
 void CL_ClearState (void);
@@ -546,6 +568,7 @@ typedef enum {
 } rumbleKind_t;
 
 void IN_DamageRumble( int damage );
+void IN_FallRumble( float hardness );	// a landing that doesn't hurt, 0 to 1
 void IN_GameRumble( rumbleKind_t kind, float strength, int ms );
 #endif
 

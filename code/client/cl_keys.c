@@ -1559,6 +1559,11 @@ Called by the system for both key up and key down events
 ===================
 */
 void CL_KeyEvent (int key, qboolean down, unsigned time) {
+#ifdef __SWITCH__	// mod menus
+	if ( CL_NxMenu_KeyEvent( &key, down ) ) {
+		return;
+	}
+#endif
 	if( down )
 		CL_KeyDownEvent( key, time );
 	else

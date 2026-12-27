@@ -51,6 +51,21 @@ static char gogPath[ MAX_OSPATH ] = { 0 };
 
 /*
 ==================
+Sys_FullMemory
+
+The Album gives an app only a few hundred MB. Holding R while opening a game
+gives it nearly all of the Switch's memory.
+==================
+*/
+qboolean Sys_FullMemory( void )
+{
+	const AppletType type = appletGetAppletType( );
+
+	return type == AppletType_Application || type == AppletType_SystemApplication;
+}
+
+/*
+==================
 Sys_DefaultHomePath
 ==================
 */

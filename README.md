@@ -12,7 +12,7 @@ Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 1. On your SD card, create the folder `sd:/switch/quake3`.
 2. Extract `ioquake3nx.zip` into that folder.
 3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. If you have Team Arena and/or OpenArena, copy `missionpack` and `baseoa` alongside it.
-4. If you have issues, delete `baseq3/q3config.cfg` (back up its `g_sp*` lines first to keep single-player progress).
+4. If you have issues, delete `q3config.cfg` (back up its `g_sp*` lines first to keep single-player progress).
 5. Launch it from the Homebrew Menu or from a forwarder.
 
 ```

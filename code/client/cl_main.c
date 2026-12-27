@@ -3774,6 +3774,9 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("model", CL_SetModel_f );
 	Cmd_AddCommand ("video", CL_Video_f );
 	Cmd_AddCommand ("stopvideo", CL_StopVideo_f );
+#ifdef __SWITCH__	// mod menus
+	Cmd_AddCommand ("nx_settings", CL_NxMenu_f );
+#endif
 	if( !com_dedicated->integer ) {
 		Cmd_AddCommand ("sayto", CL_Sayto_f );
 		Cmd_SetCommandCompletionFunc( "sayto", CL_CompletePlayerName );
@@ -3847,6 +3850,9 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 	Cmd_RemoveCommand ("model");
 	Cmd_RemoveCommand ("video");
 	Cmd_RemoveCommand ("stopvideo");
+#ifdef __SWITCH__	// mod menus
+	Cmd_RemoveCommand ("nx_settings");
+#endif
 
 	CL_ShutdownInput();
 	Con_Shutdown();

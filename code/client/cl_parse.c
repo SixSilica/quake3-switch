@@ -260,6 +260,79 @@ static void CL_SnapshotRumble( const clSnapshot_t *old, const clSnapshot_t *new 
 }
 #endif
 
+#ifdef __SWITCH__
+/*
+==================
+CL_UrTRumble
+
+Urban Terror numbers its events its own way. Its weapon numbers are slots in
+what the player carries, so how hard a shot kicks goes by the wait before the
+next one: automatics, then pistols, then shotguns and bolt actions
+==================
+*/
+#define URT_EV_FIRE_WEAPON	31
+
+static void CL_UrTRumble( const clSnapshot_t *old, const clSnapshot_t *new ) {
+	int		seq;
+
+	seq = old->ps.eventSequence;
+	if ( new->ps.eventSequence - seq > MAX_PS_EVENTS ) {
+		seq = new->ps.eventSequence - MAX_PS_EVENTS;
+	}
+	for ( ; seq < new->ps.eventSequence; seq++ ) {
+		if ( ( new->ps.events[seq & ( MAX_PS_EVENTS - 1 )] & ~EV_EVENT_BITS ) != URT_EV_FIRE_WEAPON ) {
+			continue;
+		}
+		if ( new->ps.weaponTime >= 500 ) {
+			IN_GameRumble( RUMBLE_FIRE, 0.75f, 80 );
+		} else if ( new->ps.weaponTime >= 200 ) {
+			IN_GameRumble( RUMBLE_FIRE, 0.5f, 60 );
+		} else {
+			IN_GameRumble( RUMBLE_FIRE, 0.35f, 60 );
+		}
+	}
+}
+// heights in game units: the shortest drop whose landing is felt, about 1.2 m,
+// and the one where Urban Terror starts taking health for it (measured)
+#define URT_FALL_HEIGHT		38
+#define URT_FALL_HURTS		180
+
+static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int lost ) {
+	static float	stoodZ;		// where the player last stood
+	static float	peakZ;		// and the highest they've been since
+	static qboolean	stood;
+	const float		z = new->ps.origin[2];
+	const float		vz = new->ps.velocity[2];
+	qboolean		landed;
+
+	// dying, spectating and being teleported aren't falls. (Urban Terror doesn't
+	// flag a teleport the way Quake 3 does, but nothing walks this far in one go)
+	if ( new->ps.pm_type != PM_NORMAL || fabs( new->ps.origin[0] - old->ps.origin[0] )
+		+ fabs( new->ps.origin[1] - old->ps.origin[1] ) > 256 ) {
+		stood = qfalse;
+		return;
+	}
+	if ( z > peakZ ) {
+		peakZ = z;
+	}
+	// A landing is a fast drop coming to a stop. Urban Terror still says it is on
+	// the ground through short falls, so that can't be asked
+	landed = old->ps.velocity[2] < -150 && vz > -50;
+	// Only for ending lower than the player last stood, so a jump on the level
+	// isn't a fall. How hard goes by the height come down from, jump and all. A
+	// fall that hurts already has the damage rumble
+	if ( landed && stood && stoodZ - z >= URT_FALL_HEIGHT && lost < 2 ) {
+		IN_FallRumble( Com_Clamp( 0, 1, ( peakZ - z - URT_FALL_HEIGHT )
+			/ ( URT_FALL_HURTS - URT_FALL_HEIGHT ) ) );
+	}
+	if ( landed || ( new->ps.groundEntityNum != ENTITYNUM_NONE
+		&& fabs( vz ) < 1 && fabs( z - old->ps.origin[2] ) < 1 ) ) {
+		stoodZ = peakZ = z;
+		stood = qtrue;
+	}
+}
+#endif
+
 /*
 ================
 CL_ParseSnapshot
@@ -379,14 +452,23 @@ void CL_ParseSnapshot( msg_t *msg ) {
 		&& newSnap.ps.clientNum == clc.clientNum
 		&& cl.snap.ps.clientNum == clc.clientNum
 		&& !( ( newSnap.snapFlags ^ cl.snap.snapFlags ) & SNAPFLAG_SERVERCOUNT ) ) {
-		// stats[0] is STAT_HEALTH in every Quake 3 game module
-		int lost = cl.snap.ps.stats[0] - newSnap.ps.stats[0];
+		// stats[0] is STAT_HEALTH in Quake 3 game modules. Urban Terror keeps
+		// stamina there, which every jump uses, and health appears to be stats[6]
+		const qboolean urt = !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
+		int lost = cl.snap.ps.stats[urt ? 6 : 0] - newSnap.ps.stats[urt ? 6 : 0];
 
 		// a loss of 1 is only the slow health decay above 100
-		if ( lost >= 2 ) {
+		// (going to spectate empties it too)
+		if ( lost >= 2 && !( urt && newSnap.ps.pm_type == PM_SPECTATOR ) ) {
 			IN_DamageRumble( lost );
 		}
-		CL_SnapshotRumble( &cl.snap, &newSnap );
+		// Urban Terror numbers its events differently
+		if ( urt ) {
+			CL_UrTRumble( &cl.snap, &newSnap );
+			CL_UrTLanding( &cl.snap, &newSnap, lost );
+		} else {
+			CL_SnapshotRumble( &cl.snap, &newSnap );
+		}
 	}
 #endif
 

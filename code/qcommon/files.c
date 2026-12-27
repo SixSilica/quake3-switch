@@ -1470,6 +1470,47 @@ static void FS_MarkPakUIReferenced(const char *qvmName)
 		}
 	}
 }
+
+/*
+A mod that brings its own menus, like Urban Terror, keeps them. The stock games'
+paks have menus too, but those are the ones ours replace.
+*/
+static qboolean FS_ModHasOwnMenus(const char *qvmName)
+{
+	searchpath_t *search;
+	const char *gamedir;
+
+	if(!Q_stricmp(fs_gamedir, com_basegame->string) || !Q_stricmp(fs_gamedir, BASEGAME) ||
+	   !Q_stricmp(fs_gamedir, BASETA))
+		return qfalse;
+
+	for(search = fs_searchpaths; search; search = search->next)
+	{
+		if(search->pack)
+			gamedir = search->pack->pakGamename;
+		else if(search->dir)
+			gamedir = search->dir->gamedir;
+		else
+			continue;
+
+		if(!Q_stricmp(gamedir, fs_gamedir) && FS_FOpenFileReadDir(qvmName, search, NULL, qfalse, qtrue) > 0)
+			return qtrue;
+	}
+
+	return qfalse;
+}
+
+/*
+=================
+FS_ModMenus
+
+Whether the game runs a mod's own menus, which the port can't add to
+=================
+*/
+qboolean FS_ModMenus(void)
+{
+	return FS_ModHasOwnMenus("vm/ui.qvm");
+}
 #endif
 
 int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, int enableDll)
@@ -1491,7 +1532,7 @@ int FS_FindVM(void **startSearch, char *found, int foundlen, const char *name, i
 #ifdef __SWITCH__
 	// Our menus come from the loose ui.qvm even on pure servers, where the
 	// paks would otherwise be searched first and the stock menus loaded.
-	if(*startSearch == NULL && !strcmp(name, "ui"))
+	if(*startSearch == NULL && !strcmp(name, "ui") && !FS_ModHasOwnMenus(qvmName))
 	{
 		for(search = fs_searchpaths; search; search = search->next)
 		{

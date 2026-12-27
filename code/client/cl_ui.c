@@ -842,6 +842,9 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 
 	case UI_R_DRAWSTRETCHPIC:
 		re.DrawStretchPic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
+#ifdef __SWITCH__	// mod menus
+		CL_NxMenu_Quad( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), args[9] );
+#endif
 		return 0;
 
   case UI_R_MODELBOUNDS:
@@ -873,6 +876,9 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 
 	case UI_KEY_SETBINDING:
 		Key_SetBinding( args[1], VMA(2) );
+#ifdef __SWITCH__	// mod menus
+		CL_NxMenu_Bound();
+#endif
 		return 0;
 
 	case UI_KEY_ISDOWN:
@@ -994,6 +1000,9 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 
 	case UI_R_REGISTERFONT:
 		re.RegisterFont( VMA(1), args[2], VMA(3));
+#ifdef __SWITCH__	// mod menus
+		CL_NxMenu_Font( VMA(3) );
+#endif
 		return 0;
 
 	case UI_MEMSET:
@@ -1115,6 +1124,10 @@ void CL_InitUI( void ) {
 		if(interpret != VMI_COMPILED && interpret != VMI_BYTECODE)
 			interpret = VMI_COMPILED;
 	}
+
+#ifdef __SWITCH__	// mod menus
+	CL_NxMenu_InitUI();	// before UI_INIT registers its fonts
+#endif
 
 	uivm = VM_Create( "ui", CL_UISystemCalls, interpret );
 	if ( !uivm ) {

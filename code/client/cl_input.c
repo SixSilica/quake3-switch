@@ -220,6 +220,28 @@ void IN_SpeedUp(void) {IN_KeyUp(&in_speed);}
 void IN_StrafeDown(void) {IN_KeyDown(&in_strafe);}
 void IN_StrafeUp(void) {IN_KeyUp(&in_strafe);}
 
+#ifdef __SWITCH__	// mod menus
+/*
+=================
+CL_ReleaseStrafe
+
+Strafe makes the left stick turn (very fast) and the right stick strafe. A
+mod's menu can leave it held, with nothing on a pad to let go of it, so it is
+let go when a menu closes and when input restarts
+=================
+*/
+void CL_ReleaseStrafe( void ) {
+	int		key;
+
+	if ( !in_strafe.active ) {
+		return;
+	}
+	key = in_strafe.down[0] ? in_strafe.down[0] : in_strafe.down[1];
+	Com_Printf( "released strafe, left held by %s\n", key > 0 ? Key_KeynumToString( key ) : "a command" );
+	Com_Memset( &in_strafe, 0, sizeof( in_strafe ) );
+}
+#endif
+
 #ifdef USE_VOIP
 void IN_VoipRecordDown(void)
 {
@@ -487,6 +509,19 @@ static void CL_ToggleAimAssist_f( void ) {
 	} else {
 		SCR_ShowToastState( "Aim Assist", cl_aimAssist->integer != 0 );
 	}
+}
+
+static qboolean CL_IsUrT( void ) {
+	return !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
+}
+
+// whether this is someone else being watched. Urban Terror uses the flag Quake 3
+// has for it for something that flips on every jump
+qboolean CL_Following( const playerState_t *ps ) {
+	if ( CL_IsUrT() ) {
+		return ps->clientNum != clc.clientNum;
+	}
+	return ( ps->pm_flags & PMF_FOLLOW ) != 0;
 }
 
 extern qboolean in_kbmActive;
@@ -761,7 +796,7 @@ static void CL_AimAssistUpdate( void ) {
 		return;
 	}
 	ps = &cl.snap.ps;
-	if ( ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0 || ( ps->pm_flags & PMF_FOLLOW ) ) {
+	if ( ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0 || CL_Following( ps ) ) {
 		return;
 	}
 	if ( mode == 2 && cl.cgameSensitivity >= 0.999f ) {
@@ -1008,6 +1043,11 @@ CL_MouseEvent
 =================
 */
 void CL_MouseEvent( int dx, int dy, int time ) {
+#ifdef __SWITCH__	// mod menus
+	if ( CL_NxMenu_MouseEvent( dx, dy ) ) {
+		return;
+	}
+#endif
 	if ( Key_GetCatcher( ) & KEYCATCH_UI ) {
 		VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
 	} else if (Key_GetCatcher( ) & KEYCATCH_CGAME) {
@@ -1252,7 +1292,7 @@ static qboolean CL_PointerAiming( void ) {
 		return qfalse;
 	}
 	// not when dead, spectating, following or at the intermission
-	return ps->pm_type == PM_NORMAL && !( ps->pm_flags & PMF_FOLLOW );
+	return ps->pm_type == PM_NORMAL && !CL_Following( ps );
 }
 
 /*
@@ -1442,7 +1482,6 @@ void CL_CreateNewCommands( void ) {
 		frame_msec = 200;
 	}
 	old_com_frameTime = com_frameTime;
-
 
 	// generate a command for this frame
 	cl.cmdNumber++;
@@ -1699,6 +1738,19 @@ void CL_SendCmd( void ) {
 		return;
 	}
 
+#ifdef __SWITCH__	// mod menus
+	{
+		// a solo game is paused while its menu is up: watch for it before that
+		static qboolean	wasInMenu;
+		const qboolean	inMenu = ( Key_GetCatcher( ) & KEYCATCH_UI ) != 0;
+
+		if ( wasInMenu && !inMenu ) {
+			CL_ReleaseStrafe( );
+		}
+		wasInMenu = inMenu;
+	}
+#endif
+
 	// don't send commands if paused
 	if ( com_sv_running->integer && sv_paused->integer && cl_paused->integer ) {
 		return;
@@ -1752,8 +1804,29 @@ qboolean CL_GyroOn( void ) {
 // alive and playing, not watching someone else
 static qboolean CL_CanUseWeapons( void ) {
 	return clc.state == CA_ACTIVE && cl.snap.valid && !clc.demoplaying
-		&& cl.snap.ps.pm_type == PM_NORMAL && !( cl.snap.ps.pm_flags & PMF_FOLLOW )
-		&& cl.snap.ps.stats[STAT_HEALTH] > 0;
+		&& cl.snap.ps.pm_type == PM_NORMAL && !CL_Following( &cl.snap.ps )
+		// (that stat is stamina in Urban Terror)
+		&& ( CL_IsUrT() || cl.snap.ps.stats[STAT_HEALTH] > 0 );
+}
+
+/*
+=================
+CL_UrTWeapons
+
+Urban Terror keeps what the player carries in ps.powerups, a weapon to a slot
+with its number in the low byte. "weapon N" takes that number, ps.weapon is the
+slot in hand, and its weapon bar shows the filled slots in order
+=================
+*/
+static int CL_UrTWeapons( const playerState_t *ps, int numbers[MAX_POWERUPS] ) {
+	int		i, count = 0;
+
+	for ( i = 0; i < MAX_POWERUPS; i++ ) {
+		if ( ps->powerups[i] & 0xff ) {
+			numbers[count++] = ps->powerups[i] & 0xff;
+		}
+	}
+	return count;
 }
 
 /*
@@ -1800,7 +1873,21 @@ int CL_WheelWeapons( const clWeapon_t *list[MAX_WEAPONS] ) {
 }
 
 static void CL_SelectWeapon( int weapon ) {
-	if ( weapon > WP_NONE && ( CL_OwnedWeapons() & ( 1 << weapon ) ) ) {
+	int			numbers[MAX_POWERUPS];
+	int			i;
+	qboolean	owned = qfalse;
+
+	if ( weapon <= WP_NONE ) {
+		return;
+	}
+	if ( CL_IsUrT() ) {
+		for ( i = CL_UrTWeapons( &cl.snap.ps, numbers ) - 1; i >= 0; i-- ) {
+			owned |= ( numbers[i] == weapon );
+		}
+	} else {
+		owned = ( CL_OwnedWeapons() & ( 1 << weapon ) ) != 0;
+	}
+	if ( owned ) {
 		Cbuf_AddText( va( "weapon %i\n", weapon ) );
 	}
 }
@@ -1814,6 +1901,26 @@ ones only scrolled past don't count
 =================
 */
 void CL_TrackWeapon( const playerState_t *ps ) {
+	if ( CL_IsUrT() ) {
+		int		held = WP_NONE;
+
+		if ( ps->clientNum != clc.clientNum ) {
+			return;
+		}
+		if ( ps->pm_type != PM_NORMAL ) {
+			lastWeapon = heldWeapon = WP_NONE;
+			return;
+		}
+		if ( ps->weapon >= 0 && ps->weapon < MAX_POWERUPS ) {
+			held = ps->powerups[ps->weapon] & 0xff;
+		}
+		if ( held != WP_NONE && held != heldWeapon ) {
+			lastWeapon = heldWeapon;
+			heldWeapon = held;
+		}
+		return;
+	}
+
 	// the stat with the weapons in it always has the one in hand
 	if ( ps->weapon > WP_NONE && ps->weapon < MAX_WEAPONS && ps->stats[STAT_HEALTH] > 0 ) {
 		const qboolean	here = ( ps->stats[STAT_WEAPONS] & ( 1 << ps->weapon ) ) != 0;
@@ -1950,6 +2057,37 @@ static int	barTapTime;		// when the last tap was, 0 once it stops mattering
 static int	barShownTime;	// when the game last started showing the bar
 static int	barWeapon;		// and the weapon selected then
 
+// Urban Terror only shows its bar when the weapon changes, so change and change
+// straight back: both happen before anything is sent to the server
+static void CL_UrTShowBar( void ) {
+	Cbuf_AddText( va( "weapnext\nweapprev\nweapon %i\n", cl.cgameUserCmdValue ) );
+}
+
+static void CL_UrTBarTap( float x, float y ) {
+	int		numbers[MAX_POWERUPS];
+	int		count, weapon;
+
+	weapon = cl.cgameUserCmdValue;
+	if ( barShownTime && cls.realtime - barShownTime < BAR_FADE_MS ) {
+		// its boxes are 80 wide across the middle of a stretched 640x480, with
+		// the weapon's name above them
+		count = CL_UrTWeapons( &cl.snap.ps, numbers );
+		x = x * 640.0f / cls.glconfig.vidWidth - ( 320 - count * 40 );
+		y *= 480.0f / cls.glconfig.vidHeight;
+		if ( y >= 385 && y <= 440 && x >= 0 && x < count * 80 ) {
+			weapon = numbers[(int)x / 80];
+		}
+	}
+
+	if ( weapon != cl.cgameUserCmdValue ) {
+		CL_SelectWeapon( weapon );
+	} else {
+		CL_UrTShowBar();
+	}
+	barWeapon = weapon;
+	barShownTime = barTapTime = cls.realtime;
+}
+
 // x and y are in screen pixels
 void CL_WeaponBarTap( float x, float y ) {
 	int		i, weapon, icon, owned, count, left;
@@ -1958,6 +2096,10 @@ void CL_WeaponBarTap( float x, float y ) {
 		return;
 	}
 	CL_WeaponBarFrame();
+	if ( CL_IsUrT() ) {
+		CL_UrTBarTap( x, y );
+		return;
+	}
 	weapon = cl.cgameUserCmdValue;
 
 	// the icon under the finger, wherever the game has drawn it
@@ -2011,7 +2153,11 @@ void CL_WeaponBarFrame( void ) {
 		barShownTime = cls.realtime;
 	} else if ( barTapTime && cls.realtime - barShownTime >= BAR_REFRESH_MS ) {
 		if ( cls.realtime - barTapTime < BAR_REFRESH_FOR ) {
-			CL_SelectWeapon( barWeapon );
+			if ( CL_IsUrT() ) {
+				CL_UrTShowBar();
+			} else {
+				CL_SelectWeapon( barWeapon );
+			}
 			barShownTime = cls.realtime;
 		} else {
 			barTapTime = 0;
@@ -2020,7 +2166,8 @@ void CL_WeaponBarFrame( void ) {
 }
 
 static void IN_WheelDown( void ) {
-	if ( CL_CanUseWeapons() ) {
+	// (the wheel is laid out for Quake 3's weapons, not Urban Terror's)
+	if ( CL_CanUseWeapons() && !CL_IsUrT() ) {
 		wheelOpen = qtrue;
 		wheelChoice = 0;
 		wheelGyroX = wheelGyroY = 0.0f;
