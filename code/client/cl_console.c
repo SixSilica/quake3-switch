@@ -58,6 +58,8 @@ console_t	con;
 cvar_t		*con_conspeed;
 cvar_t		*con_autoclear;
 cvar_t		*con_notifytime;
+static cvar_t	*con_scale;
+static float	con_textSize = 1.0f;	// con_scale as it applies, set every frame
 
 #define	DEFAULT_CONSOLE_WIDTH	78
 
@@ -273,6 +275,31 @@ void Con_ClearNotify( void ) {
 
 /*
 ================
+Con_UpdateScale
+
+How big the console's and the messages' text is: 1 to 4 times, in quarter steps.
+Urban Terror has its own text size settings, and is left as it is
+================
+*/
+static void Con_UpdateScale( void ) {
+	float value = con_scale ? con_scale->value : 1.0f;
+
+	if ( !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" ) ) {
+		value = 1.0f;
+	}
+	con_textSize = Com_Clamp( 1.0f, 4.0f, floor( value * 4.0f + 0.5f ) * 0.25f );
+}
+
+int Con_CharWidth( void ) {
+	return (int)( SMALLCHAR_WIDTH * con_textSize );
+}
+
+int Con_CharHeight( void ) {
+	return (int)( SMALLCHAR_HEIGHT * con_textSize );
+}
+
+/*
+================
 Con_CheckResize
 
 If the line width has changed, reformat the buffer.
@@ -280,10 +307,12 @@ If the line width has changed, reformat the buffer.
 */
 void Con_CheckResize (void)
 {
-	int		i, j, width, oldwidth, oldtotallines, numlines, numchars;
+	int		i, j, width, oldwidth, oldtotallines, numlines;
+	int		row, len, part;
 	short	tbuf[CON_TEXTSIZE];
 
-	width = (cls.glconfig.vidWidth / SMALLCHAR_WIDTH) - 2;
+	Con_UpdateScale();
+	width = (cls.glconfig.vidWidth / Con_CharWidth()) - 2;
 
 	if (width == con.linewidth)
 		return;
@@ -305,29 +334,30 @@ void Con_CheckResize (void)
 		con.totallines = CON_TEXTSIZE / con.linewidth;
 		numlines = oldtotallines;
 
-		if (con.totallines < numlines)
-			numlines = con.totallines;
-
-		numchars = oldwidth;
-	
-		if (con.linewidth < numchars)
-			numchars = con.linewidth;
-
 		Com_Memcpy (tbuf, con.text, CON_TEXTSIZE * sizeof(short));
 		for(i=0; i<CON_TEXTSIZE; i++)
 
 			con.text[i] = (ColorIndex(COLOR_WHITE)<<8) | ' ';
 
 
-		for (i=0 ; i<numlines ; i++)
+		// newest first, from the bottom up. A line too long for the new width
+		// carries on below rather than being cut off
+		row = con.totallines - 1;
+		for (i=0 ; i<numlines && row >= 0 ; i++)
 		{
-			for (j=0 ; j<numchars ; j++)
+			const short *line = tbuf + ((con.current - i + oldtotallines) %
+										oldtotallines) * oldwidth;
+
+			for (len = oldwidth; len > 0 && (line[len - 1] & 0xff) == ' '; len--)
+				;
+			part = len ? (len - 1) / con.linewidth : 0;
+			for ( ; part >= 0 && row >= 0 ; part--, row--)
 			{
-				con.text[(con.totallines - 1 - i) * con.linewidth + j] =
-						tbuf[((con.current - i + oldtotallines) %
-							  oldtotallines) * oldwidth + j];
+				for (j=0 ; j<con.linewidth && part * con.linewidth + j < len ; j++)
+					con.text[row * con.linewidth + j] = line[part * con.linewidth + j];
 			}
 		}
+		con.x %= con.linewidth;
 
 		Con_ClearNotify ();
 	}
@@ -359,6 +389,7 @@ void Con_Init (void) {
 	con_notifytime = Cvar_Get ("con_notifytime", "3", CVAR_ARCHIVE);
 	con_conspeed = Cvar_Get ("scr_conspeed", "3", CVAR_ARCHIVE);
 	con_autoclear = Cvar_Get("con_autoclear", "1", CVAR_ARCHIVE);
+	con_scale = Cvar_Get("con_scale", "1", CVAR_ARCHIVE);
 
 	Field_Clear( &g_consoleField );
 	g_consoleField.widthInChars = g_console_field_width;
@@ -543,14 +574,15 @@ void Con_DrawInput (void) {
 		return;
 	}
 
-	y = con.vislines - ( SMALLCHAR_HEIGHT * 2 );
+	y = con.vislines - ( Con_CharHeight() * 2 );
 
 	re.SetColor( con.color );
 
-	SCR_DrawSmallChar( con.xadjust + 1 * SMALLCHAR_WIDTH, y, ']' );
+	SCR_DrawSmallChar( con.xadjust + 1 * Con_CharWidth(), y, ']' );
 
-	Field_Draw( &g_consoleField, con.xadjust + 2 * SMALLCHAR_WIDTH, y,
-		SCREEN_WIDTH - 3 * SMALLCHAR_WIDTH, qtrue, qtrue );
+	g_consoleField.widthInChars = con.linewidth;	// as many as fit at this size
+	Field_Draw( &g_consoleField, con.xadjust + 2 * Con_CharWidth(), y,
+		SCREEN_WIDTH - 3 * Con_CharWidth(), qtrue, qtrue );
 }
 
 
@@ -598,10 +630,10 @@ void Con_DrawNotify (void)
 				currentColor = ColorIndexForNumber( text[x]>>8 );
 				re.SetColor( g_color_table[currentColor] );
 			}
-			SCR_DrawSmallChar( cl_conXOffset->integer + con.xadjust + (x+1)*SMALLCHAR_WIDTH, v, text[x] & 0xff );
+			SCR_DrawSmallChar( cl_conXOffset->integer + con.xadjust + (x+1)*Con_CharWidth(), v, text[x] & 0xff );
 		}
 
-		v += SMALLCHAR_HEIGHT;
+		v += Con_CharHeight();
 	}
 
 	re.SetColor( NULL );
@@ -613,6 +645,13 @@ void Con_DrawNotify (void)
 	// draw the chat line
 	if ( Key_GetCatcher( ) & KEYCATCH_MESSAGE )
 	{
+		// The chat line is big already. It only gets taller once the console's
+		// text is, and stays as wide, so as much still fits
+		scr_charStretch = MAX( 1.0f, Con_CharHeight() * (float)SCREEN_HEIGHT
+			/ ( cls.glconfig.vidHeight * BIGCHAR_HEIGHT ) );
+		// below the messages, which are placed in screen pixels
+		v = MAX( (int)( v / con_textSize ), v * SCREEN_HEIGHT / cls.glconfig.vidHeight );
+
 		if (chat_team)
 		{
 			SCR_DrawBigString (8, v, "say_team:", 1.0f, qfalse );
@@ -626,6 +665,7 @@ void Con_DrawNotify (void)
 
 		Field_BigDraw( &chatField, skip * BIGCHAR_WIDTH, v,
 			SCREEN_WIDTH - ( skip + 1 ) * BIGCHAR_WIDTH, qtrue, qtrue );
+		scr_charStretch = 1.0f;
 	}
 
 }
@@ -681,16 +721,16 @@ void Con_DrawSolidConsole( float frac ) {
 	i = strlen( Q3_VERSION );
 
 	for (x=0 ; x<i ; x++) {
-		SCR_DrawSmallChar( cls.glconfig.vidWidth - ( i - x + 1 ) * SMALLCHAR_WIDTH,
-			lines - SMALLCHAR_HEIGHT, Q3_VERSION[x] );
+		SCR_DrawSmallChar( cls.glconfig.vidWidth - ( i - x + 1 ) * Con_CharWidth(),
+			lines - Con_CharHeight(), Q3_VERSION[x] );
 	}
 
 
 	// draw the text
 	con.vislines = lines;
-	rows = (lines-SMALLCHAR_HEIGHT)/SMALLCHAR_HEIGHT;		// rows of text to draw
+	rows = (lines-Con_CharHeight())/Con_CharHeight();		// rows of text to draw
 
-	y = lines - (SMALLCHAR_HEIGHT*3);
+	y = lines - (Con_CharHeight()*3);
 
 	// draw from the bottom up
 	if (con.display != con.current)
@@ -698,8 +738,8 @@ void Con_DrawSolidConsole( float frac ) {
 	// draw arrows to show the buffer is backscrolled
 		re.SetColor( g_color_table[ColorIndex(COLOR_RED)] );
 		for (x=0 ; x<con.linewidth ; x+=4)
-			SCR_DrawSmallChar( con.xadjust + (x+1)*SMALLCHAR_WIDTH, y, '^' );
-		y -= SMALLCHAR_HEIGHT;
+			SCR_DrawSmallChar( con.xadjust + (x+1)*Con_CharWidth(), y, '^' );
+		y -= Con_CharHeight();
 		rows--;
 	}
 	
@@ -712,7 +752,7 @@ void Con_DrawSolidConsole( float frac ) {
 	currentColor = 7;
 	re.SetColor( g_color_table[currentColor] );
 
-	for (i=0 ; i<rows ; i++, y -= SMALLCHAR_HEIGHT, row--)
+	for (i=0 ; i<rows ; i++, y -= Con_CharHeight(), row--)
 	{
 		if (row < 0)
 			break;
@@ -732,7 +772,7 @@ void Con_DrawSolidConsole( float frac ) {
 				currentColor = ColorIndexForNumber( text[x]>>8 );
 				re.SetColor( g_color_table[currentColor] );
 			}
-			SCR_DrawSmallChar(  con.xadjust + (x+1)*SMALLCHAR_WIDTH, y, text[x] & 0xff );
+			SCR_DrawSmallChar(  con.xadjust + (x+1)*Con_CharWidth(), y, text[x] & 0xff );
 		}
 	}
 

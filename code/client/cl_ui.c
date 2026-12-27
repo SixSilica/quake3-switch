@@ -648,6 +648,9 @@ static void CLUI_GetCDKey( char *buf, int buflen ) {
 		Com_Memcpy( buf, cl_cdkey, 16);
 		buf[16] = 0;
 	}
+	// The CD key screens only take small letters as valid, and a key read from a
+	// q3key file, such as Steam's, is in capitals
+	Q_strlwr( buf );
 #else
 	*buf = 0;
 #endif

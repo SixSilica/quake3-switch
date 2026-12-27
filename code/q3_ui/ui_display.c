@@ -43,6 +43,7 @@ DISPLAY OPTIONS MENU
 #define ID_BRIGHTNESS		14
 #define ID_SCREENSIZE		15
 #define ID_BACK				16
+#define ID_CHATSCALE		17
 
 
 typedef struct {
@@ -59,6 +60,7 @@ typedef struct {
 
 	menuslider_s	brightness;
 	menuslider_s	screensize;
+	menuslider_s	chatscale;
 
 	menubitmap_s	back;
 } displayOptionsInfo_t;
@@ -101,6 +103,10 @@ static void UI_DisplayOptionsMenu_Event( void* ptr, int event ) {
 	
 	case ID_SCREENSIZE:
 		trap_Cvar_SetValue( "cg_viewsize", displayOptionsInfo.screensize.curvalue * 10 );
+		break;
+
+	case ID_CHATSCALE:
+		trap_Cvar_SetValue( "con_scale", displayOptionsInfo.chatscale.curvalue );
 		break;
 
 	case ID_BACK:
@@ -213,6 +219,18 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.screensize.minvalue			= 3;
     displayOptionsInfo.screensize.maxvalue			= 10;
 
+	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.chatscale.generic.type		= MTYPE_SLIDER;
+	displayOptionsInfo.chatscale.generic.name		= "Chat Scale:";
+	displayOptionsInfo.chatscale.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.chatscale.generic.callback	= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.chatscale.generic.id			= ID_CHATSCALE;
+	displayOptionsInfo.chatscale.generic.x			= 400;
+	displayOptionsInfo.chatscale.generic.y			= y;
+	displayOptionsInfo.chatscale.minvalue			= 1;
+	displayOptionsInfo.chatscale.maxvalue			= 4;
+	displayOptionsInfo.chatscale.step				= 0.25f;
+
 	displayOptionsInfo.back.generic.type		= MTYPE_BITMAP;
 	displayOptionsInfo.back.generic.name		= ART_BACK0;
 	displayOptionsInfo.back.generic.flags		= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
@@ -233,10 +251,12 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.network );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.brightness );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.screensize );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.chatscale );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.back );
 
 	displayOptionsInfo.brightness.curvalue  = trap_Cvar_VariableValue("r_gamma") * 10;
 	displayOptionsInfo.screensize.curvalue  = trap_Cvar_VariableValue( "cg_viewsize")/10;
+	displayOptionsInfo.chatscale.curvalue   = Com_Clamp( 1, 4, trap_Cvar_VariableValue( "con_scale" ) );
 }
 
 

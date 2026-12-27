@@ -95,6 +95,10 @@ void S_OGG_CodecCloseStream(snd_stream_t *stream);
 int S_OGG_CodecReadStream(snd_stream_t *stream, int bytes, void *buffer);
 #endif // USE_CODEC_VORBIS
 
+// MP3 and FLAC codecs
+extern snd_codec_t mp3_codec;
+extern snd_codec_t flac_codec;
+
 // Ogg Opus codec
 #ifdef USE_CODEC_OPUS
 extern snd_codec_t opus_codec;
@@ -103,5 +107,11 @@ snd_stream_t *S_OggOpus_CodecOpenStream(const char *filename);
 void S_OggOpus_CodecCloseStream(snd_stream_t *stream);
 int S_OggOpus_CodecReadStream(snd_stream_t *stream, int bytes, void *buffer);
 #endif // USE_CODEC_OPUS
+
+// the user's own shuffled tracks (snd_main.c)
+qboolean S_UserMusicIsTrack( const char *filename );
+qboolean S_UserMusicPlaying( void );
+qboolean S_UserMusicAdvance( void );
+void S_UserMusicStopped( void );
 
 #endif // !_SND_CODEC_H_

@@ -52,6 +52,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #define PAGE_LOOK		4			// these go on Team Arena's own tabs
 #define PAGE_SHOOT		5
+#define PAGE_DISPLAY	6			// Setup > System > Other
 
 #define NX_TOGGLE		0
 #define NX_CHOICE		1
@@ -138,7 +139,9 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_LOOK, NX_SLIDER, "Field of View:",			"cg_fov",				1,		60, 130, 1,	NXF_FOV, NULL },
 
 	{ PAGE_SHOOT, NX_BIND,	"Weapon Wheel:",			"+weaponwheel" },
-	{ PAGE_SHOOT, NX_BIND,	"Last Weapon:",				"weaplast" }
+	{ PAGE_SHOOT, NX_BIND,	"Last Weapon:",				"weaplast" },
+
+	{ PAGE_DISPLAY, NX_SLIDER, "Chat Scale:",			"con_scale",			1,		1, 4, 0.25f,	0, NULL }
 };
 
 #define NUM_SETTINGS	( (int)ARRAY_LEN( nxSettings ) )
@@ -670,6 +673,96 @@ static void UI_NX_AddToShoot( menuDef_t *menu, float top, float bottom, float x,
 	UI_NX_AddToTab( menu, PAGE_SHOOT, "shoot", x, top + pitch * after, w, pitch, pitch, column, scale );
 }
 
+// Chat Scale goes under Screen Size on System's "Other" tab, as a copy of it
+static void UI_NX_AddChatScale( menuDef_t *menu )
+{
+	itemDef_t		*item, *size, *brightness;
+	editFieldDef_t	*edit;
+	int				i, n;
+
+	if ( !menu )
+		return;
+	for ( n = 0; n < NUM_SETTINGS && nxSettings[n].page != PAGE_DISPLAY; n++ )
+		;
+
+	size = brightness = NULL;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( UI_NX_SettingOf( item ) == n )
+			return;		// already there
+		if ( item->type != ITEM_TYPE_SLIDER || !item->cvar )
+			continue;
+		if ( !Q_stricmp( item->cvar, "cg_viewsize" ) )
+			size = item;
+		else if ( !Q_stricmp( item->cvar, "r_gamma" ) )
+			brightness = item;
+	}
+	edit = UI_Alloc( sizeof( editFieldDef_t ) );
+	item = size && edit ? UI_NX_Clone( menu, size, NULL ) : NULL;
+	if ( !item )
+		return;
+
+	memset( edit, 0, sizeof( *edit ) );
+	edit->minVal = nxSettings[n].min;
+	edit->maxVal = nxSettings[n].max;
+	edit->step = nxSettings[n].step;
+	item->typeData = edit;
+	item->special = -( NX_SPECIAL + n );
+	item->cvar = String_Alloc( UI_NX_SliderCvar( n ) );
+	item->text = String_Alloc( nxSettings[n].label );
+	item->textRect.w = item->textRect.h = 0;		// measured again
+	item->window.rectClient.y += brightness ? size->window.rectClient.y - brightness->window.rectClient.y
+		: size->window.rectClient.h;
+	UI_NX_LoadSlider( n );
+	Menu_UpdatePosition( menu );
+}
+
+// Custom User Tracks and Sounds go under the Sound settings, which close up to
+// make room for them
+static void UI_NX_AddUserAudio( menuDef_t *menu )
+{
+	static const char	*cvars[] = { "s_volume", "s_musicvolume", "s_khz", "s_doppler",
+		"s_userMusic", "s_userSounds" };
+	static const char	*labels[] = { "Custom User Tracks:", "Custom User Sounds:" };
+	itemDef_t			*rows[ARRAY_LEN( cvars )] = { NULL };
+	itemDef_t			*item;
+	float				y, pitch;
+	int					i, n;
+
+	if ( !menu )
+		return;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		for ( n = 0; item->cvar && n < ARRAY_LEN( cvars ); n++ ) {
+			if ( !Q_stricmp( item->cvar, cvars[n] ) )
+				rows[n] = item;
+		}
+	}
+	// these are not the menus we know, or they have the rows already
+	if ( !rows[0] || !rows[1] || !rows[2] || !rows[3] || rows[4] )
+		return;
+
+	// the main menu's rows are further apart than the in-match menu's
+	pitch = rows[1]->window.rectClient.y - rows[0]->window.rectClient.y > 20 ? 20 : 16;
+	y = rows[0]->window.rectClient.y - ( pitch > 16 ? 3 : 2 );
+
+	for ( n = 4; n < ARRAY_LEN( cvars ); n++ ) {
+		rows[n] = UI_NX_Clone( menu, rows[3], NULL );	// a Yes/No like Doppler
+		if ( !rows[n] )
+			return;
+		rows[n]->cvar = String_Alloc( cvars[n] );
+		rows[n]->text = String_Alloc( labels[n - 4] );
+	}
+	for ( n = 0; n < ARRAY_LEN( cvars ); n++, y += pitch ) {
+		rows[n]->window.rectClient.y = y;
+		rows[n]->window.rectClient.h = pitch;
+		if ( rows[n]->textaligny > pitch - 2 )
+			rows[n]->textaligny = pitch - 2;
+		rows[n]->textRect.w = rows[n]->textRect.h = 0;		// measured again
+	}
+	Menu_UpdatePosition( menu );
+}
+
 // the rows of the Switch screen's four tabs, and the line that explains one
 static void UI_NX_AddPages( menuDef_t *menu, const char *group, float x, float y, float w,
 	float h, float column, float scale, float helpY )
@@ -941,6 +1034,11 @@ void UI_NX_AddMenus( void )
 		UI_NX_Marker( menu );
 		Menu_UpdatePosition( menu );
 	}
+
+	UI_NX_AddChatScale( Menus_FindByName( "system_menu" ) );
+	UI_NX_AddChatScale( Menus_FindByName( "ingame_system" ) );
+	UI_NX_AddUserAudio( Menus_FindByName( "system_menu" ) );
+	UI_NX_AddUserAudio( Menus_FindByName( "ingame_system" ) );
 
 	UI_NX_AddServerMenus();
 	UI_NX_AddUnbindMenu();
@@ -1360,9 +1458,13 @@ void UI_NX_Frame( void )
 	// our sliders, wherever they are showing
 	for ( i = 0; i < menu->itemCount; i++ ) {
 		other = menu->items[i];
-		if ( other->type == ITEM_TYPE_SLIDER && UI_NX_SettingOf( other ) >= 0
-			&& ( other->window.flags & WINDOW_VISIBLE ) )
+		if ( other->type != ITEM_TYPE_SLIDER || UI_NX_SettingOf( other ) < 0 )
+			continue;
+		if ( other->window.flags & WINDOW_VISIBLE )
 			UI_NX_SyncSlider( UI_NX_SettingOf( other ) );
+		// Setup > System isn't opened through us, so keep up while it's hidden
+		else if ( nxSettings[UI_NX_SettingOf( other )].page == PAGE_DISPLAY )
+			UI_NX_LoadSlider( UI_NX_SettingOf( other ) );
 	}
 
 	page = UI_NX_PageShowing( menu );

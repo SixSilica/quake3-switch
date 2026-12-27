@@ -721,6 +721,9 @@ void UI_AddBots_Cache( void );
 void UI_AddBotsMenu( void );
 
 //
+// ui_votemenu.c
+void UI_VoteMenu( void );
+
 // ui_removebots.c
 //
 void UI_RemoveBots_Cache( void );

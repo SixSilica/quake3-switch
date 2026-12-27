@@ -1123,6 +1123,21 @@ qboolean FS_IsDemoExt(const char *filename, int namelen)
 
 /*
 ===========
+FS_IsSoundFile
+
+Loose sounds and music are only ever heard by their owner, so they are read
+even on pure servers
+===========
+*/
+static qboolean FS_IsSoundFile( const char *filename, int len )
+{
+	return FS_IsExt( filename, ".wav", len ) || FS_IsExt( filename, ".ogg", len ) ||
+		FS_IsExt( filename, ".opus", len ) || FS_IsExt( filename, ".mp3", len ) ||
+		FS_IsExt( filename, ".flac", len );
+}
+
+/*
+===========
 FS_FOpenFileReadDir
 
 Tries opening file "filename" in searchpath "search"
@@ -1340,6 +1355,7 @@ long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, fileHandle_
 			   !FS_IsExt(filename, ".menu", len) &&		// menu files
 			   !FS_IsExt(filename, ".game", len) &&		// menu files
 			   !FS_IsExt(filename, ".dat", len) &&		// for journal files
+			   !FS_IsSoundFile(filename, len) &&		// sounds and music
 			   !FS_IsDemoExt(filename, len))			// demos
 			{
 				*file = 0;
@@ -1385,6 +1401,8 @@ Used for streaming data out of either a
 separate file or a ZIP file.
 ===========
 */
+static qboolean	fs_looseOnly;	// read past the pk3s
+
 long FS_FOpenFileRead(const char *filename, fileHandle_t *file, qboolean uniqueFILE)
 {
 	searchpath_t *search;
@@ -1399,6 +1417,8 @@ long FS_FOpenFileRead(const char *filename, fileHandle_t *file, qboolean uniqueF
 	{
 		// autoexec.cfg and q3config.cfg can only be loaded outside of pk3 files.
 		if (isLocalConfig && search->pack)
+			continue;
+		if (fs_looseOnly && search->pack)
 			continue;
 
 		len = FS_FOpenFileReadDir(filename, search, file, uniqueFILE, qfalse);
@@ -2456,6 +2476,58 @@ FS_ListFiles
 */
 char **FS_ListFiles( const char *path, const char *extension, int *numfiles ) {
 	return FS_ListFilteredFiles( path, extension, NULL, numfiles, qtrue, qfalse );
+}
+
+/*
+=================
+FS_SetLooseOnly
+
+While set, only files that are not inside a pk3 are opened
+=================
+*/
+void FS_SetLooseOnly( qboolean looseOnly ) {
+	fs_looseOnly = looseOnly;
+}
+
+/*
+=================
+FS_ListLooseFiles
+
+Like FS_ListFiles for all files, but leaves the pk3s out, and also works on
+pure servers. For sounds and music, which are only heard by their owner
+=================
+*/
+char **FS_ListLooseFiles( const char *path, int *numfiles ) {
+	char			*list[MAX_FOUND_FILES];
+	char			**sysFiles, **listCopy;
+	searchpath_t	*search;
+	int				nfiles, numSysFiles, i;
+
+	nfiles = 0;
+	for ( search = fs_searchpaths; search; search = search->next ) {
+		if ( !search->dir ) {
+			continue;
+		}
+		sysFiles = Sys_ListFiles( FS_BuildOSPath( search->dir->path, search->dir->gamedir, path ),
+			"", NULL, &numSysFiles, qfalse );
+		for ( i = 0; i < numSysFiles; i++ ) {
+			nfiles = FS_AddFileToList( sysFiles[i], list, nfiles );
+		}
+		Sys_FreeFileList( sysFiles );
+	}
+
+	*numfiles = nfiles;
+	if ( !nfiles ) {
+		return NULL;
+	}
+
+	listCopy = Z_Malloc( ( nfiles + 1 ) * sizeof( *listCopy ) );
+	for ( i = 0; i < nfiles; i++ ) {
+		listCopy[i] = list[i];
+	}
+	listCopy[i] = NULL;
+
+	return listCopy;
 }
 
 /*

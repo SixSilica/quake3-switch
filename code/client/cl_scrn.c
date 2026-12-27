@@ -115,6 +115,8 @@ void SCR_DrawPic( float x, float y, float width, float height, qhandle_t hShader
 
 
 
+float scr_charStretch = 1.0f;	// makes these taller, for the chat line
+
 /*
 ** SCR_DrawChar
 ** chars are drawn at 640*480 virtual screen size
@@ -137,7 +139,7 @@ static void SCR_DrawChar( int x, int y, float size, int ch ) {
 	ax = x;
 	ay = y;
 	aw = size;
-	ah = size;
+	ah = size * scr_charStretch;
 	SCR_AdjustFrom640( &ax, &ay, &aw, &ah );
 
 	row = ch>>4;
@@ -155,7 +157,7 @@ static void SCR_DrawChar( int x, int y, float size, int ch ) {
 
 /*
 ** SCR_DrawSmallChar
-** small chars are drawn at native screen resolution
+** small chars are drawn at native screen resolution, times con_scale
 */
 void SCR_DrawSmallChar( int x, int y, int ch ) {
 	int row, col;
@@ -168,7 +170,7 @@ void SCR_DrawSmallChar( int x, int y, int ch ) {
 		return;
 	}
 
-	if ( y < -SMALLCHAR_HEIGHT ) {
+	if ( y < -Con_CharHeight() ) {
 		return;
 	}
 
@@ -179,7 +181,7 @@ void SCR_DrawSmallChar( int x, int y, int ch ) {
 	fcol = col*0.0625;
 	size = 0.0625;
 
-	re.DrawStretchPic( x, y, SMALLCHAR_WIDTH, SMALLCHAR_HEIGHT,
+	re.DrawStretchPic( x, y, Con_CharWidth(), Con_CharHeight(),
 					   fcol, frow, 
 					   fcol + size, frow + size, 
 					   cls.charSetShader );
@@ -287,7 +289,7 @@ void SCR_DrawSmallStringExt( int x, int y, const char *string, float *setColor, 
 			}
 		}
 		SCR_DrawSmallChar( xx, y, *s );
-		xx += SMALLCHAR_WIDTH;
+		xx += Con_CharWidth();
 		s++;
 	}
 	re.SetColor( NULL );
@@ -664,7 +666,8 @@ static void SCR_DrawWeaponWheel( void ) {
 	const char	*name = NULL;
 	vec4_t	tint;
 	float	unit, midX, midY, x, y, angle, size, ring, fit;
-	int		i, count, weapon, owned, choice, shown;
+	int		i, j, count, weapon, owned, choice, shown, held;
+	const qboolean	urt = !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
 
 	if ( !CL_WeaponWheelOpen() ) {
 		return;
@@ -674,11 +677,16 @@ static void SCR_DrawWeaponWheel( void ) {
 	midY = cls.glconfig.vidHeight * 0.5f;
 	ring = 215.0f * unit;
 	owned = CL_OwnedWeapons();
+	held = ps->weapon;
+	// Urban Terror's ps.weapon is which of the carried weapons is in hand
+	if ( urt ) {
+		held = ( ps->weapon >= 0 && ps->weapon < MAX_POWERUPS ) ? ps->powerups[ps->weapon] & 0xff : WP_NONE;
+	}
 	choice = CL_WeaponWheelChoice();
 	count = CL_WheelWeapons( weapons );
 	// slots shrink when a mod has more weapons than fit full size
 	fit = count > 12 ? 12.0f / count : 1.0f;
-	shown = choice ? choice : ps->weapon;
+	shown = choice ? choice : held;
 
 	SCR_DrawWheelDisc( midX, midY, ring + 70.0f * unit, ring - 70.0f * unit, back );
 
@@ -693,13 +701,42 @@ static void SCR_DrawWeaponWheel( void ) {
 		}
 		if ( choice == weapon ) {
 			SCR_DrawWheelDisc( x, y, 54.0f * unit * fit, 0, picked );
-		} else if ( ps->weapon == weapon ) {
+		} else if ( held == weapon ) {
 			SCR_DrawWheelDisc( x, y, 54.0f * unit * fit, 48.0f * unit * fit, inHand );
 		}
 		SCR_DrawWheelDisc( x, y, 48.0f * unit * fit, 0, slot );
 
-		// faint if you don't have it, half if it is out of ammo
 		tint[0] = tint[1] = tint[2] = tint[3] = 1.0f;
+		if ( urt ) {
+			// each carried weapon has its number, rounds, fire mode and spare
+			// magazines in one of ps.powerups, a byte to each
+			const char	*kind = weapons[i]->classname;
+			int			rounds = 0, mags = 0;
+
+			for ( j = 0; j < MAX_POWERUPS; j++ ) {
+				if ( ( ps->powerups[j] & 0xff ) == weapon ) {
+					rounds = ( ps->powerups[j] >> 8 ) & 0xff;
+					mags = ( ps->powerups[j] >> 24 ) & 0xff;
+					break;
+				}
+			}
+			if ( !rounds && !mags ) {
+				tint[3] = 0.45f;
+			}
+			// its pictures are twice as wide as they are tall
+			size = ( choice == weapon ? 100.0f : 84.0f ) * unit * fit;
+			re.SetColor( tint );
+			re.DrawStretchPic( x - size * 0.5f, y - size * 0.35f, size, size * 0.5f, 0, 0, 1, 1,
+				re.RegisterShaderNoMip( weapons[i]->icon ) );
+			if ( Q_stristr( kind, "knife" ) || Q_stristr( kind, "grenade" ) ) {
+				SCR_DrawWheelText( va( "%i", rounds ), x, y + 22.0f * unit * fit, 14.0f * unit * fit, white );
+			} else if ( !Q_stristr( kind, "bomb" ) ) {
+				SCR_DrawWheelText( va( "%i|%i", rounds, mags ), x, y + 22.0f * unit * fit, 14.0f * unit * fit, white );
+			}
+			continue;
+		}
+
+		// faint if you don't have it, half if it is out of ammo
 		if ( !( owned & ( 1 << weapon ) ) ) {
 			tint[3] = 0.15f;
 		} else if ( !ps->ammo[weapon] ) {

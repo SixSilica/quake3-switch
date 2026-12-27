@@ -3882,6 +3882,16 @@ void Item_Slider_Paint(itemDef_t *item) {
 
 	x = Item_Slider_ThumbPosition(item);
 	DC->drawHandlePic( x - (SLIDER_THUMB_WIDTH / 2), y - 2, SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT, DC->Assets.sliderThumb );
+
+	// one with quarter steps is a multiplier, and says which: 1x, 1.25x
+	if (item->typeData && ((editFieldDef_t *)item->typeData)->step == 0.25f) {
+		static const char	*formats[4] = { "%dx", "%d.25x", "%d.5x", "%d.75x" };
+		const int			quarters = (int)(DC->getCVarValue(item->cvar) * 4 + 0.5f);
+
+		x = item->text ? item->textRect.x + item->textRect.w + 8 : item->window.rect.x;
+		DC->drawText(x + SLIDER_WIDTH + 10, item->textRect.y, item->textscale, newColor,
+			va((char *)formats[quarters & 3], quarters / 4), 0, 0, item->textStyle);
+	}
 }
 
 void Item_Bind_Paint(itemDef_t *item) {

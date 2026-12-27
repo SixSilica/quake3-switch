@@ -46,6 +46,8 @@ SOUND OPTIONS MENU
 //#define ID_A3D				17
 //Sago: Here I do some stuff!
 #define ID_OPENAL			18
+#define ID_USERTRACKS		20
+#define ID_USERSOUNDS		21
 #define ID_BACK				19
 
 
@@ -70,6 +72,8 @@ typedef struct {
 	menulist_s			quality;
 //	menuradiobutton_s	a3d;
 	menuradiobutton_s	openal;
+	menuradiobutton_s	userTracks;
+	menuradiobutton_s	userSounds;
 
 	menubitmap_s		back;
 } soundOptionsInfo_t;
@@ -146,6 +150,16 @@ static void UI_SoundOptionsMenu_Event( void* ptr, int event ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, "s_useopenal 0\n" );
 		}
 		soundOptionsInfo.openal.curvalue = (int)trap_Cvar_VariableValue( "s_useopenal" );
+		break;
+
+	case ID_USERTRACKS:
+		trap_Cvar_SetValue( "s_userMusic", soundOptionsInfo.userTracks.curvalue );
+		break;
+
+	case ID_USERSOUNDS:
+		// the engine restarts the sound system to load everything again
+		trap_Cvar_SetValue( "s_userSounds", soundOptionsInfo.userSounds.curvalue );
+		UI_ForceMenuOff();
 		break;
 
 	case ID_BACK:
@@ -283,6 +297,24 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	soundOptionsInfo.openal.generic.x				= 400;
 	soundOptionsInfo.openal.generic.y				= y;
 
+	y += BIGCHAR_HEIGHT+2;
+	soundOptionsInfo.userTracks.generic.type		= MTYPE_RADIOBUTTON;
+	soundOptionsInfo.userTracks.generic.name		= "Custom User Tracks:";
+	soundOptionsInfo.userTracks.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	soundOptionsInfo.userTracks.generic.callback	= UI_SoundOptionsMenu_Event;
+	soundOptionsInfo.userTracks.generic.id			= ID_USERTRACKS;
+	soundOptionsInfo.userTracks.generic.x			= 400;
+	soundOptionsInfo.userTracks.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
+	soundOptionsInfo.userSounds.generic.type		= MTYPE_RADIOBUTTON;
+	soundOptionsInfo.userSounds.generic.name		= "Custom User Sounds:";
+	soundOptionsInfo.userSounds.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	soundOptionsInfo.userSounds.generic.callback	= UI_SoundOptionsMenu_Event;
+	soundOptionsInfo.userSounds.generic.id			= ID_USERSOUNDS;
+	soundOptionsInfo.userSounds.generic.x			= 400;
+	soundOptionsInfo.userSounds.generic.y			= y;
+
 	soundOptionsInfo.back.generic.type			= MTYPE_BITMAP;
 	soundOptionsInfo.back.generic.name			= ART_BACK0;
 	soundOptionsInfo.back.generic.flags			= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
@@ -306,6 +338,8 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.quality );
 //	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.a3d );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.openal );
+	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.userTracks );
+	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.userSounds );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.back );
 
 	soundOptionsInfo.sfxvolume.curvalue = trap_Cvar_VariableValue( "s_volume" ) * 10;
@@ -313,6 +347,8 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	soundOptionsInfo.quality.curvalue = !trap_Cvar_VariableValue( "s_compression" );
 //	soundOptionsInfo.a3d.curvalue = (int)trap_Cvar_VariableValue( "s_usingA3D" );
 	soundOptionsInfo.openal.curvalue = (int)trap_Cvar_VariableValue( "s_useopenal" );
+	soundOptionsInfo.userTracks.curvalue = trap_Cvar_VariableValue( "s_userMusic" ) != 0;
+	soundOptionsInfo.userSounds.curvalue = trap_Cvar_VariableValue( "s_userSounds" ) != 0;
 }
 
 

@@ -3,7 +3,7 @@
 [![Build](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSixSilica%2Fquake3-switch%2Fbadges%2Fbuild.json)](https://github.com/SixSilica/quake3-switch/actions/workflows/build-nx.yml)
 [![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch?color=blue)](https://github.com/SixSilica/quake3-switch/releases/latest)
 
-A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble and crash fixes. Supports Team Arena and OpenArena. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
+A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble and crash fixes. Supports Team Arena, OpenArena and Urban Terror. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
 
 Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
@@ -11,7 +11,7 @@ Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
 1. On your SD card, create the folder `sd:/switch/quake3`.
 2. Extract `ioquake3nx.zip` into that folder.
-3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. If you have Team Arena and/or OpenArena, copy `missionpack` and `baseoa` alongside it.
+3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. If you have Team Arena and/or OpenArena, copy `missionpack` and `baseoa` alongside it (and `q3ut4` for [Urban Terror](#urban-terror)).
 4. If you have issues, delete `q3config.cfg` (back up its `g_sp*` lines first to keep single-player progress).
 5. Launch it from the Homebrew Menu or from a forwarder.
 
@@ -28,10 +28,7 @@ sd:/switch/quake3/
 │   ├── pak0.pk3
 │   ├── ...
 │   └── vm/ui.qvm
-└── baseoa/             (optional)
-    ├── pak0.pk3
-    ├── ...
-    └── vm/ui.qvm
+└── ...
 ```
 
 ## Features
@@ -46,9 +43,18 @@ sd:/switch/quake3/
 - **Joy-Con pointer:** Move the menu cursor like a Wii Remote. Toggle with `R` in menus.
 - **Controller improvements:** Joy-Con SL/SR binds, rumble, straighter walking (stops you from drifting off ledges).
 - **Automatic resolution:** 720p handheld, 1080p docked.
+- **Custom music and sounds:** Play your own WAV, OGG, Opus, MP3 and FLAC files.
+- **Chat scale:** Larger console and message text.
 - Crash fixes and upstream ioquake3 fixes.
 
-Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between the three games; binds are per game.
+Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between the three games; binds are per game. In mods with their own menus, press `−` in a menu for the Switch settings.
+
+## Custom music and sounds
+
+Both are off by default. Turn them on in Setup > System > Sound.
+
+- **Custom User Tracks:** Put your music in `baseq3/music/`. It is shuffled in place of the game's music.
+- **Custom User Sounds:** Give a file the same folder and name as the game sound it replaces (outside any `.pk3`), for example `baseq3/sound/weapons/rocket/rocklf1a.mp3`.
 
 ## Default controls (in game)
 
@@ -116,6 +122,7 @@ Open and close the console with `Y`. `D-pad down` to open it in a match.
 | `togglepointer` | `R` (in menus) | Toggles the Joy-Con pointer |
 | `showosk` | `L` (in menus and console) | Opens the on-screen keyboard |
 | `nx_padbinds force` | | Re-binds controller keys you have unbound |
+| `nx_settings` | `−` (in mod menus) | Opens the Switch settings for mods with their own menus |
 | `copytoclipboard <text>` | | Copies text for the game's "paste" button |
 | `rumbletest [damage]` | | Plays the damage rumble, for example `rumbletest 50` |
 
@@ -172,6 +179,9 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_twist_angle` | `30` | Twist needed, degrees (negative flips, `0` = off) |
 | `in_twist_debug` | `0` | `1` prints the twist angle |
 | `in_flick_speed_left` / `_right` | `300` / `420` | Flick speed needed (lower = more sensitive) |
+| `con_scale` | `1` | Console and message text size, 1 to 4 (not in Urban Terror) |
+| `s_userMusic` | `0` | `1` plays your own music |
+| `s_userSounds` | `0` | `1` uses your own sounds |
 | `cg_fov` | `90` | Field of view |
 | `cg_zoomfov` | `22.5` | Zoomed field of view (lower = more zoom) |
 | `in_touchBias` | `1` | Set to `0` if touch taps land off to one side |

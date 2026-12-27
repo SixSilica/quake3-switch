@@ -100,13 +100,177 @@ void S_StartLocalSound( sfxHandle_t sfx, int channelNum )
 }
 
 /*
+=================================================================
+
+The user's own music: the files in the music folder that are not inside a pk3,
+shuffled, in place of the game's music
+
+=================================================================
+*/
+#define MAX_USER_TRACKS		4096
+
+static cvar_t		*s_userMusic;
+static cvar_t		*s_userSounds;
+
+static char			**userFiles;
+static int			userOrder[MAX_USER_TRACKS];
+static int			numUserTracks, nextUserTrack;
+static char			userTrack[MAX_OSPATH];		// the one last picked
+static qboolean		userPlaying;
+static char			gameIntro[MAX_QPATH], gameLoop[MAX_QPATH];	// what the game asked for
+
+static void S_UserMusicFree( void )
+{
+	if( userFiles )
+		FS_FreeFileList( userFiles );
+	userFiles = NULL;
+	numUserTracks = nextUserTrack = 0;
+}
+
+// lists the folder again, so new files are found, and shuffles it
+static void S_UserMusicShuffle( void )
+{
+	unsigned int	random;
+	int				i, j, swap;
+
+	S_UserMusicFree();
+	userFiles = FS_ListLooseFiles( "music", &numUserTracks );
+	if( numUserTracks > MAX_USER_TRACKS )
+		numUserTracks = MAX_USER_TRACKS;
+
+	for( i = 0; i < numUserTracks; i++ )
+		userOrder[i] = i;
+
+	for( i = numUserTracks - 1; i > 0; i-- )
+	{
+		Com_RandomBytes( (byte *)&random, sizeof( random ) );
+		j = random % ( i + 1 );
+		swap = userOrder[i];
+		userOrder[i] = userOrder[j];
+		userOrder[j] = swap;
+	}
+
+	// don't let a new round open with the track that ended the last
+	if( numUserTracks > 1 && !strncmp( userTrack, "music/", 6 )
+		&& !strcmp( userFiles[userOrder[0]], userTrack + 6 ) )
+	{
+		swap = userOrder[0];
+		userOrder[0] = userOrder[numUserTracks - 1];
+		userOrder[numUserTracks - 1] = swap;
+	}
+}
+
+// the next track that can be played, or NULL
+static const char *S_UserMusicPick( void )
+{
+	snd_stream_t	*stream;
+	int				tries;
+
+	if( nextUserTrack >= numUserTracks )
+		S_UserMusicShuffle();
+
+	for( tries = numUserTracks; tries > 0; tries-- )
+	{
+		if( nextUserTrack >= numUserTracks )
+			S_UserMusicShuffle();
+		if( !numUserTracks )
+			break;
+
+		Com_sprintf( userTrack, sizeof( userTrack ), "music/%s",
+			userFiles[userOrder[nextUserTrack++]] );
+
+		stream = S_CodecOpenStream( userTrack );
+		if( stream )
+		{
+			S_CodecCloseStream( stream );
+			return userTrack;
+		}
+	}
+
+	userTrack[0] = '\0';
+	return NULL;
+}
+
+qboolean S_UserMusicIsTrack( const char *filename )
+{
+	return userTrack[0] && !strcmp( filename, userTrack );
+}
+
+qboolean S_UserMusicPlaying( void )
+{
+	return userPlaying;
+}
+
+void S_UserMusicStopped( void )
+{
+	userPlaying = qfalse;
+}
+
+// starts the next track, or returns qfalse if there is none
+qboolean S_UserMusicAdvance( void )
+{
+	const char *track;
+
+	if( !si.StartBackgroundTrack )
+		return qfalse;
+
+	track = S_UserMusicPick();
+	if( !track )
+		return qfalse;
+
+	Com_DPrintf( "Custom track: %s\n", track );
+	si.StartBackgroundTrack( track, NULL );
+	userPlaying = qtrue;
+	return qtrue;
+}
+
+// follows the two settings when they change
+static void S_UserAudioUpdate( void )
+{
+	if( s_userSounds->modified )
+	{
+		// every sound has to be loaded again
+		s_userSounds->modified = qfalse;
+		Cbuf_AddText( "snd_restart\n" );
+	}
+
+	if( !s_userMusic->modified )
+		return;
+	s_userMusic->modified = qfalse;
+
+	if( s_userMusic->integer )
+	{
+		if( clc.state == CA_ACTIVE && !userPlaying )
+			S_UserMusicAdvance();
+	}
+	else if( userPlaying )
+	{
+		userPlaying = qfalse;
+		if( si.StopBackgroundTrack )
+			si.StopBackgroundTrack();
+		if( clc.state == CA_ACTIVE && si.StartBackgroundTrack )
+			si.StartBackgroundTrack( gameIntro, gameLoop );
+	}
+}
+
+/*
 =================
 S_StartBackgroundTrack
+
+The game's music, from the maps and the menus
 =================
 */
 void S_StartBackgroundTrack( const char *intro, const char *loop )
 {
 	if( si.StartBackgroundTrack ) {
+		Q_strncpyz( gameIntro, intro ? intro : "", sizeof( gameIntro ) );
+		Q_strncpyz( gameLoop, loop ? loop : "", sizeof( gameLoop ) );
+
+		// a custom track carries on through map restarts and the like
+		if( s_userMusic->integer && ( userPlaying || S_UserMusicAdvance() ) )
+			return;
+
+		userPlaying = qfalse;
 		si.StartBackgroundTrack( intro, loop );
 	}
 }
@@ -118,6 +282,13 @@ S_StopBackgroundTrack
 */
 void S_StopBackgroundTrack( void )
 {
+	// Team Arena's menus stop the music and start it again, as you move around
+	// them, which mustn't cut a custom track short
+	if( userPlaying && s_userMusic->integer ) {
+		gameIntro[0] = gameLoop[0] = '\0';
+		return;
+	}
+
 	if( si.StopBackgroundTrack ) {
 		si.StopBackgroundTrack( );
 	}
@@ -249,6 +420,7 @@ void S_Update( void )
 	}
 	
 	if( si.Update ) {
+		S_UserAudioUpdate();
 		si.Update( );
 	}
 }
@@ -437,6 +609,9 @@ void S_Music_f( void ) {
 
 	c = Cmd_Argc();
 
+	// a track asked for by name takes over from the shuffle
+	userPlaying = qfalse;
+
 	if ( c == 2 ) {
 		si.StartBackgroundTrack( Cmd_Argv(1), NULL );
 	} else if ( c == 3 ) {
@@ -490,6 +665,11 @@ void S_Init( void )
 	} else {
 
 		S_CodecInit( );
+
+		s_userMusic = Cvar_Get( "s_userMusic", "0", CVAR_ARCHIVE );
+		s_userMusic->modified = qfalse;
+		s_userSounds = Cvar_Get( "s_userSounds", "0", CVAR_ARCHIVE );
+		gameIntro[0] = gameLoop[0] = '\0';
 
 		Cmd_AddCommand( "play", S_Play_f );
 		Cmd_AddCommand( "music", S_Music_f );
@@ -545,6 +725,8 @@ void S_Shutdown( void )
 	Cmd_RemoveCommand( "s_stop" );
 	Cmd_RemoveCommand( "s_info" );
 
+	S_UserMusicFree( );
+	userPlaying = qfalse;
 	S_CodecShutdown( );
 }
 

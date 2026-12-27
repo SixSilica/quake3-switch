@@ -1856,13 +1856,30 @@ void CL_ResetWeapons( void ) {
 CL_WheelWeapons
 
 The weapons the wheel has slots for: the usual nine, and any others that are on
-this map or have been held on it, so slots stay where they are
+this map or have been held on it, so slots stay where they are. Urban Terror has
+far too many for that, so its wheel is what you are carrying
 =================
 */
 int CL_WheelWeapons( const clWeapon_t *list[MAX_WEAPONS] ) {
 	const clWeapon_t	*all;
 	const int			num = CL_GameWeapons( &all );
 	int					i, count = 0;
+
+	if ( CL_IsUrT() ) {
+		int			numbers[MAX_POWERUPS];
+		const int	held = CL_UrTWeapons( &cl.snap.ps, numbers );
+		int			slot;
+
+		for ( slot = 0; slot < held && count < MAX_WEAPONS; slot++ ) {
+			for ( i = 0; i < num; i++ ) {
+				if ( all[i].number == numbers[slot] ) {
+					list[count++] = &all[i];
+					break;
+				}
+			}
+		}
+		return count;
+	}
 
 	for ( i = 0; i < num && count < MAX_WEAPONS; i++ ) {
 		if ( all[i].number <= WP_BFG || all[i].onMap || ( weaponsSeen & ( 1 << all[i].number ) ) ) {
@@ -2166,8 +2183,7 @@ void CL_WeaponBarFrame( void ) {
 }
 
 static void IN_WheelDown( void ) {
-	// (the wheel is laid out for Quake 3's weapons, not Urban Terror's)
-	if ( CL_CanUseWeapons() && !CL_IsUrT() ) {
+	if ( CL_CanUseWeapons() ) {
 		wheelOpen = qtrue;
 		wheelChoice = 0;
 		wheelGyroX = wheelGyroY = 0.0f;
@@ -2179,7 +2195,10 @@ static void IN_WheelUp( void ) {
 		return;
 	}
 	wheelOpen = qfalse;
-	CL_SelectWeapon( wheelChoice );
+	// asking Urban Terror for the weapon already chosen does more than nothing
+	if ( !CL_IsUrT() || wheelChoice != cl.cgameUserCmdValue ) {
+		CL_SelectWeapon( wheelChoice );
+	}
 }
 
 // gyro aiming for as long as the button is held, without touching the setting

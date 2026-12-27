@@ -49,6 +49,8 @@ SOUND OPTIONS MENU
 //#define ID_A3D				18
 #define ID_BACK				19
 #define ID_APPLY			20
+#define ID_USERTRACKS		21
+#define ID_USERSOUNDS		22
 
 #define DEFAULT_SDL_SND_SPEED 22050
 
@@ -79,6 +81,8 @@ typedef struct {
 	menuslider_s		musicvolume;
 	menulist_s  		soundSystem;
 	menulist_s			quality;
+	menuradiobutton_s	userTracks;
+	menuradiobutton_s	userSounds;
 //	menuradiobutton_s	a3d;
 
 	menubitmap_s		back;
@@ -88,6 +92,8 @@ typedef struct {
 	float				musicvolume_original;
 	int					soundSystem_original;
 	int					quality_original;
+	int					userTracks_original;
+	int					userSounds_original;
 } soundOptionsInfo_t;
 
 static soundOptionsInfo_t	soundOptionsInfo;
@@ -143,8 +149,12 @@ static void UI_SoundOptionsMenu_Event( void* ptr, int event ) {
 		trap_Cvar_SetValue( "s_musicvolume", soundOptionsInfo.musicvolume.curvalue / 10 );
 		soundOptionsInfo.musicvolume_original = soundOptionsInfo.musicvolume.curvalue;
 
+		trap_Cvar_SetValue( "s_userMusic", soundOptionsInfo.userTracks.curvalue );
+		soundOptionsInfo.userTracks_original = soundOptionsInfo.userTracks.curvalue;
+
 		// Check if something changed that requires the sound system to be restarted.
-		if (soundOptionsInfo.quality_original != soundOptionsInfo.quality.curvalue
+		if (soundOptionsInfo.userSounds_original != soundOptionsInfo.userSounds.curvalue
+			|| soundOptionsInfo.quality_original != soundOptionsInfo.quality.curvalue
 			|| soundOptionsInfo.soundSystem_original != soundOptionsInfo.soundSystem.curvalue)
 		{
 			int speed;
@@ -165,6 +175,9 @@ static void UI_SoundOptionsMenu_Event( void* ptr, int event ) {
 
 			if (speed == DEFAULT_SDL_SND_SPEED)
 				speed = 0;
+
+			trap_Cvar_SetValue( "s_userSounds", soundOptionsInfo.userSounds.curvalue );
+			soundOptionsInfo.userSounds_original = soundOptionsInfo.userSounds.curvalue;
 
 			trap_Cvar_SetValue( "s_sdlSpeed", speed );
 			soundOptionsInfo.quality_original = soundOptionsInfo.quality.curvalue;
@@ -210,6 +223,11 @@ static void SoundOptions_UpdateMenuItems( void )
 		soundOptionsInfo.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
 	if ( soundOptionsInfo.quality_original != soundOptionsInfo.quality.curvalue )
+	{
+		soundOptionsInfo.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
+	}
+	if ( soundOptionsInfo.userTracks_original != soundOptionsInfo.userTracks.curvalue
+		|| soundOptionsInfo.userSounds_original != soundOptionsInfo.userSounds.curvalue )
 	{
 		soundOptionsInfo.apply.generic.flags &= ~(QMF_HIDDEN|QMF_INACTIVE);
 	}
@@ -350,6 +368,22 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	soundOptionsInfo.quality.generic.y			= y;
 	soundOptionsInfo.quality.itemnames			= quality_items;
 
+	y += BIGCHAR_HEIGHT+2;
+	soundOptionsInfo.userTracks.generic.type		= MTYPE_RADIOBUTTON;
+	soundOptionsInfo.userTracks.generic.name		= "Custom User Tracks:";
+	soundOptionsInfo.userTracks.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	soundOptionsInfo.userTracks.generic.id			= ID_USERTRACKS;
+	soundOptionsInfo.userTracks.generic.x			= 400;
+	soundOptionsInfo.userTracks.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
+	soundOptionsInfo.userSounds.generic.type		= MTYPE_RADIOBUTTON;
+	soundOptionsInfo.userSounds.generic.name		= "Custom User Sounds:";
+	soundOptionsInfo.userSounds.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	soundOptionsInfo.userSounds.generic.id			= ID_USERSOUNDS;
+	soundOptionsInfo.userSounds.generic.x			= 400;
+	soundOptionsInfo.userSounds.generic.y			= y;
+
 /*
 	y += BIGCHAR_HEIGHT+2;
 	soundOptionsInfo.a3d.generic.type			= MTYPE_RADIOBUTTON;
@@ -393,6 +427,8 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.musicvolume );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.soundSystem );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.quality );
+	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.userTracks );
+	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.userSounds );
 //	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.a3d );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.back );
 	Menu_AddItem( &soundOptionsInfo.menu, ( void * ) &soundOptionsInfo.apply );
@@ -418,6 +454,9 @@ static void UI_SoundOptionsMenu_Init( void ) {
 	else // 44100
 		soundOptionsInfo.quality_original = 2;
 	soundOptionsInfo.quality.curvalue = soundOptionsInfo.quality_original;
+
+	soundOptionsInfo.userTracks.curvalue = soundOptionsInfo.userTracks_original = trap_Cvar_VariableValue( "s_userMusic" ) != 0;
+	soundOptionsInfo.userSounds.curvalue = soundOptionsInfo.userSounds_original = trap_Cvar_VariableValue( "s_userSounds" ) != 0;
 
 //	soundOptionsInfo.a3d.curvalue = (int)trap_Cvar_VariableValue( "s_usingA3D" );
 }

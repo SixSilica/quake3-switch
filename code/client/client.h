@@ -657,6 +657,9 @@ void	SCR_DrawBigString( int x, int y, const char *s, float alpha, qboolean noCol
 void	SCR_DrawBigStringColor( int x, int y, const char *s, vec4_t color, qboolean noColorEscape );	// ignores embedded color control characters
 void	SCR_DrawSmallStringExt( int x, int y, const char *string, float *setColor, qboolean forceColor, qboolean noColorEscape );
 void	SCR_DrawSmallChar( int x, int y, int ch );
+extern float	scr_charStretch;	// height of big chars, 1 is normal
+int		Con_CharWidth( void );		// a small char's size in pixels, with con_scale
+int		Con_CharHeight( void );
 
 
 //

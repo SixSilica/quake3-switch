@@ -26,6 +26,99 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 static snd_codec_t *codecs;
 
+// what the folders hold, listed once each until the sound system restarts
+#define MAX_LOOSE_DIRS	128
+
+typedef struct {
+	char	dir[MAX_QPATH];
+	char	**files;
+	int		numFiles;
+} looseDir_t;
+
+static looseDir_t	looseDirs[MAX_LOOSE_DIRS];
+static int			numLooseDirs;
+static cvar_t		*s_userSounds;
+
+/*
+=================
+S_CodecForExtension
+=================
+*/
+static snd_codec_t *S_CodecForExtension( const char *ext )
+{
+	snd_codec_t *codec;
+
+	for( codec = codecs; codec; codec = codec->next )
+	{
+		if( !Q_stricmp( ext, codec->ext ) )
+			break;
+	}
+
+	return codec;
+}
+
+/*
+=================
+S_CodecFindLoose
+
+Finds the user's own copy of a sound: a file outside of the pk3s with the same
+name, in any format
+=================
+*/
+static snd_codec_t *S_CodecFindLoose( const char *filename, char *found, int foundSize )
+{
+	looseDir_t	*dir, spare;
+	snd_codec_t	*codec, *match = NULL;
+	char		path[ MAX_QPATH ], name[ MAX_OSPATH ], wanted[ MAX_OSPATH ];
+	char		*slash;
+	int			i;
+
+	Q_strncpyz( path, filename, sizeof( path ) );
+	slash = strrchr( path, '/' );
+	if( !slash )
+		return NULL;
+	*slash = '\0';
+	COM_StripExtension( slash + 1, wanted, sizeof( wanted ) );
+
+	for( i = 0; i < numLooseDirs; i++ )
+	{
+		if( !Q_stricmp( looseDirs[i].dir, path ) )
+			break;
+	}
+
+	if( i < numLooseDirs )
+		dir = &looseDirs[i];
+	else
+	{
+		dir = numLooseDirs < MAX_LOOSE_DIRS ? &looseDirs[numLooseDirs++] : &spare;
+		Q_strncpyz( dir->dir, path, sizeof( dir->dir ) );
+		dir->files = FS_ListLooseFiles( path, &dir->numFiles );
+	}
+
+	for( i = 0; i < dir->numFiles; i++ )
+	{
+		codec = S_CodecForExtension( COM_GetExtension( dir->files[i] ) );
+		if( !codec )
+			continue;
+
+		COM_StripExtension( dir->files[i], name, sizeof( name ) );
+		if( Q_stricmp( name, wanted ) )
+			continue;
+
+		match = codec;
+		Com_sprintf( found, foundSize, "%s/%s", path, dir->files[i] );
+
+		// the same format as the game's is taken first
+		if( !Q_stricmp( COM_GetExtension( filename ), codec->ext ) )
+			break;
+	}
+
+	if( dir == &spare )
+		FS_FreeFileList( spare.files );
+
+	return match;
+}
+
 /*
 =================
 S_CodecGetSound
@@ -43,6 +136,39 @@ static void *S_CodecGetSound(const char *filename, snd_info_t *info)
 	const char	*ext;
 	char		altName[ MAX_QPATH ];
 	void		*rtn = NULL;
+	char		looseName[ MAX_OSPATH ];
+
+	// a shuffled track of the user's is opened as it is: its name can be longer
+	// than a game file's, and can also be one that a pk3 has
+	if( !info && S_UserMusicIsTrack( filename ) )
+	{
+		codec = S_CodecForExtension( COM_GetExtension( filename ) );
+		if( !codec )
+			return NULL;
+
+		FS_SetLooseOnly( qtrue );
+		rtn = codec->open( filename );
+		FS_SetLooseOnly( qfalse );
+		return rtn;
+	}
+
+	if( s_userSounds && s_userSounds->integer )
+	{
+		codec = S_CodecFindLoose( filename, looseName, sizeof( looseName ) );
+		if( codec )
+		{
+			FS_SetLooseOnly( qtrue );
+			if( info )
+				rtn = codec->load( looseName, info );
+			else
+				rtn = codec->open( looseName );
+			FS_SetLooseOnly( qfalse );
+
+			// a file that can't be played leaves the game's own
+			if( rtn )
+				return rtn;
+		}
+	}
 
 	Q_strncpyz(localName, filename, MAX_QPATH);
 
@@ -123,6 +249,12 @@ S_CodecInit
 void S_CodecInit()
 {
 	codecs = NULL;
+	s_userSounds = Cvar_Get( "s_userSounds", "0", CVAR_ARCHIVE );
+	s_userSounds->modified = qfalse;
+
+// The last one registered is tried first, so what already worked still wins
+	S_CodecRegister(&mp3_codec);
+	S_CodecRegister(&flac_codec);
 
 #ifdef USE_CODEC_OPUS
 	S_CodecRegister(&opus_codec);
@@ -143,6 +275,12 @@ S_CodecShutdown
 */
 void S_CodecShutdown()
 {
+	int i;
+
+	for( i = 0; i < numLooseDirs; i++ )
+		FS_FreeFileList( looseDirs[i].files );
+	numLooseDirs = 0;
+
 	codecs = NULL;
 }
 

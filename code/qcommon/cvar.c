@@ -949,7 +949,7 @@ void Cvar_WriteVariables(fileHandle_t f)
 // the settings about the Switch itself, which every game reads
 void Cvar_WriteShared( fileHandle_t f ) {
 	static const char *const prefixes[] = {
-		"cl_aimAssist", "in_flick", "in_gyromouse", "in_joycon", "in_pointer",
+		"cl_aimAssist", "con_scale", "in_flick", "in_gyromouse", "in_joycon", "in_pointer",
 		"in_rumble", "in_touch", "in_twist",
 		"nx_motion", "nx_turn", "nx_twist",		// defaults already moved across
 	};

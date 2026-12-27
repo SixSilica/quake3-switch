@@ -1919,7 +1919,8 @@ static ALuint musicBuffers[NUM_MUSIC_BUFFERS];
 
 static snd_stream_t *mus_stream;
 static snd_stream_t *intro_stream;
-static char s_backgroundLoop[MAX_QPATH];
+static char s_backgroundLoop[MAX_OSPATH];
+static qboolean musicTrackOver;	// one of the user's tracks has played out
 
 static byte decode_buffer[MUSIC_BUFFER_SIZE];
 
@@ -1993,6 +1994,9 @@ S_AL_StopBackgroundTrack
 static
 void S_AL_StopBackgroundTrack( void )
 {
+	S_UserMusicStopped();
+	musicTrackOver = qfalse;
+
 	if(!musicPlaying)
 		return;
 
@@ -2049,7 +2053,10 @@ void S_AL_MusicProcess(ALuint b)
 		if(intro_stream)
 			intro_stream = NULL;
 		else
+		{
 			mus_stream = S_CodecOpenStream(s_backgroundLoop);
+			musicTrackOver = S_UserMusicPlaying();
+		}
 		
 		curstream = mus_stream;
 
@@ -2177,6 +2184,16 @@ void S_AL_MusicUpdate( void )
 		qalSourceUnqueueBuffers(musicSource, 1, &b);
 		S_AL_MusicProcess(b);
 		qalSourceQueueBuffers(musicSource, 1, &b);
+	}
+
+	// The next track is started afresh, as it can be in another format, which
+	// can't join this one's queue
+	if( musicTrackOver )
+	{
+		musicTrackOver = qfalse;
+		S_UserMusicAdvance();
+		if( !musicPlaying )
+			return;
 	}
 
 	// Hitches can cause OpenAL to be starved of buffers when streaming.

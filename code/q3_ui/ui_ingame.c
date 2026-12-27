@@ -47,6 +47,7 @@ INGAME MENU
 #define ID_RESUME				18
 #define ID_TEAMORDERS			19
 #define ID_SERVERSETTINGS		20
+#define ID_VOTE					21
 
 
 typedef struct {
@@ -54,6 +55,7 @@ typedef struct {
 
 	menubitmap_s	frame;
 	menutext_s		team;
+	menutext_s		vote;
 	menutext_s		setup;
 	menutext_s		server;
 	menutext_s		serversettings;
@@ -111,6 +113,10 @@ void InGame_Event( void *ptr, int notification ) {
 	switch( ((menucommon_s*)ptr)->id ) {
 	case ID_TEAM:
 		UI_TeamMainMenu();
+		break;
+
+	case ID_VOTE:
+		UI_VoteMenu();
 		break;
 
 	case ID_SETUP:
@@ -194,6 +200,20 @@ void InGame_MenuInit( void ) {
 	s_ingame.team.string				= "START";
 	s_ingame.team.color					= color_red;
 	s_ingame.team.style					= UI_CENTER|UI_SMALLFONT;
+
+	y += INGAME_MENU_VERTICAL_SPACING;
+	s_ingame.vote.generic.type			= MTYPE_PTEXT;
+	s_ingame.vote.generic.flags			= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_ingame.vote.generic.x				= 320;
+	s_ingame.vote.generic.y				= y;
+	s_ingame.vote.generic.id			= ID_VOTE;
+	s_ingame.vote.generic.callback		= InGame_Event;
+	s_ingame.vote.string				= "VOTE";
+	s_ingame.vote.color					= color_red;
+	s_ingame.vote.style					= UI_CENTER|UI_SMALLFONT;
+	if( trap_Cvar_VariableValue( "g_gametype" ) == GT_SINGLE_PLAYER ) {
+		s_ingame.vote.generic.flags |= QMF_GRAYED;
+	}
 
 	y += INGAME_MENU_VERTICAL_SPACING;
 	s_ingame.addbots.generic.type		= MTYPE_PTEXT;
@@ -331,6 +351,7 @@ void InGame_MenuInit( void ) {
 
 	Menu_AddItem( &s_ingame.menu, &s_ingame.frame );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.team );
+	Menu_AddItem( &s_ingame.menu, &s_ingame.vote );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.addbots );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.removebots );
 	Menu_AddItem( &s_ingame.menu, &s_ingame.teamorders );

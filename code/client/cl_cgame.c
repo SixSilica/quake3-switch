@@ -396,10 +396,17 @@ watched too, so a tap finds a weapon's icon wherever the mod's HUD puts it
 #define ITEM_TYPE		36
 #define ITEM_TAG		40
 
+// Urban Terror's table is laid out differently
+#define UT_ITEM_ICON	28		// the plain white picture its weapon bar uses
+#define UT_ITEM_NAME	36
+#define UT_ITEM_TYPE	48
+#define UT_ITEM_TAG		52
+#define MAX_GAME_WEAPONS	48	// Urban Terror numbers its weapons past MAX_WEAPONS
+
 #define MAX_ICON_DRAWS	48
 #define ICON_DRAWN_MS	200		// an icon drawn this lately is still on screen
 
-static clWeapon_t	gameWeapons[MAX_WEAPONS];
+static clWeapon_t	gameWeapons[MAX_GAME_WEAPONS];
 static int			numGameWeapons;
 
 static qhandle_t	weaponShaders[MAX_WEAPONS];	// by number, as the game registers them
@@ -434,6 +441,42 @@ static int CL_ModuleInt( const byte *data, int offset ) {
 	return value;
 }
 
+static void CL_LoadUrTWeapons( const byte *data, int length ) {
+	static clWeapon_t	found[MAX_GAME_WEAPONS];
+	const char	*classname, *icon, *name;
+	int			i, number;
+
+	Com_Memset( found, 0, sizeof( found ) );
+	for ( i = 0; data && i + UT_ITEM_TAG + 4 <= length; i += 4 ) {
+		if ( CL_ModuleInt( data, i + UT_ITEM_TYPE ) != IT_WEAPON ) {
+			continue;
+		}
+		number = CL_ModuleInt( data, i + UT_ITEM_TAG );
+		if ( number <= 0 || number >= MAX_GAME_WEAPONS || found[number].number ) {
+			continue;
+		}
+		classname = CL_ModuleString( data, length, CL_ModuleInt( data, i ) );
+		if ( !classname || Q_stricmpn( classname, "ut_weapon_", 10 ) ) {
+			continue;
+		}
+		icon = CL_ModuleString( data, length, CL_ModuleInt( data, i + UT_ITEM_ICON ) );
+		name = CL_ModuleString( data, length, CL_ModuleInt( data, i + UT_ITEM_NAME ) );
+		if ( !icon || !icon[0] || !name ) {
+			continue;
+		}
+		found[number].number = number;
+		COM_StripExtension( icon, found[number].icon, sizeof( found[number].icon ) );
+		Q_strncpyz( found[number].name, name, sizeof( found[number].name ) );
+		Q_strncpyz( found[number].classname, classname, sizeof( found[number].classname ) );
+	}
+
+	for ( i = 1; i < MAX_GAME_WEAPONS; i++ ) {
+		if ( found[i].number ) {
+			gameWeapons[numGameWeapons++] = found[i];
+		}
+	}
+}
+
 static void CL_LoadGameWeapons( void ) {
 	// used when the game's own list can't be read
 	static const char *const stock[][2] = {
@@ -454,6 +497,11 @@ static void CL_LoadGameWeapons( void ) {
 	numGameWeapons = 0;
 
 	data = VM_Data( cgvm, &length );
+	if ( !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" ) ) {
+		// no stand-ins: an empty list just means an empty wheel
+		CL_LoadUrTWeapons( data, length );
+		return;
+	}
 	for ( i = 0; data && i + ITEM_SIZE <= length; i += 4 ) {
 		if ( CL_ModuleInt( data, i + ITEM_TYPE ) != IT_WEAPON ) {
 			continue;
@@ -519,7 +567,7 @@ static qhandle_t CL_NoteShader( const char *name, qhandle_t handle ) {
 
 	COM_StripExtension( name, stripped, sizeof( stripped ) );
 	for ( i = 0; i < numGameWeapons; i++ ) {
-		if ( !Q_stricmp( stripped, gameWeapons[i].icon ) ) {
+		if ( gameWeapons[i].number < MAX_WEAPONS && !Q_stricmp( stripped, gameWeapons[i].icon ) ) {
 			weaponShaders[gameWeapons[i].number] = handle;
 		}
 	}

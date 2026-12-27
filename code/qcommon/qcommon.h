@@ -627,6 +627,10 @@ char	**FS_ListFiles( const char *directory, const char *extension, int *numfiles
 
 void	FS_FreeFileList( char **list );
 
+char	**FS_ListLooseFiles( const char *directory, int *numfiles );
+void	FS_SetLooseOnly( qboolean looseOnly );
+// sounds and music of the user's own, outside of the pk3s
+
 qboolean FS_FileExists( const char *file );
 
 qboolean FS_CreatePath (char *OSPath);

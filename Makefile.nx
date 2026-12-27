@@ -32,7 +32,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE	:=	ioquake3-nx
 APP_AUTHOR	:=	fgsfds, SixSilica
-APP_VERSION	:=	0.7.0
+APP_VERSION	:=	0.8.0
 
 TARGET		:=	ioquake3nx
 BUILD		:=	build
@@ -185,6 +185,7 @@ SOURCEFILES	:= \
 	code/client/snd_codec_wav.c \
 	code/client/snd_codec_ogg.c \
 	code/client/snd_codec_opus.c \
+	code/client/snd_codec_dr.c \
 	\
 	code/client/qal.c \
 	code/client/snd_openal.c \
@@ -295,7 +296,7 @@ endef
 VERSION		:=	1.36
 DATA		:=	data
 INCLUDES	:=	
-DEFINES		+=	-DNDEBUG -DUSE_CURL -DUSE_CODEC_VORBIS -DPRODUCT_VERSION=\"$(VERSION)\" -DARCH_STRING=\"aarch64\" \
+DEFINES		+=	-DNDEBUG -DUSE_CURL -DUSE_CODEC_VORBIS -DUSE_CODEC_OPUS -DPRODUCT_VERSION=\"$(VERSION)\" -DARCH_STRING=\"aarch64\" \
 				-DBOTLIB -DNO_VM_COMPILED -DUSE_OPENAL
 EXEFS_SRC	:=	exefs_src
 #ROMFS	:=	romfs
@@ -311,6 +312,7 @@ CFLAGS	:=	-g -std=gnu11 -O3 -ffast-math -fno-strict-aliasing -fomit-frame-pointe
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__
 
 CFLAGS	+=	-I$(DEVKITPRO)/portlibs/switch/include/SDL2
+CFLAGS	+=	-I$(DEVKITPRO)/portlibs/switch/include/opus
 
 CXXFLAGS	:= $(filter-out -std=gnu11,$(CFLAGS)) -fno-rtti -fno-exceptions -std=gnu++11
 
@@ -318,7 +320,7 @@ ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
 LIBS	:=	-lopenal -lSDL2main -lSDL2 -lEGL -lglapi -ldrm_nouveau \
-		-lvorbisfile -lvorbis -logg -ljpeg -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lnx -lm -lstdc++
+		-lopusfile -lopus -lvorbisfile -lvorbis -logg -ljpeg -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lnx -lm -lstdc++
 
 # Exit-crash diagnostic build: make -f Makefile.nx NX_EXIT_LOG=1 (run clean first).
 # Wraps the shutdown calls and mirrors the console to sdmc:/OpenArenaNX_exit.log.

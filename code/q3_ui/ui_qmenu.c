@@ -716,7 +716,14 @@ static void Slider_Draw( menuslider_s *s ) {
 	UI_DrawHandlePic( (int)( x + 2*SMALLCHAR_WIDTH + (SLIDER_RANGE-1)*SMALLCHAR_WIDTH* s->range ) - 2, y - 2, 12, 20, button );
 
 	// sliders with a step show their value next to the bar
-	if( s->step > 0 ) {
+	if( s->step == 0.25f ) {
+		// one with quarter steps is a multiplier: 1x, 1.25x
+		static const char	*formats[4] = { "%dx", "%d.25x", "%d.5x", "%d.75x" };
+		const int			quarters = (int)( s->curvalue * 4 + 0.5f );
+
+		UI_DrawString( x + (SLIDER_RANGE+4)*SMALLCHAR_WIDTH, y, va( (char *)formats[quarters & 3], quarters / 4 ), UI_LEFT|UI_SMALLFONT, color );
+	}
+	else if( s->step > 0 ) {
 		UI_DrawString( x + (SLIDER_RANGE+4)*SMALLCHAR_WIDTH, y, va( "%d", (int)( s->curvalue < 0 ? s->curvalue - 0.5f : s->curvalue + 0.5f ) ), UI_LEFT|UI_SMALLFONT, color );
 	}
 }

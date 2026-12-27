@@ -96,7 +96,9 @@ static int UI_CDKeyMenu_PreValidateKey( const char *key ) {
 	}
 
 	while( ( ch = *key++ ) ) {
-		switch( ch ) {
+		// capitals are as good: keys are printed in them, and one that was
+		// pasted or read from a file keeps them
+		switch( tolower( ch ) ) {
 		case '2':
 		case '3':
 		case '7':

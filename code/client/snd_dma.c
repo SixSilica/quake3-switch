@@ -38,7 +38,7 @@ void S_Base_StopAllSounds(void);
 void S_Base_StopBackgroundTrack( void );
 
 snd_stream_t	*s_backgroundStream = NULL;
-static char		s_backgroundLoop[MAX_QPATH];
+static char		s_backgroundLoop[MAX_OSPATH];
 //static char		s_backgroundMusic[MAX_QPATH]; //TTimo: unused
 
 
@@ -1365,6 +1365,7 @@ S_StopBackgroundTrack
 ======================
 */
 void S_Base_StopBackgroundTrack( void ) {
+	S_UserMusicStopped();
 	if(!s_backgroundStream)
 		return;
 	S_CodecCloseStream(s_backgroundStream);
@@ -1480,6 +1481,10 @@ void S_UpdateBackgroundTrack( void ) {
 		}
 		else
 		{
+			// on to the next of the user's tracks
+			if(S_UserMusicPlaying() && S_UserMusicAdvance())
+				return;
+
 			// loop
 			if(s_backgroundLoop[0])
 			{
