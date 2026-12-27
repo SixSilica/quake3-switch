@@ -2244,6 +2244,56 @@ static void FS_FreePak(pack_t *thepak)
 
 /*
 =================
+FS_WalkPaks
+
+Calls "file" for every file in every loaded pk3 of "gamedir", a pak at a time.
+"pak" is where that pk3 is, the same pointer for all of its files.
+=================
+*/
+void FS_WalkPaks( const char *gamedir, void (*file)( const char *pak, const char *name ) )
+{
+	searchpath_t	*s;
+	int				i;
+
+	for( s = fs_searchpaths; s; s = s->next ) {
+		if( !s->pack || Q_stricmp( s->pack->pakGamename, gamedir ) ) {
+			continue;
+		}
+		for( i = 0; i < s->pack->numfiles; i++ ) {
+			if( s->pack->buildBuffer[i].name ) {
+				file( s->pack->pakFilename, s->pack->buildBuffer[i].name );
+			}
+		}
+	}
+}
+
+/*
+=================
+FS_ReleasePak
+
+Closes a pk3 and drops it from the search path, so that its file can be
+deleted. Follow with FS_Restart.
+=================
+*/
+void FS_ReleasePak( const char *pak )
+{
+	searchpath_t	**link, *s;
+
+	link = &fs_searchpaths;
+	while( ( s = *link ) != NULL ) {
+		if( s->pack && !strcmp( s->pack->pakFilename, pak ) ) {
+			*link = s->next;
+			fs_packFiles -= s->pack->numfiles;
+			FS_FreePak( s->pack );
+			Z_Free( s );
+		} else {
+			link = &s->next;
+		}
+	}
+}
+
+/*
+=================
 FS_GetZipChecksum
 
 Compares whether the given pak file matches a referenced checksum

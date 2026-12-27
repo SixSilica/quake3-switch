@@ -148,6 +148,7 @@ CL_cURL_Shutdown
 */
 void CL_cURL_Shutdown( void )
 {
+	CL_Maps_Abort();
 	CL_cURL_Cleanup();
 #ifdef USE_CURL_DLOPEN
 	if(cURLLib)

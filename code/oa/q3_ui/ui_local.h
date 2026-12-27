@@ -313,7 +313,7 @@ extern void			Menu_AdjustCursor( menuframework_s *menu, int dir );
 extern void			Menu_Draw( menuframework_s *menu );
 extern void			Menu_SliderDrag( void );
 extern qboolean		Menu_SliderHeld( void );
-extern qboolean		Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, int cols, int perPage, int total,
+extern sfxHandle_t	Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, int cols, int perPage, int total,
 							int *page, menubitmap_s *prev, menubitmap_s *next, void (*update)( void ) );
 extern void			*Menu_ItemAtCursor( menuframework_s *m );
 extern sfxHandle_t	Menu_ActivateItem( menuframework_s *s, menucommon_s* item );
@@ -508,11 +508,17 @@ extern void ArenaServers_Cache( void );
 // ui_startserver.c
 //
 extern void UI_StartServerMenu( qboolean multiplayer );
+extern void StartServer_Rescan( void );
 extern void UI_ServerSettingsMenu( void );
 extern void StartServer_Cache( void );
 extern void ServerOptions_Cache( void );
 extern void UI_BotSelectMenu( char *bot );
 extern void UI_BotSelectMenu_Cache( void );
+
+//
+// ui_maps.c
+//
+extern void UI_MapsMenu( void );
 
 //
 // ui_serverinfo.c
@@ -531,11 +537,13 @@ extern void DriverInfo_Cache( void );
 // ui_votemenu.c
 //
 extern void UI_VoteMenuMenu( void );
+extern void UI_VoteAsk( const char *command, const char *what, int menus );
 
 //
 // ui_votemenu_fraglimit.c
 //
 extern void UI_VoteFraglimitMenu( void );
+extern void UI_VoteLimitMenu( char *title, char *command, char *minKey, char *maxKey, char *unit );
 
 //
 // ui_votemenu_timelimit.c

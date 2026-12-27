@@ -114,9 +114,15 @@ static void VoteKickMenu_Event( void* ptr, int event )
                 }
                 if(!s_votemenu_kick.selected)
                     return;
-                trap_Cmd_ExecuteText( EXEC_APPEND, va("callvote clientkick %d",s_votemenu_kick.players_profiles[(s_votemenu_kick.selected-20)+s_votemenu_kick.startIndex].id) );
-                UI_PopMenu();
-                UI_PopMenu();
+                {
+                    int who = (s_votemenu_kick.selected-20)+s_votemenu_kick.startIndex;
+                    char name[SIZE_OF_NAME];
+
+                    Q_strncpyz( name, s_votemenu_kick.players_profiles[who].name, sizeof( name ) );
+                    Q_CleanStr( name );
+                    UI_VoteAsk( va( "callvote clientkick %d", s_votemenu_kick.players_profiles[who].id ),
+                        va( "KICK: %s", name ), 2 );
+                }
                 break;
             default:
                 if( event != QM_ACTIVATED ) {

@@ -58,6 +58,7 @@ START SERVER MENU *****
 #define ID_NEXTPAGE				16
 #define ID_STARTSERVERBACK		17
 #define ID_STARTSERVERNEXT		18
+#define ID_GETMAPS				19
 
 typedef struct {
 	menuframework_s	menu;
@@ -74,6 +75,7 @@ typedef struct {
 	menubitmap_s	nextpage;
 	menubitmap_s	back;
 	menubitmap_s	next;
+	menutext_s		getmaps;
 
 	menutext_s		mapname;
 	menubitmap_s	item_null;
@@ -314,7 +316,22 @@ static void StartServer_MenuEvent( void* ptr, int event ) {
 	case ID_STARTSERVERBACK:
 		UI_PopMenu();
 		break;
+
+	case ID_GETMAPS:
+		UI_MapsMenu();
+		break;
 	}
+}
+
+/*
+=================
+StartServer_Rescan
+
+Lists the maps again, after some were installed
+=================
+*/
+void StartServer_Rescan( void ) {
+	StartServer_GametypeEvent( NULL, QM_ACTIVATED );
 }
 
 
@@ -386,24 +403,26 @@ static void StartServer_LevelshotDraw( void *self ) {
 StartServer_Key
 
 Left and right at the edges of the maps turn the page. Left on the left page
-arrow goes to Back, and right on the right one goes to Next.
+arrow goes to Get Maps, and right on the right one goes to Next.
 =================
 */
 static sfxHandle_t StartServer_Key( int key ) {
+	sfxHandle_t	sound;
 	void	*item;
 
 	item = Menu_ItemAtCursor( &s_startserver.menu );
 	if( item == &s_startserver.prevpage && ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) ) {
-		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.back );
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.getmaps );
 		return menu_move_sound;
 	}
 	if( item == &s_startserver.nextpage && ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) ) {
 		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.next );
 		return menu_move_sound;
 	}
-	if( Menu_PageKey( &s_startserver.menu, key, s_startserver.mapbuttons, MAX_MAPCOLS, MAX_MAPSPERPAGE,
-		s_startserver.nummaps, &s_startserver.page, NULL, NULL, StartServer_Update ) ) {
-		return menu_move_sound;
+	sound = Menu_PageKey( &s_startserver.menu, key, s_startserver.mapbuttons, MAX_MAPCOLS, MAX_MAPSPERPAGE,
+		s_startserver.nummaps, &s_startserver.page, NULL, NULL, StartServer_Update );
+	if( sound ) {
+		return sound;
 	}
 	return Menu_DefaultKey( &s_startserver.menu, key );
 }
@@ -550,6 +569,16 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.next.height  		    = 64;
 	s_startserver.next.focuspic         = GAMESERVER_NEXT1;
 
+	s_startserver.getmaps.generic.type		= MTYPE_PTEXT;
+	s_startserver.getmaps.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_startserver.getmaps.generic.callback	= StartServer_MenuEvent;
+	s_startserver.getmaps.generic.id		= ID_GETMAPS;
+	s_startserver.getmaps.generic.x			= 204;
+	s_startserver.getmaps.generic.y			= 404;
+	s_startserver.getmaps.string			= "GET MAPS";
+	s_startserver.getmaps.color				= color_red;
+	s_startserver.getmaps.style				= UI_CENTER|UI_SMALLFONT;
+
 	s_startserver.item_null.generic.type	= MTYPE_BITMAP;
 	s_startserver.item_null.generic.flags	= QMF_LEFT_JUSTIFY|QMF_MOUSEONLY|QMF_SILENT;
 	s_startserver.item_null.generic.x		= 0;
@@ -572,6 +601,7 @@ static void StartServer_MenuInit( void ) {
 	Menu_AddItem( &s_startserver.menu, &s_startserver.prevpage );
 	Menu_AddItem( &s_startserver.menu, &s_startserver.nextpage );
 	Menu_AddItem( &s_startserver.menu, &s_startserver.back );
+	Menu_AddItem( &s_startserver.menu, &s_startserver.getmaps );
 	Menu_AddItem( &s_startserver.menu, &s_startserver.next );
 	Menu_AddItem( &s_startserver.menu, &s_startserver.mapname );
 	Menu_AddItem( &s_startserver.menu, &s_startserver.item_null );
@@ -1881,6 +1911,7 @@ arrow goes to Back, and right on the right one goes to Accept.
 =================
 */
 static sfxHandle_t UI_BotSelectMenu_Key( int key ) {
+	sfxHandle_t	sound;
 	void	*item;
 
 	item = Menu_ItemAtCursor( &botSelectInfo.menu );
@@ -1892,9 +1923,10 @@ static sfxHandle_t UI_BotSelectMenu_Key( int key ) {
 		Menu_SetCursorToItem( &botSelectInfo.menu, &botSelectInfo.go );
 		return menu_move_sound;
 	}
-	if( Menu_PageKey( &botSelectInfo.menu, key, botSelectInfo.picbuttons, PLAYERGRID_COLS, MAX_MODELSPERPAGE,
-		botSelectInfo.numBots, &botSelectInfo.modelpage, NULL, NULL, UI_BotSelectMenu_PageTurned ) ) {
-		return menu_move_sound;
+	sound = Menu_PageKey( &botSelectInfo.menu, key, botSelectInfo.picbuttons, PLAYERGRID_COLS, MAX_MODELSPERPAGE,
+		botSelectInfo.numBots, &botSelectInfo.modelpage, NULL, NULL, UI_BotSelectMenu_PageTurned );
+	if( sound ) {
+		return sound;
 	}
 	return Menu_DefaultKey( &botSelectInfo.menu, key );
 }

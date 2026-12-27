@@ -1676,6 +1676,8 @@ Q3OBJ = \
   $(B)/client/cl_input.o \
   $(B)/client/cl_keys.o \
   $(B)/client/cl_main.o \
+  $(B)/client/cl_maps.o \
+  $(B)/client/cl_mapsend.o \
   $(B)/client/cl_net_chan.o \
   $(B)/client/cl_parse.o \
   $(B)/client/cl_scrn.o \
@@ -2569,6 +2571,7 @@ $(B)/$(MISSIONPACK)/vm/qagame.qvm: $(MPGVMOBJ) $(GDIR)/g_syscalls.asm $(Q3ASM)
 
 Q3UIOBJ_ = \
   $(B)/$(BASEGAME)/ui/ui_main.o \
+  $(B)/$(BASEGAME)/ui/ui_maps.o \
   $(B)/$(BASEGAME)/ui/bg_misc.o \
   $(B)/$(BASEGAME)/ui/bg_lib.o \
   $(B)/$(BASEGAME)/ui/ui_addbots.o \
@@ -2639,7 +2642,7 @@ OAUIFILES = \
   ui_main bg_misc bg_lib ui_addbots ui_atoms ui_cdkey ui_challenges \
   ui_cinematics ui_confirm ui_connect ui_controls2 ui_credits ui_demo2 \
   ui_display ui_firstconnect ui_gameinfo ui_ingame ui_loadconfig ui_menu \
-  ui_mfield ui_mods ui_network ui_options ui_password ui_playermodel \
+  ui_maps ui_mfield ui_mods ui_network ui_options ui_password ui_playermodel \
   ui_players ui_playersettings ui_preferences ui_qmenu ui_qr \
   ui_removebots ui_saveconfig ui_serverinfo ui_serveroptions ui_servers2 \
   ui_setup ui_sound ui_sparena ui_specifyserver ui_splevel ui_sppostgame \
@@ -2654,6 +2657,8 @@ define DO_OA_UI_Q3LCC
 $(echo_cmd) "OA_UI_Q3LCC $<"
 $(Q)$(Q3LCC) -DUI -o $@ $<
 endef
+
+$(B)/baseoa/ui/ui_maps.asm: $(Q3UIDIR)/ui_maps.c
 
 $(B)/baseoa/ui/%.asm: $(OADIR)/q3_ui/%.c $(Q3LCC)
 	$(DO_OA_UI_Q3LCC)

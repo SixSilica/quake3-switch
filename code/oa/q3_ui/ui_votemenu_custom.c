@@ -84,9 +84,8 @@ static void VoteMenu_custom_Event( void* ptr, int event )
                 if( event != QM_ACTIVATED || !s_votemenu_custom.selection) {
                     return;
                 }
-                trap_Cmd_ExecuteText( EXEC_APPEND, va("callvote custom %s",s_votemenu_custom.bEntry[s_votemenu_custom.selection-ID_CUSTOM0].string ) );
-                UI_PopMenu();
-                UI_PopMenu();
+                UI_VoteAsk( va("callvote custom %s",s_votemenu_custom.bEntry[s_votemenu_custom.selection-ID_CUSTOM0].string ),
+                    va( "VOTE: %s", s_votemenu_custom.bEntry[s_votemenu_custom.selection-ID_CUSTOM0].string ), 2 );
                 break;
             default:
                 if( event != QM_ACTIVATED ) {

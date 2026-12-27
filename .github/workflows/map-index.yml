@@ -1,0 +1,41 @@
+name: Map index
+
+# The map browser's list of maps, built from lvlworld.com and kept on its own
+# "mapindex" branch, which the game downloads it from
+on:
+  schedule:
+    - cron: '23 5 * * *'   # daily; it only reads more than the feed if something changed
+  workflow_dispatch:
+
+concurrency: map-index
+
+jobs:
+  index:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Get the last index
+        run: |
+          mkdir "$RUNNER_TEMP/index"
+          if git fetch -q --depth=1 origin mapindex; then
+            git archive FETCH_HEAD | tar x -C "$RUNNER_TEMP/index"
+          fi
+
+      - name: Update it
+        run: python3 misc/switch/map-index/build_map_index.py "$RUNNER_TEMP/index"
+
+      - name: Save it
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/index"
+          git init -q
+          git add index.txt state.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Map index"
+          # the branch only ever holds the latest, so it is replaced each time
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/mapindex

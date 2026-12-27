@@ -37,6 +37,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <libgen.h>
 #include <fcntl.h>
 #include <sys/wait.h>
+#ifdef USE_CURL
+#include <curl/curl.h>
+#endif
 
 qboolean stdinIsATTY;
 
@@ -162,6 +165,26 @@ char *Sys_GetCurrentUser( void )
 }
 
 #define MEM_THRESHOLD 96*1024*1024
+
+/*
+=================
+Sys_LocalAddress
+
+The Switch's address on the local network in network byte order, or 0
+=================
+*/
+unsigned int Sys_LocalAddress( void )
+{
+	u32 address = 0;
+
+	if( R_SUCCEEDED( nifmInitialize( NifmServiceType_User ) ) )
+	{
+		if( R_FAILED( nifmGetCurrentIpAddress( &address ) ) )
+			address = 0;
+		nifmExit();
+	}
+	return address;
+}
 
 /*
 ==================
@@ -586,6 +609,10 @@ void Sys_PlatformInit( void )
 {
 	appletLockExit( );
 	socketInitializeDefault();
+#ifdef USE_CURL
+	// done here so that Sys_PlatformExit can undo it
+	curl_global_init( CURL_GLOBAL_DEFAULT );
+#endif
 #ifdef NXLINK_DEBUG
 	nxlinkStdio();
 #endif
@@ -602,6 +629,11 @@ Unix specific deinitialisation
 */
 void Sys_PlatformExit( void )
 {
+#ifdef USE_CURL
+	// curl holds the system's SSL service open after its first use, and
+	// leaving that open crashes the Switch on exit
+	curl_global_cleanup();
+#endif
 	socketExit();
 	appletUnlockExit( );
 }

@@ -2002,28 +2002,26 @@ qboolean Menu_SliderHeld( void )
 =================
 Menu_PageKey
 
-For a page of pictures in rows of "cols": left on a picture in the left column
-turns back a page, and right in the right column goes on. The highlight carries
-on along the same row. If "prev" and "next" are given, pressing an arrow's own
-direction on it turns the page too. Returns qfalse if the key was none of those.
+Left and right for a page of pictures in rows of "cols". They keep to the row:
+left in the left column turns back a page and right in the right column goes
+on, and at the first and last picture of all the highlight stays put. If "prev"
+and "next" are given, pressing an arrow's own direction on it turns the page too.
+Returns the sound to play, or 0 if the key was none of those.
 =================
 */
-qboolean Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, int cols, int perPage, int total,
+sfxHandle_t Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, int cols, int perPage, int total,
 	int *page, menubitmap_s *prev, menubitmap_s *next, void (*update)( void ) )
 {
 	menucommon_s	*item;
 	int				dir, slot, target, onPage, i;
+	qboolean		turn;
 
 	if (key == K_LEFTARROW || key == K_KP_LEFTARROW)
 		dir = -1;
 	else if (key == K_RIGHTARROW || key == K_KP_RIGHTARROW)
 		dir = 1;
 	else
-		return qfalse;
-
-	// no page that way
-	if (*page + dir < 0 || (*page + dir) * perPage >= total)
-		return qfalse;
+		return 0;
 
 	item = (menucommon_s *)Menu_ItemAtCursor( menu );
 	slot = -1;
@@ -2033,14 +2031,26 @@ qboolean Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, in
 			slot = i;
 	}
 
+	// whether there is a page that way
+	turn = *page + dir >= 0 && (*page + dir) * perPage < total;
+
 	if (slot >= 0)
 	{
 		if (slot % cols != (dir < 0 ? 0 : cols - 1))
-			return qfalse;
+		{
+			// along the row, and nowhere else
+			if (slot + dir >= total - *page * perPage)
+				return menu_null_sound;
+			Menu_SetCursorToItem( menu, &buttons[slot + dir] );
+			return menu_move_sound;
+		}
+		// the end of the line: stay, rather than jump to the other side
+		if (!turn)
+			return menu_null_sound;
 	}
-	else if (!item || item != (menucommon_s *)(dir < 0 ? prev : next))
+	else if (!turn || !item || item != (menucommon_s *)(dir < 0 ? prev : next))
 	{
-		return qfalse;
+		return 0;
 	}
 
 	*page += dir;
@@ -2061,5 +2071,5 @@ qboolean Menu_PageKey( menuframework_s *menu, int key, menubitmap_s *buttons, in
 		Menu_SetCursorToItem( menu, &buttons[0] );
 	}
 
-	return qtrue;
+	return menu_move_sound;
 }

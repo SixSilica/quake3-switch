@@ -616,6 +616,8 @@ void	FS_Shutdown( qboolean closemfp );
 
 qboolean FS_ConditionalRestart(int checksumFeed, qboolean disconnect);
 void	FS_Restart( int checksumFeed );
+void	FS_WalkPaks( const char *gamedir, void (*file)( const char *pak, const char *name ) );
+void	FS_ReleasePak( const char *pak );
 // shutdown and restart the filesystem so changes to fs_gamedir can take effect
 
 void FS_AddGameDirectory( const char *path, const char *dir );
@@ -1092,6 +1094,8 @@ NON-PORTABLE SYSTEM SERVICES
 
 #ifdef __SWITCH__
 qboolean	Sys_FullMemory( void );
+// the address on the local network, in network byte order, or 0
+unsigned int	Sys_LocalAddress( void );
 #endif
 
 #define MAX_JOYSTICK_AXIS 16

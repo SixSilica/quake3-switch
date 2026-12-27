@@ -296,6 +296,25 @@ void S_StopBackgroundTrack( void )
 
 /*
 =================
+S_CloseBackgroundTrack
+
+Stops any music, custom tracks too, so that its file is let go. Returns qtrue
+if a custom track was playing.
+=================
+*/
+qboolean S_CloseBackgroundTrack( void )
+{
+	qboolean custom = userPlaying;
+
+	userPlaying = qfalse;
+	if( si.StopBackgroundTrack ) {
+		si.StopBackgroundTrack( );
+	}
+	return custom;
+}
+
+/*
+=================
 S_RawSamples
 =================
 */

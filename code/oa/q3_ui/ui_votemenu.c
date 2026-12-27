@@ -120,6 +120,35 @@ static void VoteMenu_CheckVoteNames( void ) {
 VoteMenu_Event
 =================
 */
+// the vote waiting for a yes, so that one stray press can't call it
+static char		askCommand[64];
+static char		askWhat[40];
+static int		askMenus;		// vote screens to close once it is called
+
+static void VoteAsk_Draw( void ) {
+    UI_DrawString( 320, 232, askWhat, UI_CENTER|UI_SMALLFONT, color_white );
+}
+
+static void VoteAsk_Done( qboolean yes ) {
+    int i;
+
+    if( !yes ) {
+        return;
+    }
+    trap_Cmd_ExecuteText( EXEC_APPEND, va( "%s\n", askCommand ) );
+    for( i = 0; i < askMenus; i++ ) {
+        UI_PopMenu();
+    }
+}
+
+void UI_VoteAsk( const char *command, const char *what, int menus ) {
+    Q_strncpyz( askCommand, command, sizeof( askCommand ) );
+    Q_strncpyz( askWhat, what, sizeof( askWhat ) );
+    Q_strupr( askWhat );
+    askMenus = menus;
+    UI_ConfirmMenu( "CALL THIS VOTE?", VoteAsk_Draw, VoteAsk_Done );
+}
+
 static void VoteMenu_Event( void* ptr, int event )
 {
 	switch (((menucommon_s*)ptr)->id)
@@ -136,23 +165,19 @@ static void VoteMenu_Event( void* ptr, int event )
                 }
                 switch(s_votemenu.selection) {
                     case ID_NEXTMAP:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote nextmap" );
-                        UI_PopMenu();
+                        UI_VoteAsk( "callvote nextmap", "NEXT MAP", 1 );
                         break;
                     case ID_RESTART:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote map_restart" );
-                        UI_PopMenu();
+                        UI_VoteAsk( "callvote map_restart", "RESTART MATCH", 1 );
                         break;
                     case ID_DOWARMUP:
                         if(s_votemenu.g_doWarmupEnabled)
-                            trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_doWarmup 0" );
+                            UI_VoteAsk( "callvote g_doWarmup 0", "WARMUP: OFF", 1 );
                         else
-                            trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_doWarmup 1" );
-                        UI_PopMenu();
+                            UI_VoteAsk( "callvote g_doWarmup 1", "WARMUP: ON", 1 );
                         break;
                     case ID_SHUFFLE:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote shuffle" );
-                        UI_PopMenu();
+                        UI_VoteAsk( "callvote shuffle", "SHUFFLE TEAMS", 1 );
                         break;
                     case ID_FRAG:
                         UI_VoteFraglimitMenu();

@@ -240,10 +240,13 @@ PlayerModel_MenuKey
 */
 static sfxHandle_t PlayerModel_MenuKey( int key )
 {
+	sfxHandle_t	sound;
+
 	// left and right at the edges of the models turn the page
-	if (Menu_PageKey( &s_playermodel.menu, key, s_playermodel.picbuttons, PLAYERGRID_COLS, MAX_MODELSPERPAGE,
-		s_playermodel.nummodels, &s_playermodel.modelpage, &s_playermodel.left, &s_playermodel.right, PlayerModel_UpdateGrid ))
-		return (menu_move_sound);
+	sound = Menu_PageKey( &s_playermodel.menu, key, s_playermodel.picbuttons, PLAYERGRID_COLS, MAX_MODELSPERPAGE,
+		s_playermodel.nummodels, &s_playermodel.modelpage, &s_playermodel.left, &s_playermodel.right, PlayerModel_UpdateGrid );
+	if (sound)
+		return (sound);
 
 	switch (key)
 	{

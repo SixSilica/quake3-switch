@@ -71,6 +71,7 @@ static void ExitLog( const char *fmt, ... )
 	}
 
 WRAP_VOID( CL_cURL_Shutdown )
+WRAP_VOID( curl_global_cleanup )
 WRAP_VOID( S_DisableSounds )
 WRAP_VOID( CL_ShutdownCGame )
 WRAP_VOID( CL_ShutdownUI )

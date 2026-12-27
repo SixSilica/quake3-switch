@@ -40,15 +40,11 @@ static char* votemenu_fraglmit_artlist[] =
 
 #define ID_BACK     100
 #define ID_GO       101
-#define ID_50        102
-#define ID_10       103
-#define ID_15       104
-#define ID_20       105
-#define ID_30       106
-#define ID_40       107
-#define ID_INF      108
+#define ID_FIELD    102
+#define ID_STEP     103		// and the other steps after it
 
-#define FRAGLIMIT_MENU_VERTICAL_SPACING	28
+#define FRAGLIMIT_STEPS		6
+#define FRAGLIMIT_MAX		999
 
 typedef struct
 {
@@ -57,22 +53,46 @@ typedef struct
     menubitmap_s	back;
     menubitmap_s	go;
 
-    //Buttons:
-    menutext_s      bLimit50;
-    menutext_s      bLimit10;
-    menutext_s      bLimit15;
-    menutext_s      bLimit20;
-    menutext_s      bLimit30;
-    menutext_s      bLimit40;
-    menutext_s      bLimitInf;
+    menutext_s		steps[FRAGLIMIT_STEPS];
+    menufield_s		limit;
 
-    int min, max; //Values restricted by server
-    int selection;
+    int min, max;		//Values restricted by server
+    qboolean		fresh;	// the next digit typed replaces the number
+
+    char		*title;
+    char		*command;	// what the number is for, as callvote knows it
+    char		*unit;
 } votemenu_t;
 
 static votemenu_t	s_votemenu_fraglmit;
 
-void UI_VoteFraglimitMenuInternal( void );
+static const int	fraglimitSteps[FRAGLIMIT_STEPS] = { 10, 5, 1, -1, -5, -10 };
+
+static void VoteMenu_Fraglimit_Set( int value ) {
+    mfield_t *field = &s_votemenu_fraglmit.limit.field;
+
+    value = Com_Clamp( 0, FRAGLIMIT_MAX, value );
+    Com_sprintf( field->buffer, sizeof( field->buffer ), "%i", value );
+    field->cursor = strlen( field->buffer );
+    s_votemenu_fraglmit.fresh = qtrue;
+}
+
+// whether the server lets this limit be voted for
+static qboolean VoteMenu_Fraglimit_Allowed( int value ) {
+    if( value != 0 && s_votemenu_fraglmit.min > value ) {
+        return qfalse;
+    }
+    if( s_votemenu_fraglmit.max != 0 && ( value == 0 || s_votemenu_fraglmit.max < value ) ) {
+        return qfalse;
+    }
+    return qtrue;
+}
+
+// brings up the on-screen keyboard
+static void VoteMenu_Fraglimit_Type( void ) {
+    s_votemenu_fraglmit.fresh = qtrue;
+    trap_Cmd_ExecuteText( EXEC_APPEND, "showosk\n" );
+}
 
 /*
 =================
@@ -81,85 +101,83 @@ VoteMenu_Fraglimit_Event
 */
 static void VoteMenu_Fraglimit_Event( void* ptr, int event )
 {
-	switch (((menucommon_s*)ptr)->id)
-	{
-		case ID_BACK:
-			if (event != QM_ACTIVATED)
-				break;
+    int id = ((menucommon_s*)ptr)->id;
+    int value;
 
-			UI_PopMenu();
-			break;
-            case ID_GO:
-                if( event != QM_ACTIVATED ) {
-                    return;
-                }
-                switch(s_votemenu_fraglmit.selection) {
-                    case ID_10:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 10" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                    case ID_15:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 15" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                    case ID_20:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 20" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                    case ID_30:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 30" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                    case ID_40:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 40" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                    case ID_50:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 50" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                    case ID_INF:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote fraglimit 0" );
-                        UI_PopMenu();
-                        UI_PopMenu();
-                        break;
-                };
-                break;
-            default:
-                if( event != QM_ACTIVATED ) {
-                    return;
-                }
-                if(s_votemenu_fraglmit.selection != ((menucommon_s*)ptr)->id) {
-                    s_votemenu_fraglmit.selection = ((menucommon_s*)ptr)->id;
-                    UI_VoteFraglimitMenuInternal();
-                }
-                break;
-	}
+    if( id == ID_FIELD && event == QM_GOTFOCUS ) {
+        s_votemenu_fraglmit.fresh = qtrue;
+    }
+    if( event != QM_ACTIVATED ) {
+        return;
+    }
+
+    switch( id ) {
+    case ID_BACK:
+        UI_PopMenu();
+        break;
+    case ID_GO:
+        value = atoi( s_votemenu_fraglmit.limit.field.buffer );
+        if( !VoteMenu_Fraglimit_Allowed( value ) ) {
+            return;
+        }
+        UI_VoteAsk( va( "callvote %s %i", s_votemenu_fraglmit.command, value ),
+            value ? va( "%s: %i %s", s_votemenu_fraglmit.unit[0] ? "TIME LIMIT" : "FRAG LIMIT",
+                    value, s_votemenu_fraglmit.unit )
+                : va( "%s: NONE", s_votemenu_fraglmit.unit[0] ? "TIME LIMIT" : "FRAG LIMIT" ), 2 );
+        break;
+    case ID_FIELD:
+        VoteMenu_Fraglimit_Type();	// a tap on the box
+        break;
+    default:
+        VoteMenu_Fraglimit_Set( atoi( s_votemenu_fraglmit.limit.field.buffer ) + fraglimitSteps[id - ID_STEP] );
+        break;
+    }
 }
 
-static void setMenutext(menutext_s *menu,int y,int id,int value,char *text) {
-    menu->generic.type            = MTYPE_PTEXT;
-    menu->color               = color_red;
-    menu->generic.flags       = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
-    if((s_votemenu_fraglmit.min > value && value!=0) || 
-            (s_votemenu_fraglmit.max < value && s_votemenu_fraglmit.max!=0) ||
-            (s_votemenu_fraglmit.max != 0 && value==0))
-        menu->generic.flags   |= QMF_INACTIVE|QMF_GRAYED;
-    else
-    if(s_votemenu_fraglmit.selection == id)
-         menu->color       = color_orange;
-    menu->generic.x           = 320;
-    menu->generic.y           = y;
-    menu->generic.id          = id;
-    menu->generic.callback    = VoteMenu_Fraglimit_Event;
-    menu->string              = text;
-    menu->style               = UI_CENTER|UI_SMALLFONT;
+static sfxHandle_t VoteMenu_Fraglimit_Key( int key ) {
+    int ch;
+
+    if( Menu_ItemAtCursor( &s_votemenu_fraglmit.menu ) == &s_votemenu_fraglmit.limit ) {
+        // A types, rather than moving on as it does in other text boxes
+        if( key == K_ENTER || key == K_KP_ENTER ) {
+            VoteMenu_Fraglimit_Type();
+            return menu_in_sound;
+        }
+        if( key & K_CHAR_FLAG ) {
+            ch = key & ~K_CHAR_FLAG;
+            if( ch >= ' ' ) {
+                if( ch < '0' || ch > '9' ) {
+                    return menu_buzz_sound;
+                }
+                if( s_votemenu_fraglmit.fresh ) {
+                    MField_Clear( &s_votemenu_fraglmit.limit.field );
+                }
+            }
+            s_votemenu_fraglmit.fresh = qfalse;
+        }
+    }
+    return Menu_DefaultKey( &s_votemenu_fraglmit.menu, key );
+}
+
+// the number in a box in the middle
+static void VoteMenu_Fraglimit_DrawLimit( void *self ) {
+    static vec4_t	box = { 1, 1, 1, 0.12f };
+    menufield_s		*f = (menufield_s *)self;
+    qboolean		focus = ( Menu_ItemAtCursor( f->generic.parent ) == f );
+    int			x = 320 - (int)strlen( f->field.buffer ) * BIGCHAR_WIDTH / 2;
+
+    UI_FillRect( f->generic.left, f->generic.top - 2, f->generic.right - f->generic.left,
+        f->generic.bottom - f->generic.top + 4, focus ? listbar_color : box );
+    UI_DrawRect( f->generic.left, f->generic.top - 2, f->generic.right - f->generic.left,
+        f->generic.bottom - f->generic.top + 4, focus ? text_color_highlight : color_white );
+    UI_DrawString( x, f->generic.y, f->field.buffer, UI_BIGFONT,
+        focus ? text_color_highlight : color_white );
+    if( focus ) {
+        UI_DrawChar( x + f->field.cursor * BIGCHAR_WIDTH, f->generic.y, 10,
+            UI_BIGFONT | UI_BLINK, color_white );
+    }
+    UI_DrawString( f->generic.right + 8, f->generic.y,
+        atoi( f->field.buffer ) ? s_votemenu_fraglmit.unit : "NO LIMIT", UI_SMALLFONT, color_white );
 }
 
 /*
@@ -186,50 +204,74 @@ UI_VoteMenu_Fraglimit_Draw
 =================
 */
 static void UI_VoteMenu_Fraglimit_Draw( void ) {
-	UI_DrawBannerString( 320, 16, "CALL VOTE - FRAGLIMIT", UI_CENTER, color_white );
+    int min = s_votemenu_fraglmit.min;
+    int max = s_votemenu_fraglmit.max;
+
+    if( VoteMenu_Fraglimit_Allowed( atoi( s_votemenu_fraglmit.limit.field.buffer ) ) ) {
+        s_votemenu_fraglmit.go.generic.flags &= ~QMF_GRAYED;
+    } else {
+        s_votemenu_fraglmit.go.generic.flags |= QMF_GRAYED;
+    }
+
+	UI_DrawBannerString( 320, 16, s_votemenu_fraglmit.title, UI_CENTER, color_white );
 	UI_DrawNamedPic( 320-233, 240-166, 466, 332, ART_BACKGROUND );
 
 	// standard menu drawing
 	Menu_Draw( &s_votemenu_fraglmit.menu );
+
+    if( max ) {
+        UI_DrawString( 320, 292, va( "SERVER ALLOWS %i TO %i", min, max ), UI_CENTER|UI_SMALLFONT, color_white );
+    } else if( min ) {
+        UI_DrawString( 320, 292, va( "SERVER ALLOWS %i OR MORE", min ), UI_CENTER|UI_SMALLFONT, color_white );
+    }
+}
+
+static void setMenutext(menutext_s *menu,int y,int id,char *text) {
+    menu->generic.type        = MTYPE_PTEXT;
+    menu->color               = color_red;
+    menu->generic.flags       = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+    menu->generic.x           = 320;
+    menu->generic.y           = y;
+    menu->generic.id          = id;
+    menu->generic.callback    = VoteMenu_Fraglimit_Event;
+    menu->string              = text;
+    menu->style               = UI_CENTER|UI_SMALLFONT;
 }
 
 /*
 =================
-UI_VoteFraglimitMenuInternal
- *Used then forcing a redraw
+UI_VoteLimitMenu
+ *The frag limit and the time limit are both asked for here
 =================
 */
-void UI_VoteFraglimitMenuInternal( void )
-{
-    int y;
+void UI_VoteLimitMenu( char *title, char *command, char *minKey, char *maxKey, char *unit ) {
+    static char	*labels[FRAGLIMIT_STEPS] = { "+10", "+5", "+1", "-1", "-5", "-10" };
+    char	serverinfo[MAX_INFO_STRING];
+    menufield_s	*limit = &s_votemenu_fraglmit.limit;
+    int		i, y;
+
+    // zero set all our globals
+    memset( &s_votemenu_fraglmit, 0 ,sizeof(votemenu_t) );
+    trap_GetConfigString( CS_SERVERINFO, serverinfo, MAX_INFO_STRING );
+    s_votemenu_fraglmit.min = atoi(Info_ValueForKey(serverinfo,minKey));
+    s_votemenu_fraglmit.max = atoi(Info_ValueForKey(serverinfo,maxKey));
+    s_votemenu_fraglmit.title = title;
+    s_votemenu_fraglmit.command = command;
+    s_votemenu_fraglmit.unit = unit;
 
     VoteMenu_Fraglimit_Cache();
 
     s_votemenu_fraglmit.menu.wrapAround = qtrue;
     s_votemenu_fraglmit.menu.fullscreen = qfalse;
     s_votemenu_fraglmit.menu.draw = UI_VoteMenu_Fraglimit_Draw;
+    s_votemenu_fraglmit.menu.key = VoteMenu_Fraglimit_Key;
 
     s_votemenu_fraglmit.banner.generic.type  = MTYPE_BTEXT;
     s_votemenu_fraglmit.banner.generic.x	  = 320;
     s_votemenu_fraglmit.banner.generic.y	  = 16;
-    s_votemenu_fraglmit.banner.string		  = "CALL VOTE - FRAGLIMIT";
+    s_votemenu_fraglmit.banner.string		  = title;
     s_votemenu_fraglmit.banner.color	      = color_white;
     s_votemenu_fraglmit.banner.style	      = UI_CENTER;
-
-    y = 98;
-    setMenutext(&s_votemenu_fraglmit.bLimit10,y,ID_10,10,"10");
-    y+=FRAGLIMIT_MENU_VERTICAL_SPACING;
-    setMenutext(&s_votemenu_fraglmit.bLimit15,y,ID_15,15,"15");
-    y+=FRAGLIMIT_MENU_VERTICAL_SPACING;
-    setMenutext(&s_votemenu_fraglmit.bLimit20,y,ID_20,20,"20");
-    y+=FRAGLIMIT_MENU_VERTICAL_SPACING;
-    setMenutext(&s_votemenu_fraglmit.bLimit30,y,ID_30,30,"30");
-    y+=FRAGLIMIT_MENU_VERTICAL_SPACING;
-    setMenutext(&s_votemenu_fraglmit.bLimit40,y,ID_40,40,"40");
-    y+=FRAGLIMIT_MENU_VERTICAL_SPACING;
-    setMenutext(&s_votemenu_fraglmit.bLimit50,y,ID_50,50,"50");
-    y+=FRAGLIMIT_MENU_VERTICAL_SPACING;
-    setMenutext(&s_votemenu_fraglmit.bLimitInf,y,ID_INF,0,"No limit");
 
     s_votemenu_fraglmit.back.generic.type	   = MTYPE_BITMAP;
     s_votemenu_fraglmit.back.generic.name     = VOTEMENU_BACK0;
@@ -252,6 +294,38 @@ void UI_VoteFraglimitMenuInternal( void )
     s_votemenu_fraglmit.go.width  		   = 128;
     s_votemenu_fraglmit.go.height  		   = 64;
     s_votemenu_fraglmit.go.focuspic         = ART_FIGHT1;
+
+    Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.banner );
+    Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.back );
+    Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.go );
+
+    y = 92;
+    for( i = 0; i < FRAGLIMIT_STEPS; i++, y += 26 ) {
+        if( i == FRAGLIMIT_STEPS / 2 ) {
+            // the box goes between the steps up and the steps down
+            limit->generic.type		= MTYPE_FIELD;
+            limit->generic.flags		= QMF_NUMBERSONLY;
+            limit->generic.x			= 320;
+            limit->generic.y			= y + 4;
+            limit->generic.id			= ID_FIELD;
+            limit->generic.callback	= VoteMenu_Fraglimit_Event;
+            limit->generic.ownerdraw	= VoteMenu_Fraglimit_DrawLimit;
+            limit->field.widthInChars	= 4;
+            limit->field.maxchars		= 3;
+            Menu_AddItem( &s_votemenu_fraglmit.menu, limit );
+            limit->generic.left		= 320 - 3 * BIGCHAR_WIDTH;
+            limit->generic.right		= 320 + 3 * BIGCHAR_WIDTH;
+            y += 34;
+        }
+        setMenutext( &s_votemenu_fraglmit.steps[i], y, ID_STEP + i, labels[i] );
+        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.steps[i] );
+    }
+
+    // starting from the limit the game has now
+    VoteMenu_Fraglimit_Set( atoi( Info_ValueForKey( serverinfo, command ) ) );
+
+    UI_PushMenu( &s_votemenu_fraglmit.menu );
+    Menu_SetCursorToItem( &s_votemenu_fraglmit.menu, limit );
 }
 
 /*
@@ -261,24 +335,5 @@ UI_VoteFraglimitMenu
 =================
 */
 void UI_VoteFraglimitMenu( void ) {
-        char serverinfo[MAX_INFO_STRING];
-        // zero set all our globals
-	memset( &s_votemenu_fraglmit, 0 ,sizeof(votemenu_t) );
-        trap_GetConfigString( CS_SERVERINFO, serverinfo, MAX_INFO_STRING );
-        s_votemenu_fraglmit.min = atoi(Info_ValueForKey(serverinfo,"g_voteMinFraglimit"));
-        s_votemenu_fraglmit.max = atoi(Info_ValueForKey(serverinfo,"g_voteMaxFraglimit"));
-        UI_VoteFraglimitMenuInternal();
-
-	Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.banner );
-	Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.back );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.go );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimit10 );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimit15 );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimit20 );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimit30 );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimit40 );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimit50 );
-        Menu_AddItem( &s_votemenu_fraglmit.menu, (void*) &s_votemenu_fraglmit.bLimitInf );
-
-	UI_PushMenu( &s_votemenu_fraglmit.menu );
+    UI_VoteLimitMenu( "CALL VOTE - FRAGLIMIT", "fraglimit", "g_voteMinFraglimit", "g_voteMaxFraglimit", "" );
 }

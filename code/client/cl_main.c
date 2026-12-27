@@ -2998,6 +2998,8 @@ void CL_Frame ( int msec ) {
 		return;
 	}
 
+	CL_Maps_Frame();
+
 #ifdef USE_CURL
 	if(clc.downloadCURLM) {
 		CL_cURL_PerformDownload();
@@ -3772,6 +3774,7 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("fs_openedList", CL_OpenedPK3List_f );
 	Cmd_AddCommand ("fs_referencedList", CL_ReferencedPK3List_f );
 	Cmd_AddCommand ("model", CL_SetModel_f );
+	CL_Maps_Init();
 	Cmd_AddCommand ("video", CL_Video_f );
 	Cmd_AddCommand ("stopvideo", CL_StopVideo_f );
 #ifdef __SWITCH__	// mod menus
@@ -3848,6 +3851,7 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 	Cmd_RemoveCommand ("fs_openedList");
 	Cmd_RemoveCommand ("fs_referencedList");
 	Cmd_RemoveCommand ("model");
+	CL_Maps_Shutdown();
 	Cmd_RemoveCommand ("video");
 	Cmd_RemoveCommand ("stopvideo");
 #ifdef __SWITCH__	// mod menus

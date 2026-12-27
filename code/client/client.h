@@ -663,6 +663,26 @@ int		Con_CharHeight( void );
 
 
 //
+// cl_maps.c
+//
+void CL_Maps_Init( void );
+void CL_Maps_Shutdown( void );
+void CL_Maps_Frame( void );
+void CL_Maps_Abort( void );
+// a map sent from a phone, while cl_mapsend.c is receiving it
+fileHandle_t CL_Maps_OpenUpload( void );
+void CL_Maps_RemoveUpload( void );
+void CL_Maps_Received( const char *name, char *result, int size );
+void CL_Maps_SendStatus( const char *status );
+
+//
+// cl_mapsend.c
+//
+qboolean CL_MapSend_Start( int mapId, const char *title, const char *file, char *url, int size );
+void CL_MapSend_Stop( void );
+void CL_MapSend_Frame( void );
+
+//
 // cl_cin.c
 //
 

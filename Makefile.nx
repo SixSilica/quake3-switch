@@ -32,7 +32,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE	:=	ioquake3-nx
 APP_AUTHOR	:=	fgsfds, SixSilica
-APP_VERSION	:=	0.8.0
+APP_VERSION	:=	0.9.0
 
 TARGET		:=	ioquake3nx
 BUILD		:=	build
@@ -150,6 +150,8 @@ SOURCEFILES	:= \
 	code/client/cl_keys.c \
 	code/client/cl_main.c \
 	code/client/cl_net_chan.c \
+	code/client/cl_maps.c \
+	code/client/cl_mapsend.c \
 	code/client/cl_parse.c \
 	code/client/cl_scrn.c \
 	code/client/cl_ui.c \
@@ -331,7 +333,7 @@ EXITLOG_WRAPS	:=	Sys_Print Com_Frame appletMainLoop Cbuf_ExecuteText Sys_Quit \\
 			CL_ShutdownCGame CL_ShutdownUI GLimp_Shutdown IN_Shutdown hidStopSixAxisSensor \\
 			Hunk_Clear CM_ClearMap S_Shutdown S_CodecShutdown alcDestroyContext alcCloseDevice \\
 			CL_ShutdownInput Con_Shutdown CON_Shutdown SDL_Quit SDL_QuitSubSystem \\
-			NET_Shutdown Sys_PlatformExit socketExit appletUnlockExit exit
+			NET_Shutdown curl_global_cleanup Sys_PlatformExit socketExit appletUnlockExit exit
 LDFLAGS	+=	$(foreach f,$(EXITLOG_WRAPS),-Wl,--wrap=$(f))
 endif
 

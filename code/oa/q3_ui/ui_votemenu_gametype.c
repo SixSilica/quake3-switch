@@ -116,64 +116,52 @@ static void VoteMenu_Gametype_Event( void* ptr, int event )
                 }
                 switch(s_votemenu_Gametype.selection) {
                     case ID_FFA:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 0" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                        UI_VoteAsk( "callvote g_gametype 0",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bFFA.string ), 2 );
                         break;
-                        case ID_Tourney:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 1" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_Tourney:
+                        UI_VoteAsk( "callvote g_gametype 1",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bTourney.string ), 2 );
                         break;
-                        case ID_TDM:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 3" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_TDM:
+                        UI_VoteAsk( "callvote g_gametype 3",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bTDM.string ), 2 );
                         break;
-                        case ID_CTF:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 4" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_CTF:
+                        UI_VoteAsk( "callvote g_gametype 4",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bCTF.string ), 2 );
                         break;
-                        case ID_1FCTF:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 5" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_1FCTF:
+                        UI_VoteAsk( "callvote g_gametype 5",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.b1FCTF.string ), 2 );
                         break;
-                        case ID_Overload:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 6" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_Overload:
+                        UI_VoteAsk( "callvote g_gametype 6",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bOverload.string ), 2 );
                         break;
-                        case ID_Harvester:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 7" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_Harvester:
+                        UI_VoteAsk( "callvote g_gametype 7",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bHarvester.string ), 2 );
                         break;
-                        case ID_Elimination:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 8" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_Elimination:
+                        UI_VoteAsk( "callvote g_gametype 8",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bElimination.string ), 2 );
                         break;
-                        case ID_CTFe:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 9" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_CTFe:
+                        UI_VoteAsk( "callvote g_gametype 9",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bCTFe.string ), 2 );
                         break;
-                        case ID_LMS:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 10" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_LMS:
+                        UI_VoteAsk( "callvote g_gametype 10",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bLMS.string ), 2 );
                         break;
-                        case ID_DOUBLED:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 11" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_DOUBLED:
+                        UI_VoteAsk( "callvote g_gametype 11",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bDOUBLED.string ), 2 );
                         break;
-                        case ID_DOM:
-                        trap_Cmd_ExecuteText( EXEC_APPEND, "callvote g_gametype 12" );
-                        UI_PopMenu();
-                        UI_PopMenu();
+                    case ID_DOM:
+                        UI_VoteAsk( "callvote g_gametype 12",
+                            va( "GAME TYPE: %s", s_votemenu_Gametype.bDOM.string ), 2 );
                         break;
                 };
                 break;
