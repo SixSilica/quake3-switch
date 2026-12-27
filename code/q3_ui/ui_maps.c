@@ -991,8 +991,18 @@ static sfxHandle_t Maps_Key( int key ) {
 		return menu_move_sound;
 	}
 
+	// left on the left page arrow goes to Back, and right on the right one to the
+	// installed maps button
+	if( item == &s_maps.prevpage && ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) ) {
+		Menu_SetCursorToItem( &s_maps.menu, &s_maps.back );
+		return menu_move_sound;
+	}
+	if( item == &s_maps.nextpage && ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) ) {
+		Menu_SetCursorToItem( &s_maps.menu, &s_maps.toggle );
+		return menu_move_sound;
+	}
 	sound = Menu_PageKey( &s_maps.menu, key, s_maps.cells, MAP_COLS, MAP_SLOTS, s_maps.total,
-		&s_maps.page, &s_maps.prevpage, &s_maps.nextpage, Maps_Request );
+		&s_maps.page, NULL, NULL, Maps_Request );
 	if( sound ) {
 		// the cell we move to may be beyond the old page's end
 		int i;

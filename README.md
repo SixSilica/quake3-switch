@@ -3,7 +3,7 @@
 [![Build](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSixSilica%2Fquake3-switch%2Fbadges%2Fbuild.json)](https://github.com/SixSilica/quake3-switch/actions/workflows/build-nx.yml)
 [![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch?color=blue)](https://github.com/SixSilica/quake3-switch/releases/latest)
 
-A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble and crash fixes. Supports Team Arena, OpenArena and Urban Terror. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
+A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble, an in-game map browser and crash fixes. Supports Team Arena, OpenArena and Urban Terror. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
 
 Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
@@ -43,18 +43,23 @@ sd:/switch/quake3/
 - **Joy-Con pointer:** Move the menu cursor like a Wii Remote. Toggle with `R` in menus.
 - **Controller improvements:** Joy-Con SL/SR binds, rumble, straighter walking (stops you from drifting off ledges).
 - **Automatic resolution:** 720p handheld, 1080p docked.
+- **Custom maps:** Browse, install and manage maps in game. See [Custom maps](#custom-maps).
 - **Custom music and sounds:** Play your own WAV, OGG, Opus, MP3 and FLAC files.
 - **Chat scale:** Larger console and message text.
 - Crash fixes and upstream ioquake3 fixes.
 
 Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between the three games; binds are per game. In mods with their own menus, press `−` in a menu for the Switch settings.
 
-## Custom music and sounds
+## Custom maps
 
-Both are off by default. Turn them on in Setup > System > Sound.
+In Quake 3 and OpenArena, open the server setup screen and choose **Get Maps**.
 
-- **Custom User Tracks:** Put your music in `baseq3/music/`. It is shuffled in place of the game's music.
-- **Custom User Sounds:** Give a file the same folder and name as the game sound it replaces (outside any `.pk3`), for example `baseq3/sound/weapons/rocket/rocklf1a.mp3`.
+- **Browse:** Sort or search maps from [LvL](https://lvlworld.com/).
+- **Send to Switch:** On a map's page, scan the QR code with a phone (or type the address on a PC), download the map from LvL and send the `.zip` to the Switch.
+- **Upload Map:** Send any map `.zip` or `.pk3` to the Switch.
+- **Installed Maps:** View, share or delete your custom maps.
+
+Sending and sharing files needs the phone or PC on the same network as the Switch. LvL maps are made for Quake 3, so some may show missing textures in OpenArena.
 
 ## Default controls (in game)
 
@@ -107,6 +112,13 @@ Open and close the console with `Y`. `D-pad down` to open it in a match.
 - **Motion binds:** Twist or flick a detached Joy-Con.
 - **Touchscreen:** Tap menu items. In a match, tap to show the weapon bar, then tap a weapon. If taps land to one side, set `in_touchBias 0`.
 - **Joy-Con pointer:** Point with the right Joy-Con detached. Toggle with `R` in menus, click with `ZR`.
+
+## Custom music and sounds
+
+Both are off by default. Turn them on in Setup > System > Sound.
+
+- **Custom User Tracks:** Put your music in `baseq3/music/`. It is shuffled in place of the game's music.
+- **Custom User Sounds:** Give a file the same folder and name as the game sound it replaces (outside any `.pk3`), for example `baseq3/sound/weapons/rocket/rocklf1a.mp3`.
 
 ## Commands
 
@@ -189,6 +201,8 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_pointer_yaw` / `in_pointer_pitch` | `10400` | Pointer speed (flip the sign to invert) |
 | `in_pointer_deadzone` | `0.01` | Ignores slow drift |
 | `recentserver1` to `recentserver16` | | The last 16 servers you joined |
+| `cl_mapSite` | `https://lvlworld.com` | Site the map browser reads from (not saved) |
+| `cl_mapIndex` | This repo's `mapindex` branch | Address of the map browser's list (not saved) |
 
 In multiplayer, the server sets the most aim assist you can use. On servers with `sv_pure 1`, the 180° turn takes at least 200 ms.
 
@@ -267,4 +281,4 @@ Built with devkitPro (`devkita64`, `switch-sdl2`, `switch-openal-soft`). See [`.
 
 ## Credits
 
-Based on [ioquake3](https://ioquake3.org/) and the Switch port [fgsfdsfgs/ioq3](https://github.com/fgsfdsfgs/ioq3). OpenArena's menu code is from the [OpenArena](https://openarena.ws/) project (GPLv2). Quake III Arena is a trademark of id Software; this project does not include any game files. Licensed under the GPLv2 (see `COPYING.txt`).
+Based on [ioquake3](https://ioquake3.org/) and the Switch port [fgsfdsfgs/ioq3](https://github.com/fgsfdsfgs/ioq3). Map data from [..::LvL](https://lvlworld.com/). OpenArena's menu code is from the [OpenArena](https://openarena.ws/) project (GPLv2). Quake III Arena is a trademark of id Software; this project does not include any game files. Licensed under the GPLv2 (see `COPYING.txt`).
