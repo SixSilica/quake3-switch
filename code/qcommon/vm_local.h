@@ -183,6 +183,10 @@ struct vm_s {
 
 	byte		*jumpTableTargets;
 	int			numJumpTableTargets;
+
+#ifdef __SWITCH__	// split screen
+	qboolean	another;		// a second copy, which VM_Create never hands out
+#endif
 };
 
 

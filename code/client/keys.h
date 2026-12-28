@@ -53,3 +53,10 @@ qboolean Key_GetOverstrikeMode( void );
 void Key_SetOverstrikeMode( qboolean state );
 void Key_ClearStates( void );
 int Key_GetKey(const char *binding);
+int Key_StringToKeynum( char *str );
+char *Key_KeynumToString( int keynum );
+#ifdef __SWITCH__	// split screen
+qboolean Key_IsPadKey( int key );		// a controller's button, stick or motion
+void Key_ResetPadBinds( void );			// the controller layout as it starts out
+void Key_PadDefaults( char **binds );	// the same, into another player's binds
+#endif

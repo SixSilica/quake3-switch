@@ -1,0 +1,1360 @@
+/*
+===========================================================================
+Split-screen: players 2 to 4 in a match.
+
+Each extra player is a second (third, fourth) client in the same program. They
+connect to this console's own server over the loopback, run their own copy of
+the game's cgame module and are drawn into their own part of the screen. The
+game modules don't know about it, so it works with any of them.
+
+"cl", "clc", "cgvm" and everything else that is a player's own is swapped in
+for whoever's turn it is with CL_Local_Select. Player 1 is in place the rest of
+the time. Their settings come from the Split-Screen menu (cl_nxsplit.c).
+
+Only matches this console is hosting can be joined so far.
+
+This program is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation; either version 2 of the License, or (at your option) any later
+version.
+===========================================================================
+*/
+
+#include "client.h"
+
+#ifdef __SWITCH__	// split screen
+
+#define MAX_LOCAL_CVARS		128
+#define MAX_SCORE_ROWS		14
+#define COMMAND_QUEUE		1024
+
+typedef struct {
+	char	*string;
+	float	value;
+	int		integer;
+} localCvar_t;
+
+typedef struct {
+	qboolean			joined;			// connecting or in the match
+	qboolean			dropped;		// to be taken out on the next frame
+	qboolean			refused;		// not let back until the match or their controller goes
+	int					retryTime;
+	int					timeouts;
+
+	clientActive_t		*active;
+	clientConnection_t	*connection;
+	vm_t				*vm;			// their copy of the game's cgame
+	qboolean			vmRunning;
+	qboolean			needCGame;		// a gamestate has come in
+	qboolean			teamSent;
+
+	byte				*state;			// the rest of what is their own
+	localCvar_t			cvars[MAX_LOCAL_CVARS];
+	char				*saved[MAX_LOCAL_CVARS];	// as last read or written
+	char				*binds[MAX_KEYS];
+
+	int					keys[LOCAL_PAD_KEYS];		// what they are holding down
+	int					numKeys;
+	int					ignore[LOCAL_PAD_KEYS];		// held since a menu was up
+	int					numIgnore;
+	int					axes[6];
+
+	int					userinfoTime;
+	char				userinfo[MAX_INFO_STRING];	// what the server was last told
+	char				commands[COMMAND_QUEUE];	// sent by their cgame, run after it
+} localPlayer_t;
+
+static localPlayer_t	players[LOCAL_PLAYERS + 1];	// [1] only keeps player 1's while another has a turn
+static int				current = 1;
+
+static cvar_t			*localCvars[MAX_LOCAL_CVARS];
+static int				numLocalCvars;
+static byte				*pristine;		// the state before anyone played
+static int				stateSize;
+static int				menuOwner;		// the extra player who opened the menu
+
+static struct {
+	qboolean	drawing;
+	float		x, y, w, h;				// the part of the screen
+	float		ox, oy, scale;			// and where its 2D goes
+	void		(*stretchPic)( float x, float y, float w, float h,
+					float s1, float t1, float s2, float t2, qhandle_t hShader );
+} view;
+
+static struct {
+	int		time, requested;
+	int		count, red, blue;
+	struct { int client, score; } rows[MAX_CLIENTS];
+} scores;
+
+/*
+=============================================================================
+
+SWAPPING
+
+=============================================================================
+*/
+
+typedef const clState_t *( *stateList_t )( int *count );
+
+static const stateList_t stateLists[] = { CL_Input_State, CL_CGame_State, IN_Gyro_State };
+
+// copies everything that is a player's own to or from a buffer
+static int CL_Local_State( byte *buffer, qboolean save ) {
+	int		i, j, size = 0;
+
+	for ( i = 0; i < ARRAY_LEN( stateLists ); i++ ) {
+		int				count;
+		const clState_t	*vars = stateLists[i]( &count );
+
+		for ( j = 0; j < count; j++ ) {
+			if ( buffer ) {
+				if ( save ) {
+					Com_Memcpy( buffer + size, vars[j].data, vars[j].size );
+				} else {
+					Com_Memcpy( vars[j].data, buffer + size, vars[j].size );
+				}
+			}
+			size += vars[j].size;
+		}
+	}
+	return size;
+}
+
+// trades player 1's settings for a player's, or back again
+static void CL_Local_SwapCvars( localPlayer_t *p ) {
+	int		i;
+
+	for ( i = 0; i < numLocalCvars; i++ ) {
+		cvar_t		*var = localCvars[i];
+		localCvar_t	other = p->cvars[i];
+
+		p->cvars[i].string = var->string;
+		p->cvars[i].value = var->value;
+		p->cvars[i].integer = var->integer;
+		var->string = other.string;
+		var->value = other.value;
+		var->integer = other.integer;
+	}
+}
+
+void CL_Local_Select( int player ) {
+	localPlayer_t	*p;
+
+	if ( player == current ) {
+		return;
+	}
+
+	p = &players[current];
+	p->vm = cgvm;
+	CL_Local_State( p->state, qtrue );
+	if ( current > 1 ) {
+		CL_Local_SwapCvars( p );
+	}
+
+	p = &players[player];
+	cl_p = p->active;
+	clc_p = p->connection;
+	cgvm = p->vm;
+	CL_Local_State( p->state, qfalse );
+	if ( player > 1 ) {
+		CL_Local_SwapCvars( p );
+	}
+	current = player;
+}
+
+int CL_Local_Current( void ) {
+	return current;
+}
+
+// how many besides player 1
+int CL_Local_Count( void ) {
+	int		i, count = 0;
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		count += players[i].joined;
+	}
+	return count;
+}
+
+qboolean CL_Local_Active( int player ) {
+	return player == 1 || ( player >= 2 && player <= LOCAL_PLAYERS && players[player].joined );
+}
+
+int CL_Local_MenuOwner( void ) {
+	return menuOwner;
+}
+
+/*
+=============================================================================
+
+SETTINGS
+
+=============================================================================
+*/
+
+static void CL_Local_FindCvars( void ) {
+	int		i;
+
+	if ( numLocalCvars ) {
+		return;
+	}
+	for ( i = 0; i < CL_Split_NumCvars() && i < MAX_LOCAL_CVARS - 1; i++ ) {
+		localCvars[numLocalCvars++] = CL_Split_Cvar( i );
+	}
+	// holding the gyro aim button is each player's own, but never saved
+	localCvars[numLocalCvars++] = Cvar_Get( "in_gyromouse_held", "0", CVAR_TEMP );
+}
+
+static void CL_Local_SetCvar( localCvar_t *cvar, char *string ) {
+	if ( cvar->string ) {
+		Z_Free( cvar->string );
+	}
+	cvar->string = string;
+	cvar->value = atof( string );
+	cvar->integer = atoi( string );
+}
+
+// reads what a player saved in the Split-Screen menu. Not on their turn
+static void CL_Local_LoadSettings( int player ) {
+	localPlayer_t	*p = &players[player];
+	char			*values[MAX_LOCAL_CVARS];
+	char			*binds[MAX_KEYS];
+	const int		count = numLocalCvars - 1;
+	int				i;
+
+	CL_Split_Load( player, values, binds );
+
+	for ( i = 0; i < count; i++ ) {
+		if ( p->saved[i] ) {
+			Z_Free( p->saved[i] );
+		}
+		p->saved[i] = CopyString( values[i] );
+		CL_Local_SetCvar( &p->cvars[i], values[i] );
+	}
+	CL_Local_SetCvar( &p->cvars[count], CopyString( "0" ) );
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( p->binds[i] ) {
+			Z_Free( p->binds[i] );
+		}
+		p->binds[i] = binds[i];
+	}
+}
+
+// keeps what they changed from their controller, like gyro or aim assist
+static void CL_Local_SaveSettings( int player ) {
+	localPlayer_t	*p = &players[player];
+	char			*values[MAX_LOCAL_CVARS];
+	qboolean		changed = qfalse;
+	int				i;
+
+	// the menu is saving theirs itself
+	if ( CL_Split_Editing() == player ) {
+		return;
+	}
+	for ( i = 0; i < numLocalCvars - 1; i++ ) {
+		values[i] = p->cvars[i].string;
+		if ( strcmp( values[i], p->saved[i] ) ) {
+			changed = qtrue;
+			Z_Free( p->saved[i] );
+			p->saved[i] = CopyString( values[i] );
+		}
+	}
+	if ( changed ) {
+		CL_Split_Save( player, values, p->binds );
+	}
+}
+
+/*
+===============
+CL_Local_KeepCvar
+
+One of a player's settings was changed and saved while it wasn't their turn.
+===============
+*/
+void CL_Local_KeepCvar( int player, const char *name, const char *value ) {
+	localPlayer_t	*p;
+	int				i;
+
+	if ( player < 2 || player > LOCAL_PLAYERS || current != 1 || !players[player].joined ) {
+		return;
+	}
+	p = &players[player];
+	for ( i = 0; i < numLocalCvars - 1; i++ ) {
+		if ( !strcmp( localCvars[i]->name, name ) ) {
+			CL_Local_SetCvar( &p->cvars[i], CopyString( value ) );
+			Z_Free( p->saved[i] );
+			p->saved[i] = CopyString( value );
+		}
+	}
+}
+
+/*
+===============
+CL_Local_ReloadSettings
+
+A player's settings were changed in the menu.
+===============
+*/
+void CL_Local_ReloadSettings( int player ) {
+	localPlayer_t	*p;
+	char			*before[MAX_LOCAL_CVARS];
+	int				i;
+
+	if ( player < 2 || player > LOCAL_PLAYERS || current != 1 || !players[player].joined ) {
+		return;
+	}
+	p = &players[player];
+	for ( i = 0; i < numLocalCvars; i++ ) {
+		before[i] = CopyString( p->cvars[i].string );
+	}
+	CL_Local_LoadSettings( player );
+	for ( i = 0; i < numLocalCvars; i++ ) {
+		// the games only read a setting again when this moves on
+		if ( strcmp( before[i], p->cvars[i].string ) ) {
+			localCvars[i]->modificationCount++;
+		}
+		Z_Free( before[i] );
+	}
+}
+
+/*
+=============================================================================
+
+JOINING AND LEAVING
+
+=============================================================================
+*/
+
+static void CL_Local_Toast( int player, const char *what ) {
+	SCR_ShowToastInfo( va( "Player %i %s", player, what ) );
+}
+
+// a controller someone can play on: not a single Joy-Con held sideways
+static qboolean CL_Local_PadUsable( int pad ) {
+	const char	*name = pad >= 0 ? IN_SplitPadName( pad ) : "";
+
+	return name[0] && strcmp( name, "Left Joy-Con" ) && strcmp( name, "Right Joy-Con" );
+}
+
+// the single player levels stay single player
+static qboolean CL_Local_Campaign( void ) {
+	if ( Cvar_VariableIntegerValue( "ui_singlePlayerActive" ) ) {
+		return qtrue;
+	}
+	return Cvar_VariableIntegerValue( "g_gametype" ) == 2
+		&& Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
+}
+
+static void CL_Local_Join( int player ) {
+	localPlayer_t	*p = &players[player];
+
+	// bots make way for people
+	if ( !SV_MakeRoomForLocal() ) {
+		if ( !p->retryTime ) {
+			CL_Local_Toast( player, "can't join: the server is full" );
+		}
+		p->retryTime = cls.realtime + 5000;
+		return;
+	}
+
+	if ( !p->active ) {
+		p->active = malloc( sizeof( *p->active ) );
+		p->connection = malloc( sizeof( *p->connection ) );
+		p->state = malloc( stateSize );
+		if ( !p->active || !p->connection || !p->state ) {
+			Com_Error( ERR_FATAL, "Out of memory for player %i", player );
+		}
+	}
+	Com_Memset( p->active, 0, sizeof( *p->active ) );
+	Com_Memset( p->connection, 0, sizeof( *p->connection ) );
+	Com_Memcpy( p->state, pristine, stateSize );
+
+	CL_Local_FindCvars();
+	CL_Local_LoadSettings( player );
+
+	p->joined = qtrue;
+	p->dropped = qfalse;
+	p->vmRunning = qfalse;
+	p->needCGame = qfalse;
+	p->teamSent = qfalse;
+	p->numKeys = p->numIgnore = 0;
+	p->commands[0] = '\0';
+	p->timeouts = 0;
+	p->userinfoTime = cls.realtime;
+	Com_Memset( p->axes, 0, sizeof( p->axes ) );
+
+	CL_Local_Select( player );
+
+	clc.state = CA_CHALLENGING;
+	Q_strncpyz( clc.servername, "localhost", sizeof( clc.servername ) );
+	NET_StringToAdr( clc.servername, &clc.serverAddress, NA_UNSPEC );
+	clc.serverAddress.port = player;	// tells the loopback whose a packet is
+	clc.challenge = ( ( rand() << 16 ) ^ rand() ) ^ Com_Milliseconds();
+	clc.connectTime = -99999;
+	clc.lastPacketTime = cls.realtime;
+	cl.cgameSensitivity = 1.0f;
+	CL_CheckForResend();
+	Q_strncpyz( p->userinfo, Cvar_InfoString( CVAR_USERINFO ), sizeof( p->userinfo ) );
+
+	CL_Local_Select( 1 );
+}
+
+static void CL_Local_Leave( int player, qboolean shutdownCGame ) {
+	localPlayer_t	*p = &players[player];
+	const int		was = current;
+
+	if ( !p->joined ) {
+		return;
+	}
+
+	CL_Local_Select( player );
+
+	if ( shutdownCGame && p->vmRunning && cgvm ) {
+		VM_Call( cgvm, CG_SHUTDOWN );
+		p->vmRunning = qfalse;
+	}
+	if ( clc.state >= CA_CONNECTED ) {
+		CL_AddReliableCommand( "disconnect", qtrue );
+		CL_WritePacket();
+		CL_WritePacket();
+		CL_WritePacket();
+	}
+	clc.state = CA_DISCONNECTED;
+
+	CL_Local_Select( was == player ? 1 : was );
+
+	// not on their turn: their settings are only set aside between turns
+	CL_Local_SaveSettings( player );
+
+	p->joined = qfalse;
+	if ( menuOwner == player ) {
+		menuOwner = 0;
+	}
+}
+
+/*
+===============
+CL_Local_Dropped
+
+The server or their own settings ended the player whose turn it is. They are
+taken out once their turn is over.
+===============
+*/
+void CL_Local_Dropped( const char *reason ) {
+	if ( current < 2 ) {
+		return;
+	}
+	players[current].dropped = qtrue;
+	players[current].refused = qtrue;
+	if ( reason && reason[0] ) {
+		Com_Printf( "Player %i: %s\n", current, reason );
+	}
+}
+
+// player 1 is leaving, so everyone is
+void CL_Local_Disconnect( void ) {
+	int		i;
+
+	if ( current != 1 ) {
+		return;
+	}
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		CL_Local_Leave( i, qfalse );
+		players[i].refused = qfalse;
+		players[i].retryTime = 0;
+	}
+	menuOwner = 0;
+	view.drawing = qfalse;
+	S_SplitListeners( 0 );
+}
+
+// before the hunk is cleared, or the renderer restarted
+void CL_Local_ShutdownCGames( void ) {
+	int		i;
+
+	CL_Local_Select( 1 );
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		localPlayer_t *p = &players[i];
+
+		if ( !p->vm ) {
+			continue;
+		}
+		if ( p->joined && p->vmRunning ) {
+			CL_Local_Select( i );
+			VM_Call( cgvm, CG_SHUTDOWN );
+			// still on the same map: start it again afterwards
+			if ( clc.state >= CA_LOADING && cl.gameState.dataCount > 1 ) {
+				clc.state = CA_CONNECTED;
+				p->needCGame = qtrue;
+			}
+			CL_Local_Select( 1 );
+		}
+		VM_Free( p->vm );
+		p->vm = NULL;
+		p->vmRunning = qfalse;
+	}
+}
+
+// this console's server is changing map: everyone waits for the new one
+void CL_Local_MapLoading( void ) {
+	int		i;
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		localPlayer_t *p = &players[i];
+
+		p->refused = qfalse;
+		p->retryTime = 0;
+		if ( !p->joined || p->connection->state < CA_CONNECTED ) {
+			continue;
+		}
+		p->connection->state = CA_CONNECTED;
+		p->connection->lastPacketSentTime = -9999;
+		Com_Memset( &p->active->gameState, 0, sizeof( p->active->gameState ) );
+		p->needCGame = qfalse;
+		p->timeouts = 0;
+	}
+}
+
+// the server sent the player whose turn it is everything about the map
+void CL_Local_Gamestate( void ) {
+	localPlayer_t	*p = &players[current];
+
+	if ( current < 2 ) {
+		return;
+	}
+	if ( p->vmRunning && cgvm ) {
+		VM_Call( cgvm, CG_SHUTDOWN );
+		p->vmRunning = qfalse;
+	}
+	clc.state = CA_CONNECTED;
+	p->needCGame = qtrue;
+	p->teamSent = qfalse;
+}
+
+static void CL_Local_InitCGame( int player ) {
+	localPlayer_t	*p = &players[player];
+	const char		*info;
+
+	CL_Local_Select( player );
+
+	info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
+	Com_sprintf( cl.mapname, sizeof( cl.mapname ), "maps/%s.bsp", Info_ValueForKey( info, "mapname" ) );
+
+	if ( cgvm ) {
+		cgvm = VM_Restart( cgvm, qfalse );
+	} else {
+		// a native library can only be loaded once
+		vmInterpret_t interpret = Cvar_VariableValue( "vm_cgame" );
+
+		if ( interpret == VMI_NATIVE ) {
+			interpret = VMI_BYTECODE;
+		}
+		cgvm = VM_CreateInstance( "cgame", CL_CgameSystemCalls, interpret );
+	}
+	if ( !cgvm ) {
+		Com_Printf( S_COLOR_YELLOW "Couldn't load the game for player %i\n", player );
+		CL_Local_Dropped( NULL );
+		CL_Local_Select( 1 );
+		return;
+	}
+	p->vm = cgvm;
+	p->needCGame = qfalse;
+	clc.state = CA_LOADING;
+	CL_ResetWeapons();
+	VM_Call( cgvm, CG_INIT, clc.serverMessageSequence, clc.lastExecutedServerCommand, clc.clientNum );
+	p->vmRunning = qtrue;
+	clc.state = CA_PRIMED;
+	CL_SendPureChecksums();
+
+	CL_Local_Select( 1 );
+}
+
+/*
+===============
+CL_Local_Frame
+===============
+*/
+void CL_Local_Frame( void ) {
+	qboolean	hosting, canJoin;
+	int			i;
+
+	CL_Local_Select( 1 );
+	if ( !( Key_GetCatcher() & KEYCATCH_UI ) ) {
+		menuOwner = 0;
+	}
+
+	hosting = com_sv_running->integer && clc.state >= CA_CONNECTED && !clc.demoplaying
+		&& clc.netchan.remoteAddress.type == NA_LOOPBACK;
+	canJoin = hosting && clc.state == CA_ACTIVE && !CL_Local_Campaign();
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		localPlayer_t	*p = &players[i];
+		const qboolean	usable = CL_Local_PadUsable( CL_Split_PlayerPad( i ) );
+		int				state;
+
+		if ( !usable ) {
+			if ( p->joined ) {
+				CL_Local_Leave( i, qtrue );
+				CL_Local_Toast( i, "left" );
+			}
+			p->refused = qfalse;
+			p->retryTime = 0;
+			continue;
+		}
+		if ( p->joined && p->dropped ) {
+			CL_Local_Leave( i, qtrue );
+			CL_Local_Toast( i, "left" );
+			continue;
+		}
+		if ( !hosting || ( p->joined && CL_Local_Campaign() ) ) {
+			CL_Local_Leave( i, qfalse );
+			continue;
+		}
+		if ( !p->joined ) {
+			if ( canJoin && !p->refused && cls.realtime >= p->retryTime ) {
+				CL_Local_Join( i );
+			}
+			continue;
+		}
+
+		state = p->connection->state;
+
+		// wait for player 1 to have the map up
+		if ( p->needCGame && clc.state == CA_ACTIVE ) {
+			CL_Local_InitCGame( i );
+			continue;
+		}
+
+		if ( state == CA_ACTIVE && !p->teamSent ) {
+			p->teamSent = qtrue;
+			p->retryTime = 0;
+			CL_Local_Select( i );
+			// team games start a newcomer off watching
+			if ( Cvar_VariableIntegerValue( "g_gametype" ) >= 3 ) {
+				CL_AddReliableCommand( "team auto", qfalse );
+			}
+			CL_Local_Select( 1 );
+			CL_Local_Toast( i, "joined" );
+		}
+
+		// tell the server if their name, model and so on changed
+		if ( state >= CA_CONNECTED && cls.realtime - p->userinfoTime > 500 ) {
+			const char *info;
+
+			p->userinfoTime = cls.realtime;
+			CL_Local_Select( i );
+			info = Cvar_InfoString( CVAR_USERINFO );
+			if ( strcmp( info, p->userinfo ) ) {
+				Q_strncpyz( p->userinfo, info, sizeof( p->userinfo ) );
+				CL_AddReliableCommand( va( "userinfo \"%s\"", p->userinfo ), qfalse );
+			}
+			CL_Local_Select( 1 );
+		}
+
+		// never let in, or nothing from the server for a long time: start over
+		if ( ( state < CA_CONNECTED && p->connection->connectPacketCount > 3 )
+			|| ( clc.state == CA_ACTIVE && !( cl_paused->integer && sv_paused->integer )
+			&& cls.realtime - p->connection->lastPacketTime > cl_timeout->value * 1000 ) ) {
+			if ( ++p->timeouts > 5 ) {
+				CL_Local_Leave( i, qtrue );
+				p->retryTime = cls.realtime + 5000;
+			}
+		} else {
+			p->timeouts = 0;
+		}
+	}
+}
+
+/*
+=============================================================================
+
+CONTROLS
+
+=============================================================================
+*/
+
+static qboolean CL_Local_HasKey( const int *keys, int count, int key ) {
+	int		i;
+
+	for ( i = 0; i < count; i++ ) {
+		if ( keys[i] == key ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// commands a player's controller may not give: they would act for everyone
+static qboolean CL_Local_Allowed( const char *command ) {
+	static const char *const blocked[] = {
+		"toggleconsole", "messagemode", "messagemode2", "messagemode3", "messagemode4",
+		"togglepointer", "quit", "vid_restart", "snd_restart", "in_restart", "map", "devmap",
+		"spmap", "spdevmap", "killserver", "connect", "reconnect", "demo", "exec", "toggleconsole",
+	};
+	char	name[64];
+	int		i;
+
+	Q_strncpyz( name, command, sizeof( name ) );
+	name[strcspn( name, " \t" )] = '\0';
+	for ( i = 0; i < ARRAY_LEN( blocked ); i++ ) {
+		if ( !Q_stricmp( name, blocked[i] ) ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+// runs a command for the player whose turn it is
+static void CL_Local_Command( const char *command, int key, qboolean down ) {
+	while ( *command == ' ' || *command == '\t' ) {
+		command++;
+	}
+	if ( !command[0] ) {
+		return;
+	}
+	if ( command[0] == '+' ) {
+		Cmd_ExecuteString( va( "%c%s %i %i", down ? '+' : '-', command + 1, key, com_frameTime ) );
+		return;
+	}
+	if ( !down || !CL_Local_Allowed( command ) ) {
+		return;
+	}
+	if ( !Q_stricmp( command, "togglemenu" ) ) {
+		const int player = current;
+
+		// the menu is player 1's, but whoever asked for it can use it too
+		CL_Local_Select( 1 );
+		menuOwner = player;
+		Com_QueueEvent( 0, SE_KEY, K_ESCAPE, qtrue, 0, NULL );
+		Com_QueueEvent( 0, SE_KEY, K_ESCAPE, qfalse, 0, NULL );
+		CL_Local_Select( player );
+		return;
+	}
+	Cmd_ExecuteString( command );
+}
+
+// a button of the player whose turn it is: run whatever they bound to it
+static void CL_Local_Key( localPlayer_t *p, int key, qboolean down ) {
+	char		buffer[MAX_STRING_CHARS];
+	char		*start, *s;
+	qboolean	quoted = qfalse;
+
+	if ( key < 0 || key >= MAX_KEYS || !p->binds[key] ) {
+		return;
+	}
+	Q_strncpyz( buffer, p->binds[key], sizeof( buffer ) );
+
+	// several commands can be on one key, separated by semicolons
+	for ( start = s = buffer; ; s++ ) {
+		if ( *s == '"' ) {
+			quoted = !quoted;
+		}
+		if ( *s == '\0' || ( *s == ';' && !quoted ) ) {
+			const qboolean end = *s == '\0';
+
+			*s = '\0';
+			CL_Local_Command( start, key, down );
+			if ( end ) {
+				break;
+			}
+			start = s + 1;
+		}
+	}
+}
+
+// their controller. With live qfalse (a menu is up) everything is let go of, and
+// what is still held afterwards does nothing until it is pressed again
+static void CL_Local_Input( int player, qboolean live ) {
+	static const int negative[6] = { K_PAD0_LEFTSTICK_LEFT, K_PAD0_LEFTSTICK_UP,
+		K_PAD0_RIGHTSTICK_LEFT, K_PAD0_RIGHTSTICK_UP, 0, 0 };
+	static const int positive[6] = { K_PAD0_LEFTSTICK_RIGHT, K_PAD0_LEFTSTICK_DOWN,
+		K_PAD0_RIGHTSTICK_RIGHT, K_PAD0_RIGHTSTICK_DOWN, K_PAD0_LEFTTRIGGER, K_PAD0_RIGHTTRIGGER };
+	localPlayer_t	*p = &players[player];
+	const int		pad = CL_Split_PlayerPad( player );
+	inPad_t			in;
+	int				keys[LOCAL_PAD_KEYS], numKeys = 0;
+	int				axes[6], joystick[MAX_JOYSTICK_AXIS];
+	int				i, count;
+
+	if ( pad < 0 || !IN_LocalPad( pad, &in ) ) {
+		Com_Memset( &in, 0, sizeof( in ) );
+	}
+
+	if ( !live ) {
+		p->numIgnore = 0;
+		for ( i = 0; i < in.numKeys; i++ ) {
+			p->ignore[p->numIgnore++] = in.keys[i];
+		}
+		for ( i = 0; i < p->numKeys; i++ ) {
+			CL_Local_Key( p, p->keys[i], qfalse );
+		}
+		p->numKeys = 0;
+		Com_Memset( in.move, 0, sizeof( in.move ) );
+		Com_Memset( in.look, 0, sizeof( in.look ) );
+		Com_Memset( in.triggers, 0, sizeof( in.triggers ) );
+		in.numKeys = 0;
+	} else {
+		// forget those that have been let go
+		for ( i = count = 0; i < p->numIgnore; i++ ) {
+			if ( CL_Local_HasKey( in.keys, in.numKeys, p->ignore[i] ) ) {
+				p->ignore[count++] = p->ignore[i];
+			}
+		}
+		p->numIgnore = count;
+	}
+
+	for ( i = 0; i < in.numKeys; i++ ) {
+		if ( !CL_Local_HasKey( p->ignore, p->numIgnore, in.keys[i] ) ) {
+			keys[numKeys++] = in.keys[i];
+		}
+	}
+	for ( i = 0; i < p->numKeys; i++ ) {
+		if ( !CL_Local_HasKey( keys, numKeys, p->keys[i] ) ) {
+			CL_Local_Key( p, p->keys[i], qfalse );
+		}
+	}
+	for ( i = 0; i < numKeys; i++ ) {
+		if ( !CL_Local_HasKey( p->keys, p->numKeys, keys[i] ) ) {
+			CL_Local_Key( p, keys[i], qtrue );
+		}
+	}
+	Com_Memcpy( p->keys, keys, numKeys * sizeof( keys[0] ) );
+	p->numKeys = numKeys;
+
+	// the right stick picks on the weapon wheel while it is up
+	if ( CL_WeaponWheelOpen() ) {
+		CL_WeaponWheelStick( in.look[0] / 32767.0f, in.look[1] / 32767.0f );
+		in.look[0] = in.look[1] = 0;
+	}
+
+	axes[0] = in.move[0];
+	axes[1] = in.move[1];
+	axes[2] = in.look[0];
+	axes[3] = in.look[1];
+	axes[4] = in.triggers[0];
+	axes[5] = in.triggers[1];
+
+	// sticks move and look; anything else bound to them is pressed like a button
+	Com_Memset( joystick, 0, sizeof( joystick ) );
+	for ( i = 0; i < 6; i++ ) {
+		int			side;
+
+		for ( side = 0; side < 2; side++ ) {
+			const int	key = side ? positive[i] : negative[i];
+			const int	now = side ? axes[i] : -axes[i];
+			const int	before = side ? p->axes[i] : -p->axes[i];
+			int			axis, sign;
+
+			if ( !key ) {
+				continue;
+			}
+			if ( IN_BindAxis( p->binds[key], &axis, &sign ) ) {
+				if ( now > 0 && axis >= 0 && axis < MAX_JOYSTICK_AXIS ) {
+					joystick[axis] = now * sign;
+				}
+			} else if ( ( now > 0 ) != ( before > 0 ) ) {
+				CL_Local_Key( p, key, now > 0 );
+			}
+		}
+		p->axes[i] = axes[i];
+	}
+	Com_Memcpy( cl.joystickAxis, joystick, sizeof( cl.joystickAxis ) );
+
+	// (with a menu up their motion would move its cursor)
+	if ( live && pad >= 0 && clc.state == CA_ACTIVE && !( Key_GetCatcher() & KEYCATCH_UI ) ) {
+		IN_LocalGyro( pad );
+	}
+}
+
+// their cgame asked for these
+static void CL_Local_RunCommands( int player ) {
+	localPlayer_t	*p = &players[player];
+	char			commands[COMMAND_QUEUE];
+	char			*line, *next;
+
+	if ( !p->commands[0] ) {
+		return;
+	}
+	Q_strncpyz( commands, p->commands, sizeof( commands ) );
+	p->commands[0] = '\0';
+
+	for ( line = commands; line && *line; line = next ) {
+		next = strpbrk( line, ";\n" );
+		if ( next ) {
+			*next++ = '\0';
+		}
+		if ( CL_Local_Allowed( line ) ) {
+			Cmd_ExecuteString( line );
+		}
+	}
+}
+
+// A team or a vote picked from the menu is for whoever opened it. Everything
+// else the menu does (bots, maps, leaving) is for all of you, as usual.
+qboolean CL_Local_MenuCommand( const char *text ) {
+	static const char *const theirs[] = {
+		"cmd", "team", "callvote", "vote", "callteamvote", "teamvote", "say", "say_team", "kill",
+	};
+	char	name[32], line[MAX_STRING_CHARS];
+	int		i;
+
+	if ( menuOwner < 2 || current != 1 || !( Key_GetCatcher() & KEYCATCH_UI )
+		|| !CL_Local_Active( menuOwner ) ) {
+		return qfalse;
+	}
+	while ( *text == ' ' ) {
+		text++;
+	}
+	Q_strncpyz( name, text, sizeof( name ) );
+	name[strcspn( name, " \t\n;" )] = '\0';
+	for ( i = 0; i < ARRAY_LEN( theirs ); i++ ) {
+		if ( !Q_stricmp( name, theirs[i] ) ) {
+			Q_strncpyz( line, text, sizeof( line ) );
+			line[strcspn( line, "\n" )] = '\0';
+			Q_strcat( players[menuOwner].commands, COMMAND_QUEUE, line );
+			Q_strcat( players[menuOwner].commands, COMMAND_QUEUE, "\n" );
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+void CL_Local_ConsoleCommand( const char *text ) {
+	if ( current < 2 ) {
+		return;
+	}
+	Q_strcat( players[current].commands, COMMAND_QUEUE, text );
+	Q_strcat( players[current].commands, COMMAND_QUEUE, "\n" );
+}
+
+/*
+===============
+CL_Local_SendCmds
+
+The other players' turn at what CL_SendCmd does for player 1.
+===============
+*/
+void CL_Local_SendCmds( void ) {
+	const qboolean	paused = com_sv_running->integer && sv_paused->integer && cl_paused->integer;
+	const qboolean	menu = ( Key_GetCatcher() & KEYCATCH_UI ) != 0;
+	int				i;
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		localPlayer_t *p = &players[i];
+
+		if ( !p->joined || p->dropped || p->connection->state < CA_CONNECTED ) {
+			continue;
+		}
+		CL_Local_Select( i );
+		// someone working the menu doesn't play at the same time
+		CL_Local_Input( i, !paused && !( menu && menuOwner == i ) );
+		CL_Local_RunCommands( i );
+		if ( !paused ) {
+			if ( clc.state >= CA_PRIMED ) {
+				CL_Input_ExtraCommand();
+			}
+			if ( CL_ReadyToSendPacket() ) {
+				CL_WritePacket();
+			}
+		}
+		CL_Local_Select( 1 );
+	}
+}
+
+void CL_Local_CheckForResend( void ) {
+	int		i;
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		if ( players[i].joined && !players[i].dropped ) {
+			CL_Local_Select( i );
+			CL_CheckForResend();
+			CL_Local_Select( 1 );
+		}
+	}
+}
+
+void CL_Local_SetCGameTime( void ) {
+	int		i;
+
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		if ( players[i].joined && !players[i].dropped && players[i].vmRunning ) {
+			CL_Local_Select( i );
+			CL_SetCGameTime();
+			CL_Local_Select( 1 );
+		}
+	}
+}
+
+// hands a packet from the server to the player it is for
+qboolean CL_Local_PacketEvent( netadr_t from, msg_t *msg ) {
+	const int	player = from.port;
+
+	if ( from.type != NA_LOOPBACK || !player || current != 1 ) {
+		return qfalse;
+	}
+	if ( player >= 2 && player <= LOCAL_PLAYERS && players[player].joined ) {
+		CL_Local_Select( player );
+		CL_PacketEvent( from, msg );
+		CL_Local_Select( 1 );
+	}
+	return qtrue;
+}
+
+/*
+=============================================================================
+
+SOUND
+
+=============================================================================
+*/
+
+/*
+===============
+CL_Local_Heard
+
+Every player's game plays the sounds of whatever it can see, into the same
+speakers. True means another player's game has just played this one.
+===============
+*/
+#define	HEARD_SOUNDS	64
+#define	HEARD_WORLD		200		// ms: games can be a snapshot apart
+#define	HEARD_LOCAL		60		// ms: announcements arrive together
+
+qboolean CL_Local_Heard( const vec_t *origin, int entityNum, int sfx ) {
+	static struct {
+		vec3_t	origin;
+		int		entityNum, sfx, player, time;
+	} heard[HEARD_SOUNDS];
+	static int	next;
+	const int	window = entityNum < 0 ? HEARD_LOCAL : HEARD_WORLD;
+	int			i;
+
+	if ( !CL_Local_Count() ) {
+		return qfalse;
+	}
+	for ( i = 0; i < HEARD_SOUNDS; i++ ) {
+		if ( heard[i].sfx != sfx || heard[i].entityNum != entityNum || !heard[i].time
+			|| cls.realtime - heard[i].time >= window ) {
+			continue;
+		}
+		if ( origin && Distance( origin, heard[i].origin ) > 64 ) {
+			continue;	// the same noise somewhere else
+		}
+		if ( heard[i].player != current ) {
+			return qtrue;
+		}
+		heard[i].time = cls.realtime;
+		return qfalse;
+	}
+	if ( origin ) {
+		VectorCopy( origin, heard[next].origin );
+	} else {
+		VectorClear( heard[next].origin );
+	}
+	heard[next].entityNum = entityNum;
+	heard[next].sfx = sfx;
+	heard[next].player = current;
+	heard[next].time = cls.realtime;
+	next = ( next + 1 ) % HEARD_SOUNDS;
+	return qfalse;
+}
+
+// where one of the other players is hearing from
+void CL_Local_Listener( int entityNum, const vec3_t origin, vec3_t axis[3] ) {
+	if ( current > 1 ) {
+		S_SplitListener( current - 2, entityNum, origin, axis );
+	}
+}
+
+/*
+=============================================================================
+
+DRAWING
+
+=============================================================================
+*/
+
+// the game draws its 2D for the whole screen: fit it into the player's part
+static void CL_Local_StretchPic( float x, float y, float w, float h,
+		float s1, float t1, float s2, float t2, qhandle_t hShader ) {
+	// something covering the screen covers their part of it
+	if ( w >= cls.glconfig.vidWidth * 0.95f && h >= cls.glconfig.vidHeight * 0.95f ) {
+		view.stretchPic( view.x, view.y, view.w, view.h, s1, t1, s2, t2, hShader );
+		return;
+	}
+	view.stretchPic( view.ox + x * view.scale, view.oy + y * view.scale,
+		w * view.scale, h * view.scale, s1, t1, s2, t2, hShader );
+}
+
+// a picture placed in real screen pixels, even while a view is being drawn
+void CL_Local_ScreenPic( float x, float y, float w, float h, qhandle_t shader ) {
+	if ( view.drawing ) {
+		view.stretchPic( x, y, w, h, 0, 0, 1, 1, shader );
+	} else {
+		re.DrawStretchPic( x, y, w, h, 0, 0, 1, 1, shader );
+	}
+}
+
+float CL_Local_ViewScale( void ) {
+	return view.drawing ? view.scale : 1.0f;
+}
+
+// puts a scene the game is about to draw into the player's part of the screen
+void CL_Local_Refdef( refdef_t *fd ) {
+	float	sx, sy;
+
+	if ( !view.drawing ) {
+		return;
+	}
+	// the little scenes for heads and the like on the HUD
+	if ( fd->rdflags & RDF_NOWORLDMODEL ) {
+		fd->x = view.ox + fd->x * view.scale;
+		fd->y = view.oy + fd->y * view.scale;
+		fd->width *= view.scale;
+		fd->height *= view.scale;
+		return;
+	}
+	sx = view.w / cls.glconfig.vidWidth;
+	sy = view.h / cls.glconfig.vidHeight;
+	fd->x = view.x + fd->x * sx;
+	fd->y = view.y + fd->y * sy;
+	fd->width *= sx;
+	fd->height *= sy;
+	// a wide half screen sees more to the sides and less up and down
+	fd->fov_x = RAD2DEG( 2.0f * atan( tan( DEG2RAD( fd->fov_x ) * 0.5f ) * sqrt( sx / sy ) ) );
+	fd->fov_y = RAD2DEG( 2.0f * atan( tan( DEG2RAD( fd->fov_y ) * 0.5f ) * sqrt( sy / sx ) ) );
+}
+
+// where on player 1's full screen a touch on their part of it would be
+void CL_Local_Unmap( float *x, float *y ) {
+	const float	vw = cls.glconfig.vidWidth;
+
+	if ( !CL_Local_Count() ) {
+		return;
+	}
+	// player 1 always has the top half, or the top left quarter
+	if ( CL_Local_Count() == 1 ) {
+		*x = ( *x - vw * 0.25f ) * 2.0f;
+	} else {
+		*x *= 2.0f;
+	}
+	*y *= 2.0f;
+}
+
+static void CL_Local_SetView( int slot, int count ) {
+	const float	vw = cls.glconfig.vidWidth, vh = cls.glconfig.vidHeight;
+
+	view.scale = 0.5f;
+	view.h = vh * 0.5f;
+	if ( count == 2 ) {
+		view.w = vw;
+		view.x = 0;
+		view.y = slot * view.h;
+		view.ox = vw * 0.25f;	// keep the shape of the HUD
+	} else {
+		view.w = vw * 0.5f;
+		view.x = ( slot & 1 ) * view.w;
+		view.y = ( slot >> 1 ) * view.h;
+		view.ox = view.x;
+	}
+	view.oy = view.y;
+}
+
+static void CL_Local_Fill( float x, float y, float w, float h, const float *color ) {
+	re.SetColor( color );
+	CL_Local_ScreenPic( x, y, w, h, cls.whiteShader );
+	re.SetColor( NULL );
+}
+
+/*
+===============
+CL_Local_Scores
+
+The scores the server sent player 1, for the spare quarter with three players.
+===============
+*/
+void CL_Local_Scores( void ) {
+	const int	count = atoi( Cmd_Argv( 1 ) );
+	int			i, fields;
+
+	if ( current != 1 || count < 0 || count > MAX_CLIENTS ) {
+		return;
+	}
+	// every game lists a player's number and score first, then its own extras
+	fields = count ? ( Cmd_Argc() - 4 ) / count : 0;
+	if ( count && fields < 2 ) {
+		return;
+	}
+	scores.count = 0;
+	scores.red = atoi( Cmd_Argv( 2 ) );
+	scores.blue = atoi( Cmd_Argv( 3 ) );
+	for ( i = 0; i < count; i++ ) {
+		const int client = atoi( Cmd_Argv( 4 + i * fields ) );
+
+		if ( client >= 0 && client < MAX_CLIENTS ) {
+			scores.rows[scores.count].client = client;
+			scores.rows[scores.count].score = atoi( Cmd_Argv( 5 + i * fields ) );
+			scores.count++;
+		}
+	}
+	scores.time = cls.realtime;
+}
+
+static void CL_Local_DrawScores( void ) {
+	const qboolean	teams = Cvar_VariableIntegerValue( "g_gametype" ) >= 3;
+	const float		vw = cls.glconfig.vidWidth, vh = cls.glconfig.vidHeight;
+	const float		x = vw * 0.56f;
+	const float		h = vh / 30.0f;		// square letters
+	float			y = vh * 0.53f;
+	int				i;
+
+	// ask for them about once a second
+	if ( cls.realtime - scores.requested > 1000 && !( cl_paused->integer && sv_paused->integer ) ) {
+		scores.requested = cls.realtime;
+		CL_AddReliableCommand( "score", qfalse );
+	}
+
+	SCR_DrawToastString( "SCORES", x, y, h, h, g_color_table[ColorIndex( COLOR_YELLOW )] );
+	if ( teams ) {
+		float next = SCR_DrawToastString( va( "%i ", scores.red ), x + h * 8, y, h, h,
+			g_color_table[ColorIndex( COLOR_RED )] );
+
+		SCR_DrawToastString( va( "%i", scores.blue ), next, y, h, h, g_color_table[ColorIndex( COLOR_BLUE )] );
+	}
+	y += h * 1.5f;
+
+	for ( i = 0; i < scores.count && i < MAX_SCORE_ROWS; i++, y += h ) {
+		const char	*info = cl.gameState.stringData
+			+ cl.gameState.stringOffsets[CS_PLAYERS + scores.rows[i].client];
+		const int	team = atoi( Info_ValueForKey( info, "t" ) );
+		char		name[24];
+
+		Q_strncpyz( name, Info_ValueForKey( info, "n" ), sizeof( name ) );
+		Q_CleanStr( name );
+		SCR_DrawToastString( va( "%3i", scores.rows[i].score ), x, y, h * 0.8f, h * 0.8f, colorWhite );
+		SCR_DrawToastString( name, x + h * 3.2f, y, h * 0.8f, h * 0.8f,
+			teams && team == 1 ? g_color_table[ColorIndex( COLOR_RED )]
+			: teams && team == 2 ? g_color_table[ColorIndex( COLOR_BLUE )] : colorWhite );
+	}
+}
+
+/*
+===============
+CL_Local_ConfigChanged, CL_Local_LoadModels
+
+A game draws someone who joins or changes model mid-match with another player's
+model until you next die, to avoid a stutter. In split screen that's the person
+beside you, so each game is told to load them straight away.
+===============
+*/
+static qboolean configChanged[LOCAL_PLAYERS + 1];
+
+void CL_Local_ConfigChanged( void ) {
+	if ( CL_Local_Count() ) {
+		configChanged[current] = qtrue;
+	}
+}
+
+// after the game whose turn it is has drawn its view
+static void CL_Local_LoadModels( void ) {
+	if ( !configChanged[current] ) {
+		return;
+	}
+	configChanged[current] = qfalse;
+	// the game answers to one spelling; some mods may only know the other
+	Cmd_TokenizeString( "loaddeferred" );
+	if ( !VM_Call( cgvm, CG_CONSOLE_COMMAND ) ) {
+		Cmd_TokenizeString( "loaddefered" );
+		VM_Call( cgvm, CG_CONSOLE_COMMAND );
+	}
+}
+
+/*
+===============
+CL_Local_DrawViews
+
+Everyone's view and HUD in their own part of the screen. qfalse if player 1 is
+the only one, who then has all of it.
+===============
+*/
+qboolean CL_Local_DrawViews( stereoFrame_t stereo ) {
+	static const float	black[4] = { 0, 0, 0, 1 };
+	static const float	line[4] = { 0, 0, 0, 1 };
+	int			who[LOCAL_PLAYERS];
+	int			i, count = 0, ears = 0;
+	const float	vw = cls.glconfig.vidWidth, vh = cls.glconfig.vidHeight;
+
+	who[count++] = 1;
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		if ( players[i].joined && !players[i].dropped ) {
+			who[count++] = i;
+		}
+	}
+	if ( count < 2 ) {
+		S_SplitListeners( 0 );
+		return qfalse;
+	}
+
+	view.stretchPic = re.DrawStretchPic;
+
+	// player 1 first: their game clears the looping sounds, then all add theirs
+	for ( i = 0; i < count; i++ ) {
+		const int		player = who[i];
+		localPlayer_t	*p = &players[player];
+
+		CL_Local_SetView( i, count );
+		view.drawing = qtrue;
+		re.DrawStretchPic = CL_Local_StretchPic;
+
+		if ( player == 1 || ( p->vmRunning && p->connection->state == CA_ACTIVE ) ) {
+			CL_Local_Select( player );
+			CL_CGameRendering( stereo );
+			CL_Local_LoadModels();
+			SCR_DrawPlayerOverlays();
+			CL_Local_Select( 1 );
+			if ( player > 1 ) {
+				ears |= 1 << ( player - 2 );
+			}
+		} else {
+			const char *text = va( "Player %i is joining...", player );
+
+			re.SetColor( black );
+			view.stretchPic( view.x, view.y, view.w, view.h, 0, 0, 0, 0, cls.whiteShader );
+			re.SetColor( NULL );
+			SCR_DrawStringExt( 320 - strlen( text ) * 8, 232, 16, text, colorWhite, qtrue, qfalse );
+		}
+
+		re.DrawStretchPic = view.stretchPic;
+		view.drawing = qfalse;
+	}
+	S_SplitListeners( ears );
+
+	// three players leave a quarter over
+	if ( count == 3 ) {
+		CL_Local_Fill( vw * 0.5f, vh * 0.5f, vw * 0.5f, vh * 0.5f, black );
+		CL_Local_DrawScores();
+	}
+	CL_Local_Fill( 0, vh * 0.5f - 1, vw, 2, line );
+	if ( count > 2 ) {
+		CL_Local_Fill( vw * 0.5f - 1, 0, 2, vh, line );
+	}
+	return qtrue;
+}
+
+void CL_Local_Init( void ) {
+	Com_Memset( players, 0, sizeof( players ) );
+	players[1].active = cl_p;
+	players[1].connection = clc_p;
+	stateSize = CL_Local_State( NULL, qtrue );
+	pristine = malloc( stateSize );
+	players[1].state = malloc( stateSize );
+	if ( !pristine || !players[1].state ) {
+		Com_Error( ERR_FATAL, "Out of memory for split screen" );
+	}
+	CL_Local_State( pristine, qtrue );
+}
+
+#endif

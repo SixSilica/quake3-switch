@@ -399,6 +399,8 @@ extern void UI_Message( const char **lines );
 //
 extern void UI_SetupMenu_Cache( void );
 extern void UI_SetupMenu(void);
+void UI_SplitScreenMenu( void );		// ui_splitscreen.c
+int UI_SplitScreen_Cursors( void );
 
 //
 // ui_team.c

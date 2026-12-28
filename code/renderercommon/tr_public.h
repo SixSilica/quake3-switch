@@ -99,6 +99,10 @@ typedef struct {
 	qboolean (*inPVS)( const vec3_t p1, const vec3_t p2 );
 
 	void (*TakeVideoFrame)( int h, int w, byte* captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
+#ifdef __SWITCH__	// split screen cursors
+	// a shader made from an image, repainted in one colour
+	qhandle_t (*RegisterTintedShader)( const char *image, const char *name, const byte *rgb );
+#endif
 } refexport_t;
 
 //

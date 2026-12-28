@@ -50,17 +50,6 @@ sd:/switch/quake3/
 
 Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between the three games; binds are per game. In mods with their own menus, press `−` in a menu for the Switch settings.
 
-## Custom maps
-
-In Quake 3 and OpenArena, open the server setup screen and choose **Get Maps**.
-
-- **Browse:** Sort or search maps from [LvL](https://lvlworld.com/).
-- **Send to Switch:** On a map's page, scan the QR code with a phone (or type the address on a PC), download the map from LvL and send the `.zip` to the Switch.
-- **Upload Map:** Send any map `.zip` or `.pk3` to the Switch.
-- **Installed Maps:** View, share or delete your custom maps.
-
-Sending and sharing files needs the phone or PC on the same network as the Switch. LvL maps are made for Quake 3, so some may show missing textures in OpenArena.
-
 ## Default controls (in game)
 
 | Action | Buttons |
@@ -112,6 +101,17 @@ Open and close the console with `Y`. `D-pad down` to open it in a match.
 - **Motion binds:** Twist or flick a detached Joy-Con.
 - **Touchscreen:** Tap menu items. In a match, tap to show the weapon bar, then tap a weapon. If taps land to one side, set `in_touchBias 0`.
 - **Joy-Con pointer:** Point with the right Joy-Con detached. Toggle with `R` in menus, click with `ZR`.
+
+## Custom maps
+
+In Quake 3 and OpenArena, open the server setup screen and choose **Get Maps**.
+
+- **Browse:** Sort or search maps from [LvL](https://lvlworld.com/).
+- **Send to Switch:** On a map's page, scan the QR code with a phone (or type the address on a PC), download the map from LvL and send the `.zip` to the Switch.
+- **Upload Map:** Send any map `.zip` or `.pk3` to the Switch.
+- **Installed Maps:** View, share or delete your custom maps.
+
+Sending and sharing files needs the phone or PC on the same network as the Switch. LvL maps are made for Quake 3, so some may show missing textures in OpenArena.
 
 ## Custom music and sounds
 

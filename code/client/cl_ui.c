@@ -786,6 +786,11 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 			Com_Printf (S_COLOR_YELLOW "turning EXEC_NOW '%.11s' into EXEC_INSERT\n", (const char*)VMA(2));
 			args[1] = EXEC_INSERT;
 		}
+#ifdef __SWITCH__	// split screen
+		if ( CL_Local_MenuCommand( VMA(2) ) ) {
+			return 0;
+		}
+#endif
 		Cbuf_ExecuteText( args[1], VMA(2) );
 		return 0;
 
@@ -1098,6 +1103,10 @@ CL_ShutdownUI
 ====================
 */
 void CL_ShutdownUI( void ) {
+#ifdef __SWITCH__	// split screen
+	CL_Split_End();
+	CL_Cursor_UIShutdown();
+#endif
 	Key_SetCatcher( Key_GetCatcher( ) & ~KEYCATCH_UI );
 	cls.uiStarted = qfalse;
 	if ( !uivm ) {

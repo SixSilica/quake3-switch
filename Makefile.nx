@@ -32,7 +32,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE	:=	ioquake3-nx
 APP_AUTHOR	:=	fgsfds, SixSilica
-APP_VERSION	:=	0.9.0
+APP_VERSION	:=	0.10.0
 
 TARGET		:=	ioquake3nx
 BUILD		:=	build
@@ -156,6 +156,9 @@ SOURCEFILES	:= \
 	code/client/cl_scrn.c \
 	code/client/cl_ui.c \
 	code/client/cl_nxmenu.c \
+	code/client/cl_nxsplit.c \
+	code/client/cl_nxcursor.c \
+	code/client/cl_nxlocal.c \
 	code/client/cl_avi.c \
 	\
 	code/qcommon/cm_load.c \

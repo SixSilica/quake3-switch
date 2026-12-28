@@ -122,8 +122,15 @@ cvar_t	*cl_consoleKeys;
 
 cvar_t	*cl_rate;
 
+#ifdef __SWITCH__	// split screen
+static clientActive_t		clActive;		// player 1's
+static clientConnection_t	clConnection;
+clientActive_t				*cl_p = &clActive;
+clientConnection_t			*clc_p = &clConnection;
+#else
 clientActive_t		cl;
 clientConnection_t	clc;
+#endif
 clientStatic_t		cls;
 vm_t				*cgvm;
 
@@ -1306,6 +1313,9 @@ void CL_MapLoading( void ) {
 		Com_Memset( clc.serverMessage, 0, sizeof( clc.serverMessage ) );
 		Com_Memset( &cl.gameState, 0, sizeof( cl.gameState ) );
 		clc.lastPacketSentTime = -9999;
+#ifdef __SWITCH__	// split screen
+		CL_Local_MapLoading();
+#endif
 		SCR_UpdateScreen();
 	} else {
 		// clear nextmap so the cinematic shutdown doesn't execute it
@@ -1384,6 +1394,15 @@ void CL_Disconnect( qboolean showMainMenu ) {
 	if ( !com_cl_running || !com_cl_running->integer ) {
 		return;
 	}
+
+#ifdef __SWITCH__	// split screen
+	// one of the other players leaving is only them
+	if ( CL_Local_Current() > 1 ) {
+		CL_Local_Dropped( NULL );
+		return;
+	}
+	CL_Local_Disconnect();
+#endif
 
 	// shutting down the client so enter full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");
@@ -2404,6 +2423,9 @@ void CL_CheckForResend( void ) {
 	case CA_CHALLENGING:
 		// sending back the challenge
 		port = Cvar_VariableValue ("net_qport");
+#ifdef __SWITCH__	// split screen
+		port += CL_Local_Current() - 1;	// the server tells players apart by it
+#endif
 
 		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
 		
@@ -2423,6 +2445,9 @@ void CL_CheckForResend( void ) {
 		NET_OutOfBandData( NS_CLIENT, clc.serverAddress, (byte *) data, strlen ( data ) );
 		// the most current userinfo has been sent, so watch for any
 		// newer changes to userinfo variables
+#ifdef __SWITCH__	// split screen
+		if ( CL_Local_Current() == 1 )
+#endif
 		cvar_modifiedFlags &= ~CVAR_USERINFO;
 		break;
 
@@ -2785,13 +2810,19 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 			}
 		}
 
-#ifdef LEGACY_PROTOCOL
-		Netchan_Setup(NS_CLIENT, &clc.netchan, from, Cvar_VariableValue("net_qport"),
-			      clc.challenge, clc.compat);
-#else
-		Netchan_Setup(NS_CLIENT, &clc.netchan, from, Cvar_VariableValue("net_qport"),
-			      clc.challenge, qfalse);
+		{
+			int qport = Cvar_VariableValue( "net_qport" );
+#ifdef __SWITCH__	// split screen
+			qport += CL_Local_Current() - 1;
 #endif
+#ifdef LEGACY_PROTOCOL
+			Netchan_Setup(NS_CLIENT, &clc.netchan, from, qport,
+				      clc.challenge, clc.compat);
+#else
+			Netchan_Setup(NS_CLIENT, &clc.netchan, from, qport,
+				      clc.challenge, qfalse);
+#endif
+		}
 
 		CL_AddRecentServer( clc.serverAddress );
 
@@ -2870,6 +2901,13 @@ A packet has arrived from the main event loop
 */
 void CL_PacketEvent( netadr_t from, msg_t *msg ) {
 	int		headerBytes;
+
+#ifdef __SWITCH__	// split screen
+	// hand it to the player it is for
+	if ( CL_Local_PacketEvent( from, msg ) ) {
+		return;
+	}
+#endif
 
 	clc.lastPacketTime = cls.realtime;
 
@@ -2974,6 +3012,12 @@ void CL_CheckUserinfo( void ) {
 	if(clc.state < CA_CONNECTED)
 		return;
 
+#ifdef __SWITCH__	// split screen
+	// another player's settings are loaded, which are not this one's
+	if(CL_Split_Editing())
+		return;
+#endif
+
 	// don't overflow the reliable command buffer when paused
 	if(CL_CheckPaused())
 		return;
@@ -2999,6 +3043,11 @@ void CL_Frame ( int msec ) {
 	}
 
 	CL_Maps_Frame();
+#ifdef __SWITCH__	// split screen
+	CL_Split_Frame();
+	CL_Cursor_Frame();
+	CL_Local_Frame();
+#endif
 
 #ifdef USE_CURL
 	if(clc.downloadCURLM) {
@@ -3103,12 +3152,21 @@ void CL_Frame ( int msec ) {
 
 	// send intentions now
 	CL_SendCmd();
+#ifdef __SWITCH__	// split screen
+	CL_Local_SendCmds();
+#endif
 
 	// resend a connection request if necessary
 	CL_CheckForResend();
+#ifdef __SWITCH__	// split screen
+	CL_Local_CheckForResend();
+#endif
 
 	// decide on the serverTime to render
 	CL_SetCGameTime();
+#ifdef __SWITCH__	// split screen
+	CL_Local_SetCGameTime();
+#endif
 
 	// update the screen
 	SCR_UpdateScreen();
@@ -3198,6 +3256,9 @@ void CL_InitRenderer( void ) {
 	cls.consoleShader = re.RegisterShader( "console" );
 	g_console_field_width = cls.glconfig.vidWidth / SMALLCHAR_WIDTH - 2;
 	g_consoleField.widthInChars = g_console_field_width;
+#ifdef __SWITCH__	// split screen
+	CL_Cursor_Reset();
+#endif
 }
 
 /*
@@ -3775,6 +3836,10 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("fs_referencedList", CL_ReferencedPK3List_f );
 	Cmd_AddCommand ("model", CL_SetModel_f );
 	CL_Maps_Init();
+#ifdef __SWITCH__	// split screen
+	CL_Split_Init();
+	CL_Local_Init();
+#endif
 	Cmd_AddCommand ("video", CL_Video_f );
 	Cmd_AddCommand ("stopvideo", CL_StopVideo_f );
 #ifdef __SWITCH__	// mod menus
@@ -3852,6 +3917,9 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 	Cmd_RemoveCommand ("fs_referencedList");
 	Cmd_RemoveCommand ("model");
 	CL_Maps_Shutdown();
+#ifdef __SWITCH__	// split screen
+	Cmd_RemoveCommand ("splitprofile");
+#endif
 	Cmd_RemoveCommand ("video");
 	Cmd_RemoveCommand ("stopvideo");
 #ifdef __SWITCH__	// mod menus

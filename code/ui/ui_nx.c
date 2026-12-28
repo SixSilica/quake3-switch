@@ -175,6 +175,10 @@ static itemDef_t	*nxUnbindName, *nxUnbindNo;
 static char			nxUnbindCommand[64];
 static qboolean		nxWasTouching;
 
+#define SPLIT_PLAYERS	4
+static int			nxSplitPlayer;			// whose page is picked on Split-Screen
+static qboolean		nxSplitAway;			// their screens were opened from it
+
 // the setting a row is for, or -1
 static int UI_NX_SettingOf( const itemDef_t *item )
 {
@@ -884,7 +888,398 @@ static void UI_NX_BuildPanel( void )
 	Menu_UpdatePosition( menu );
 }
 
-// "Switch" above "Controls" in Setup's column
+/*
+=================
+Split-Screen
+
+A panel listing the players, and a pop-up for the one picked: the ordinary
+Player, Controls and Switch screens, with that player's settings loaded by the
+engine ("splitprofile") while they are open.
+=================
+*/
+
+// each player's color, as their cursor has it (cl_nxcursor.c)
+static const vec4_t	nxSplitColors[SPLIT_PLAYERS] = {
+	{ 1.00f, 0.00f, 0.00f, 1.00f },		// red
+	{ 1.00f, 0.88f, 0.00f, 1.00f },		// yellow
+	{ 0.00f, 0.86f, 0.00f, 1.00f },		// green
+	{ 0.16f, 0.51f, 1.00f, 1.00f }		// blue
+};
+
+// scripts of Team Arena's own menus, with something of ours before or after
+static char *UI_NX_Around( const char *before, const char *script, const char *after )
+{
+	char	buffer[1024];
+
+	Com_sprintf( buffer, sizeof( buffer ), "%s%s ; %s", before, script ? script : "", after );
+	return (char *)String_Alloc( buffer );
+}
+
+// their screens go back to Split-Screen instead of where they usually go
+static void UI_NX_SplitHookScreens( void )
+{
+	static const char	*screens[] = { "control_menu", "switch_menu", "player_menu" };
+	menuDef_t			*menu;
+	itemDef_t			*item;
+	int					i, j;
+
+	for ( i = 0; i < ARRAY_LEN( screens ); i++ ) {
+		menu = Menus_FindByName( screens[i] );
+		if ( !menu || Menu_FindItemByName( menu, "nx_split_hooked" ) )
+			continue;
+		if ( menu->onESC )
+			menu->onESC = UI_NX_Around( "", menu->onESC, "uiScript nxSplitReturn ; " );
+		for ( j = 0; j < menu->itemCount; j++ ) {
+			item = menu->items[j];
+			if ( item->window.name && item->action && !Q_stricmpn( item->window.name, "back", 4 ) )
+				item->action = UI_NX_Around( "", item->action, "uiScript nxSplitReturn ; " );
+		}
+		item = UI_NX_Item( menu, ITEM_TYPE_TEXT, 0, 0, 0, 0, NULL );
+		if ( item ) {
+			item->window.name = String_Alloc( "nx_split_hooked" );
+			item->window.flags = WINDOW_DECORATION;
+		}
+	}
+}
+
+static void UI_NX_AddSplitPanel( void )
+{
+	menuDef_t	*controls, *menu, *popup;
+	itemDef_t	*item;
+	int			i;
+
+	controls = Menus_FindByName( "control_menu" );
+	if ( !controls || Menus_FindByName( "split_menu" ) )
+		return;
+	menu = Menu_NewEmpty();
+	if ( !menu )
+		return;
+
+	menu->window = controls->window;
+	menu->window.name = String_Alloc( "split_menu" );
+	menu->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
+	menu->fadeClamp = controls->fadeClamp;
+	menu->fadeCycle = controls->fadeCycle;
+	menu->fadeAmount = controls->fadeAmount;
+	Vector4Copy( controls->focusColor, menu->focusColor );
+	menu->onOpen = String_Alloc( "setitemcolor fadebox backcolor 0 0 0 1 ; fadeout fadebox ; " );
+	menu->onESC = String_Alloc( "close split_menu ; close setup_menu ; open main ; " );
+
+	UI_NX_Clone( menu, Menu_FindItemByName( controls, "window" ), NULL );
+
+	item = UI_NX_Label( menu, 0, 14, 443, 26, "Split-Screen" );
+	if ( item )
+		item->textscale = 0.4f;
+	UI_NX_Button( menu, 111, 56, 220, 28, "Connect Controllers", "nxControllers" );
+	item = UI_NX_Button( menu, 71, 96, 300, 26, "Player 1 Uses: Controller", "nxKeyboard" );
+	if ( item )
+		item->window.name = String_Alloc( "nxkeyboard" );
+
+	for ( i = 0; i < SPLIT_PLAYERS; i++ ) {
+		item = UI_NX_Button( menu, 111, 140 + i * 62, 220, 28, va( "Player %i", i + 1 ), "nxNone" );
+		if ( item ) {
+			item->window.name = String_Alloc( va( "nxplayer%i", i ) );
+			// (not va inside the argument, which would be overwritten)
+			item->action = String_Alloc( va( "play \"sound/misc/menu1.wav\" ; uiScript nxSplitPick %i ; ", i + 1 ) );
+			// a shadow keeps their color readable on the button
+			item->textStyle = ITEM_TEXTSTYLE_SHADOWED;
+			item->window.borderSize = 2;
+		}
+		item = UI_NX_Label( menu, 0, 169 + i * 62, 443, 18, "Not Connected" );
+		if ( item ) {
+			item->window.name = String_Alloc( va( "nxdevice%i", i ) );
+			item->textscale = 0.2f;
+		}
+	}
+	UI_NX_Clone( menu, Menu_FindItemByName( controls, "fadebox" ), NULL );
+	Menu_UpdatePosition( menu );
+
+	// the picked player's page
+	popup = UI_NX_Popup( "nx_splitpop", 277, 70, 260, 320 );
+	if ( popup ) {
+		item = UI_NX_Label( popup, 0, 12, 260, 24, "Player" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxwho" );
+			item->textscale = 0.35f;
+		}
+		item = UI_NX_Label( popup, 0, 38, 260, 18, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxwhodevice" );
+			item->textscale = 0.2f;
+		}
+		item = UI_NX_Button( popup, 50, 66, 160, 30, "Player", "nxSplitOpen player_menu" );
+		if ( item )
+			item->window.name = String_Alloc( "nxfirst" );
+		UI_NX_Button( popup, 50, 106, 160, 30, "Controls", "nxSplitOpen control_menu" );
+		UI_NX_Button( popup, 50, 146, 160, 30, "Switch", "nxSplitOpen switch_menu" );
+		item = UI_NX_Button( popup, 50, 186, 160, 30, "Disconnect", "nxSplitAskOff" );
+		if ( item )
+			item->window.name = String_Alloc( "nxsplitoff" );
+		item = UI_NX_Button( popup, 50, 226, 160, 30, "Defaults", "nxSplitAsk" );
+		if ( item )
+			item->window.name = String_Alloc( "nxsplitdefaults" );
+		UI_NX_Button( popup, 80, 276, 100, 26, "Back", "nxBack" );
+		Menu_PostParse( popup );
+	}
+
+	popup = UI_NX_Popup( "nx_splitreset", 257, 140, 300, 150 );
+	if ( popup ) {
+		UI_NX_Label( popup, 0, 14, 300, 22, "Set To Defaults?" );
+		item = UI_NX_Label( popup, 0, 50, 300, 20, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxonly" );
+			item->textscale = 0.22f;
+		}
+		UI_NX_Button( popup, 40, 100, 100, 24, "Yes", "nxSplitReset" );
+		item = UI_NX_Button( popup, 160, 100, 100, 24, "No", "nxBack" );
+		if ( item )
+			item->window.name = String_Alloc( "nxno" );
+		Menu_PostParse( popup );
+	}
+
+	popup = UI_NX_Popup( "nx_splitdisconnect", 257, 140, 300, 150 );
+	if ( popup ) {
+		UI_NX_Label( popup, 0, 14, 300, 22, "Disconnect Controller?" );
+		item = UI_NX_Label( popup, 0, 50, 300, 20, "Press a button on it to reconnect." );
+		if ( item )
+			item->textscale = 0.22f;
+		UI_NX_Button( popup, 40, 100, 100, 24, "Yes", "nxSplitOff" );
+		item = UI_NX_Button( popup, 160, 100, 100, 24, "No", "nxBack" );
+		if ( item )
+			item->window.name = String_Alloc( "nxno" );
+		Menu_PostParse( popup );
+	}
+}
+
+static void UI_NX_SplitText( menuDef_t *menu, const char *name, const char *text )
+{
+	itemDef_t	*item;
+
+	item = menu ? Menu_FindItemByName( menu, name ) : NULL;
+	if ( item && ( !item->text || strcmp( item->text, text ) ) ) {
+		item->text = String_Alloc( text );
+		item->textRect.w = 0;		// so that it is centered again
+	}
+}
+
+// the controller of a player, "" if they have none
+static const char *UI_NX_SplitDevice( int player )
+{
+	static char	device[32];
+
+	trap_Cvar_VariableStringBuffer( va( "nx_split_player%i", player ), device, sizeof( device ) );
+	return device;
+}
+
+// puts player 1's settings back, after whatever is open has saved the other's
+static void UI_NX_SplitEnd( void )
+{
+	nxSplitAway = qfalse;
+	if ( !trap_Cvar_VariableValue( "nx_split_editing" ) )
+		return;
+	Menus_CloseByName( "control_menu" );
+	Menus_CloseByName( "switch_menu" );
+	Menus_CloseByName( "player_menu" );
+	trap_Cmd_ExecuteText( EXEC_NOW, "splitprofile 0\n" );
+	UI_NX_RefreshPlayer();
+}
+
+// only a controller that is there and isn't part of the console can be turned off
+static void UI_NX_SplitShowOff( menuDef_t *popup )
+{
+	const char	*device = UI_NX_SplitDevice( nxSplitPlayer );
+	itemDef_t	*item = Menu_FindItemByName( popup, "nxsplitoff" );
+
+	UI_NX_SplitText( popup, "nxwhodevice", device[0] ? device : "Not Connected" );
+	if ( !item )
+		return;
+	if ( device[0] && Q_stricmp( device, "Handheld" ) && Q_stricmp( device, "Keyboard and Mouse" ) )
+		item->window.flags |= WINDOW_VISIBLE;
+	else
+		item->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
+}
+
+static void UI_NX_SplitPopup( void )
+{
+	menuDef_t	*popup;
+	itemDef_t	*item;
+
+	popup = Menus_FindByName( "nx_splitpop" );
+	if ( !popup )
+		return;
+	UI_NX_SplitText( popup, "nxwho", va( "Player %i", nxSplitPlayer ) );
+	item = Menu_FindItemByName( popup, "nxwho" );
+	if ( item && nxSplitPlayer >= 1 && nxSplitPlayer <= SPLIT_PLAYERS )
+		Vector4Copy( nxSplitColors[nxSplitPlayer - 1], item->window.foreColor );
+	UI_NX_SplitShowOff( popup );
+	// Setup > Defaults is player 1's
+	item = Menu_FindItemByName( popup, "nxsplitdefaults" );
+	if ( item ) {
+		if ( nxSplitPlayer > 1 )
+			item->window.flags |= WINDOW_VISIBLE;
+		else
+			item->window.flags &= ~WINDOW_VISIBLE;
+	}
+	UI_NX_Show( popup );
+	UI_NX_Highlight( popup, Menu_FindItemByName( popup, "nxfirst" ) );
+}
+
+static void UI_NX_SplitOpen( const char *screen )
+{
+	menuDef_t	*popup;
+
+	popup = Menus_FindByName( "nx_splitpop" );
+	if ( popup && ( popup->window.flags & WINDOW_VISIBLE ) )
+		UI_NX_Back( popup );
+	if ( nxSplitPlayer > 1 ) {
+		trap_Cmd_ExecuteText( EXEC_NOW, va( "splitprofile %i\n", nxSplitPlayer ) );
+		UI_NX_RefreshPlayer();
+	}
+	nxSplitAway = qtrue;
+	Menus_CloseByName( "split_menu" );
+	if ( !Q_stricmp( screen, "player_menu" ) )
+		Menus_CloseByName( "setup_menu" );
+	Menus_ActivateByName( screen );
+}
+
+// back from a player's screen
+static void UI_NX_SplitReturn( void )
+{
+	if ( !nxSplitAway )
+		return;
+	UI_NX_SplitEnd();
+	Menus_CloseByName( "main" );
+	Menus_ActivateByName( "setup_menu" );
+	Menus_ActivateByName( "split_menu" );
+	UI_NX_SplitPopup();
+}
+
+static qboolean UI_NX_SplitShowing( const char *name )
+{
+	menuDef_t	*menu;
+
+	menu = Menus_FindByName( name );
+	return menu && ( menu->window.flags & WINDOW_VISIBLE );
+}
+
+static void UI_NX_SplitFrame( void )
+{
+	menuDef_t	*menu, *controls;
+	itemDef_t	*item;
+	const char	*device;
+	int			i;
+
+	// the screens were left some other way than back to Split-Screen
+	if ( nxSplitAway && !UI_NX_SplitShowing( "control_menu" ) && !UI_NX_SplitShowing( "switch_menu" )
+		&& !UI_NX_SplitShowing( "player_menu" ) )
+		UI_NX_SplitEnd();
+
+	// whose screen is up, for the controllers' cursors: 0 not one of these,
+	// 1 to 4 that player's, 5 the list of players, which is everyone's
+	if ( nxSplitAway || UI_NX_SplitShowing( "nx_splitpop" ) || UI_NX_SplitShowing( "nx_splitreset" )
+		|| UI_NX_SplitShowing( "nx_splitdisconnect" ) )
+		i = nxSplitPlayer;
+	else
+		i = UI_NX_SplitShowing( "split_menu" ) && UI_NX_SplitShowing( "setup_menu" ) ? 5 : 0;
+	trap_Cvar_SetValue( "nx_split_menu", i );
+	// controllers come and go
+	if ( UI_NX_SplitShowing( "nx_splitpop" ) )
+		UI_NX_SplitShowOff( Menus_FindByName( "nx_splitpop" ) );
+
+	// the panel can be left open over the main menu, like the Switch screen
+	menu = Menus_FindByName( "split_menu" );
+	if ( !menu || !( menu->window.flags & WINDOW_VISIBLE ) )
+		return;
+	if ( !UI_NX_SplitShowing( "setup_menu" ) ) {
+		menu->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
+		return;
+	}
+
+	UI_NX_SplitText( menu, "nxkeyboard", trap_Cvar_VariableValue( "in_splitKeyboard" )
+		? "Player 1 Uses: Keyboard and Mouse" : "Player 1 Uses: Controller" );
+	// highlighted things are Team Arena's color, except the players, who keep theirs
+	controls = Menus_FindByName( "control_menu" );
+	if ( controls )
+		Vector4Copy( controls->focusColor, menu->focusColor );
+	for ( i = 0; i < SPLIT_PLAYERS; i++ ) {
+		device = UI_NX_SplitDevice( i + 1 );
+		UI_NX_SplitText( menu, va( "nxdevice%i", i ), device[0] ? device : "Not Connected" );
+		item = Menu_FindItemByName( menu, va( "nxplayer%i", i ) );
+		if ( !item )
+			continue;
+		Vector4Copy( nxSplitColors[i], item->window.foreColor );
+		if ( !device[0] )
+			item->window.foreColor[3] = 0.35f;
+		// with a border around the highlighted one, as the text hardly changes
+		if ( item->window.flags & WINDOW_HASFOCUS ) {
+			Vector4Copy( item->window.foreColor, menu->focusColor );
+			Vector4Copy( item->window.foreColor, item->window.borderColor );
+			item->window.border = WINDOW_BORDER_FULL;
+		} else {
+			item->window.border = 0;
+		}
+	}
+}
+
+static qboolean UI_NX_SplitScript( const char *name, char **args )
+{
+	const char	*screen;
+	int			number;
+
+	if ( !Q_stricmp( name, "nxControllers" ) ) {
+		trap_Cmd_ExecuteText( EXEC_APPEND, "nx_controllers\n" );
+	} else if ( !Q_stricmp( name, "nxKeyboard" ) ) {
+		trap_Cvar_SetValue( "in_splitKeyboard", !trap_Cvar_VariableValue( "in_splitKeyboard" ) );
+	} else if ( !Q_stricmp( name, "nxSplitPick" ) ) {
+		if ( Int_Parse( args, &number ) && number >= 1 && number <= SPLIT_PLAYERS
+			&& UI_NX_SplitDevice( number )[0] ) {
+			nxSplitPlayer = number;
+			UI_NX_SplitPopup();
+		}
+	} else if ( !Q_stricmp( name, "nxSplitOpen" ) ) {
+		if ( String_Parse( args, &screen ) )
+			UI_NX_SplitOpen( screen );
+	} else if ( !Q_stricmp( name, "nxSplitAsk" ) ) {
+		menuDef_t	*popup = Menus_FindByName( "nx_splitreset" );
+
+		if ( popup ) {
+			UI_NX_SplitText( popup, "nxonly", va( "This only resets Player %i.", nxSplitPlayer ) );
+			UI_NX_Show( popup );
+			UI_NX_Highlight( popup, Menu_FindItemByName( popup, "nxno" ) );
+		}
+	} else if ( !Q_stricmp( name, "nxSplitReset" ) ) {
+		menuDef_t	*popup = Menus_FindByName( "nx_splitreset" );
+
+		if ( nxSplitPlayer > 1 ) {
+			trap_Cmd_ExecuteText( EXEC_NOW, va( "splitprofile %i defaults\n", nxSplitPlayer ) );
+			UI_NX_RefreshPlayer();
+		}
+		if ( popup )
+			UI_NX_Back( popup );
+	} else if ( !Q_stricmp( name, "nxSplitAskOff" ) ) {
+		menuDef_t	*popup = Menus_FindByName( "nx_splitdisconnect" );
+
+		if ( popup ) {
+			UI_NX_Show( popup );
+			UI_NX_Highlight( popup, Menu_FindItemByName( popup, "nxno" ) );
+		}
+	} else if ( !Q_stricmp( name, "nxSplitOff" ) ) {
+		menuDef_t	*popup = Menus_FindByName( "nx_splitdisconnect" );
+
+		trap_Cmd_ExecuteText( EXEC_APPEND, va( "nx_disconnect %i\n", nxSplitPlayer ) );
+		if ( popup )
+			UI_NX_Back( popup );
+	} else if ( !Q_stricmp( name, "nxSplitReturn" ) ) {
+		UI_NX_SplitReturn();
+	} else if ( !Q_stricmp( name, "nxSplitEnd" ) ) {
+		UI_NX_SplitEnd();
+	} else {
+		return qfalse;
+	}
+	return qtrue;
+}
+
+// "Switch" above "Controls" in Setup's column, and "Split-Screen" below it
 static void UI_NX_AddColumnEntry( void )
 {
 	menuDef_t	*setup;
@@ -898,19 +1293,22 @@ static void UI_NX_AddColumnEntry( void )
 	if ( !controls )
 		return;
 
-	// leaving for anything else in this column puts the panel away
+	// leaving for anything else in this column puts our panels away, and gives
+	// player 1 their settings back
 	for ( i = 0; i < setup->itemCount; i++ ) {
 		item = setup->items[i];
 		if ( item->action )
-			item->action = String_Alloc( va( "close switch_menu ; %s", item->action ) );
+			item->action = UI_NX_Around( "uiScript nxSplitEnd ; close switch_menu ; close split_menu ; ",
+				item->action, "" );
 	}
 
-	// the whole column moves down, to sit centered with one more in it
+	// what is under "Controls" moves down to make room for "Split-Screen"
 	for ( i = 0; i < setup->itemCount; i++ ) {
 		item = setup->items[i];
 		if ( item->action && item->window.rectClient.x == controls->window.rectClient.x
-			&& item->window.rectClient.w == controls->window.rectClient.w )
-			item->window.rectClient.y += 20;
+			&& item->window.rectClient.w == controls->window.rectClient.w
+			&& item->window.rectClient.y > controls->window.rectClient.y )
+			item->window.rectClient.y += 50;
 	}
 
 	item = UI_NX_Clone( setup, controls, "nx_switch" );
@@ -919,9 +1317,9 @@ static void UI_NX_AddColumnEntry( void )
 	UI_NX_Place( item, controls->window.rectClient.x, controls->window.rectClient.y - 50,
 		controls->window.rectClient.w, controls->window.rectClient.h );
 	item->text = String_Alloc( "Switch" );
-	item->action = String_Alloc( "play \"sound/misc/kcaction.wav\" ; close control_menu ; close system_menu ; "
-		"close options_menu ; close cdkey_menu ; close default_menu ; close resetscore_menu ; "
-		"close switch_menu ; open switch_menu ; " );
+	item->action = String_Alloc( "uiScript nxSplitEnd ; play \"sound/misc/kcaction.wav\" ; close control_menu ; "
+		"close system_menu ; close options_menu ; close cdkey_menu ; close default_menu ; "
+		"close resetscore_menu ; close split_menu ; close switch_menu ; open switch_menu ; " );
 	item->mouseEnter = String_Alloc( "show message_switch ; " );
 	item->mouseExit = String_Alloc( "hide message_switch ; " );
 
@@ -929,6 +1327,21 @@ static void UI_NX_AddColumnEntry( void )
 	item = UI_NX_Clone( setup, Menu_FindItemByName( setup, "message_controls" ), "message_switch" );
 	if ( item )
 		item->text = String_Alloc( "Select to Edit Switch Settings" );
+
+	item = UI_NX_Clone( setup, controls, "nx_splitscreen" );
+	if ( item ) {
+		UI_NX_Place( item, controls->window.rectClient.x, controls->window.rectClient.y + 50,
+			controls->window.rectClient.w, controls->window.rectClient.h );
+		item->text = String_Alloc( "Split-Screen" );
+		item->action = String_Alloc( "uiScript nxSplitEnd ; play \"sound/misc/kcaction.wav\" ; close control_menu ; "
+			"close system_menu ; close options_menu ; close cdkey_menu ; close default_menu ; "
+			"close resetscore_menu ; close switch_menu ; close split_menu ; open split_menu ; " );
+		item->mouseEnter = String_Alloc( "show message_split ; " );
+		item->mouseExit = String_Alloc( "hide message_split ; " );
+	}
+	item = UI_NX_Clone( setup, Menu_FindItemByName( setup, "message_controls" ), "message_split" );
+	if ( item )
+		item->text = String_Alloc( "Select to Set Up Split-Screen" );
 
 	Menu_UpdatePosition( setup );
 }
@@ -1013,7 +1426,12 @@ void UI_NX_AddMenus( void )
 		nxHeld = NULL;
 	}
 
+	if ( !Menus_FindByName( "split_menu" ) )
+		nxSplitAway = qfalse;
+
 	UI_NX_BuildPanel();
+	UI_NX_AddSplitPanel();
+	UI_NX_SplitHookScreens();
 	UI_NX_AddColumnEntry();
 
 	// Setup > Controls
@@ -1252,7 +1670,7 @@ qboolean UI_NX_MenuScript( const char *name, char **args )
 		UI_NX_CurrentPreset( nxPresetSaved );
 		UI_NX_WritePreset( "in_gyromouse_saved", nxPresetSaved );
 		UI_NX_SetPresetNumber( PRESET_SAVED );
-	} else {
+	} else if ( !UI_NX_SplitScript( name, args ) ) {
 		return UI_NX_ServerScript( name, args );
 	}
 	return qtrue;
@@ -1430,6 +1848,7 @@ void UI_NX_Frame( void )
 	int					page, i, preset;
 
 	UI_NX_PanelFrame();
+	UI_NX_SplitFrame();
 
 	menu = Menu_GetFocused();
 	item = UI_NX_Highlighted( menu );

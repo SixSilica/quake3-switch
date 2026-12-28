@@ -1565,14 +1565,22 @@ typedef enum {
 // these are sort of arbitrary limits.
 // the limits apply to the sum of all scenes in a frame --
 // the main view, all the 3D icons, etc
+#ifdef __SWITCH__	// split screen
+// four players' views are four main views
+#define	MAX_POLYS		2400
+#define	MAX_POLYVERTS	12000
+#define	MAX_FRAME_DLIGHTS	( MAX_DLIGHTS * 4 )
+#else
 #define	MAX_POLYS		600
 #define	MAX_POLYVERTS	3000
+#define	MAX_FRAME_DLIGHTS	MAX_DLIGHTS
+#endif
 
 // all of the information needed by the back end must be
 // contained in a backEndData_t
 typedef struct {
 	drawSurf_t	drawSurfs[MAX_DRAWSURFS];
-	dlight_t	dlights[MAX_DLIGHTS];
+	dlight_t	dlights[MAX_FRAME_DLIGHTS];
 	trRefEntity_t	entities[MAX_REFENTITIES];
 	srfPoly_t	*polys;//[MAX_POLYS];
 	polyVert_t	*polyVerts;//[MAX_POLYVERTS];
@@ -1589,6 +1597,9 @@ void *R_GetCommandBuffer( int bytes );
 void RB_ExecuteRenderCommands( const void *data );
 
 void R_IssuePendingRenderCommands( void );
+#ifdef __SWITCH__	// split screen cursors
+qhandle_t RE_RegisterTintedShader( const char *image, const char *name, const byte *rgb );
+#endif
 
 void R_AddDrawSurfCmd( drawSurf_t *drawSurfs, int numDrawSurfs );
 

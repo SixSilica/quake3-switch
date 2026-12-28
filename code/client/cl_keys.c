@@ -1224,6 +1224,38 @@ static void Key_ClearControllerConfig( void ) {
 	}
 }
 
+qboolean Key_IsPadKey( int key ) {
+	return ( key >= K_PAD0_A && key <= K_PAD0_RIGHTTRIGGER )
+		|| ( key >= K_AUX13 && key <= K_AUX16 )
+		|| ( key >= K_LJC_FLICK_UP && key <= K_RJC_TWIST_RIGHT );
+}
+
+void Key_ResetPadBinds( void ) {
+	int i;
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( Key_IsPadKey( i ) ) {
+			Key_SetBinding( i, "" );
+		}
+	}
+	for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
+		Key_BindIfEmpty( switchPadBinds[i].key, switchPadBinds[i].cmd );
+	}
+}
+
+// the default controller binds, for a player other than the first
+void Key_PadDefaults( char **binds ) {
+	int		i;
+
+	for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
+		const int key = Key_StringToKeynum( (char *)switchPadBinds[i].key );
+
+		if ( key >= 0 && !binds[key] ) {
+			binds[key] = CopyString( switchPadBinds[i].cmd );
+		}
+	}
+}
+
 /*
 ===================
 Key_SwitchPadBinds_f
@@ -1502,6 +1534,9 @@ void CL_KeyDownEvent( int key, unsigned time )
 		Console_Key( key );
 	} else if ( Key_GetCatcher( ) & KEYCATCH_UI ) {
 		if ( uivm ) {
+#ifdef __SWITCH__	// split screen
+			CL_Cursor_KeyEvent( key, qtrue );
+#endif
 			VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 		} 
 	} else if ( Key_GetCatcher( ) & KEYCATCH_CGAME ) {
@@ -1545,6 +1580,9 @@ void CL_KeyUpEvent( int key, unsigned time )
 	CL_ParseBinding( key, qfalse, time );
 
 	if ( Key_GetCatcher( ) & KEYCATCH_UI && uivm ) {
+#ifdef __SWITCH__	// split screen
+		CL_Cursor_KeyEvent( key, qfalse );
+#endif
 		VM_Call( uivm, UI_KEY_EVENT, key, qfalse );
 	} else if ( Key_GetCatcher( ) & KEYCATCH_CGAME && cgvm ) {
 		VM_Call( cgvm, CG_KEY_EVENT, key, qfalse );

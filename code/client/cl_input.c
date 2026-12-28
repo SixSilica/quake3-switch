@@ -1049,6 +1049,9 @@ void CL_MouseEvent( int dx, int dy, int time ) {
 	}
 #endif
 	if ( Key_GetCatcher( ) & KEYCATCH_UI ) {
+#ifdef __SWITCH__	// split screen
+		CL_Cursor_MouseEvent();
+#endif
 		VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
 	} else if (Key_GetCatcher( ) & KEYCATCH_CGAME) {
 		VM_Call (cgvm, CG_MOUSE_EVENT, dx, dy);
@@ -1252,6 +1255,16 @@ void CL_CmdButtons( usercmd_t *cmd ) {
 		in_buttons[i].wasPressed = qfalse;
 	}
 
+#ifdef __SWITCH__	// split screen
+	// the keyboard and the menus are player 1's
+	if ( CL_Local_Current() > 1 ) {
+		if ( cmd->buttons ) {
+			cmd->buttons |= BUTTON_ANY;
+		}
+		return;
+	}
+#endif
+
 	if ( Key_GetCatcher( ) ) {
 		cmd->buttons |= BUTTON_TALK;
 	}
@@ -1287,6 +1300,12 @@ static qboolean CL_PointerAiming( void ) {
 	if ( !cl_pointerFreeAim->integer || !CL_GyroOn() ) {
 		return qfalse;
 	}
+#ifdef __SWITCH__	// split screen
+	// player 1 on the keyboard has no crosshair to point
+	if ( CL_Local_Count() && CL_Split_PlayerPad( CL_Local_Current() ) < 0 ) {
+		return qfalse;
+	}
+#endif
 	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying
 		|| Cvar_VariableIntegerValue( "cg_thirdPerson" ) ) {
 		return qfalse;
@@ -2387,3 +2406,35 @@ void CL_ShutdownInput(void)
 	Cmd_RemoveCommand("-voiprecord");
 #endif
 }
+
+#ifdef __SWITCH__	// split screen
+// a command for one of the other players, for the same stretch of time
+void CL_Input_ExtraCommand( void ) {
+	cl.cmdNumber++;
+	cl.cmds[cl.cmdNumber & CMD_MASK] = CL_CreateCmd();
+}
+
+// what here is each local player's own, to swap for theirs
+const clState_t *CL_Input_State( int *count ) {
+#define STATE( x ) { (void *)&x, sizeof( x ) }
+	static const clState_t state[] = {
+		STATE( in_left ), STATE( in_right ), STATE( in_forward ), STATE( in_back ),
+		STATE( in_lookup ), STATE( in_lookdown ), STATE( in_moveleft ), STATE( in_moveright ),
+		STATE( in_strafe ), STATE( in_speed ), STATE( in_up ), STATE( in_down ),
+		STATE( in_buttons ), STATE( in_mlooking ),
+		STATE( aimAssistCapped ), STATE( turn180Remaining ), STATE( aimAssistSlow ),
+		STATE( aimAssistTarget ), STATE( aimAssistYaw ), STATE( aimAssistPitch ), STATE( aimAssistInfo ),
+		STATE( cl_gyroX ), STATE( cl_gyroY ), STATE( cl_gyroTurnYaw ), STATE( cl_gyroTurnPitch ),
+		STATE( cl_pointerX ), STATE( cl_pointerY ), STATE( cl_motionInfo ),
+		STATE( cl_pointerFovX ), STATE( cl_pointerFovY ),
+		STATE( cl_pointerCrossX ), STATE( cl_pointerCrossY ),
+		STATE( cl_pointerAim ), STATE( cl_pointerActive ),
+		STATE( wheelOpen ), STATE( wheelChoice ), STATE( wheelGyroX ), STATE( wheelGyroY ),
+		STATE( lastWeapon ), STATE( heldWeapon ), STATE( weaponStat ), STATE( weaponsSeen ),
+		STATE( barTapTime ), STATE( barShownTime ), STATE( barWeapon ),
+	};
+#undef STATE
+	*count = ARRAY_LEN( state );
+	return state;
+}
+#endif

@@ -235,7 +235,8 @@ void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float r, floa
 	if ( !tr.registered ) {
 		return;
 	}
-	if ( r_numdlights >= MAX_DLIGHTS ) {
+	// each view may light up to MAX_DLIGHTS; the frame holds more when it's split
+	if ( r_numdlights >= MAX_FRAME_DLIGHTS || r_numdlights - r_firstSceneDlight >= MAX_DLIGHTS ) {
 		return;
 	}
 	if ( intensity <= 0 ) {

@@ -1064,6 +1064,56 @@ image_t	*R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags )
 }
 
 
+#ifdef __SWITCH__	// split screen cursors
+/*
+==================
+RE_RegisterTintedShader
+
+A 2D shader of an image repainted in one colour, keeping its shape and shading.
+A picture with nothing see-through is a glow on black, so there its brightness
+becomes how solid it is.
+==================
+*/
+qhandle_t RE_RegisterTintedShader( const char *image, const char *name, const byte *rgb )
+{
+	byte		*pic;
+	int			width, height, size, i, j, level, brightest = 1;
+	qboolean	solid = qtrue;
+
+	R_IssuePendingRenderCommands();
+	R_LoadImage( image, &pic, &width, &height );
+	if ( !pic ) {
+		return 0;
+	}
+
+	size = width * height * 4;
+	for ( i = 0; i < size; i += 4 ) {
+		level = MAX( pic[i], MAX( pic[i + 1], pic[i + 2] ) );
+		if ( pic[i + 3] && level > brightest ) {
+			brightest = level;
+		}
+		if ( pic[i + 3] < 255 ) {
+			solid = qfalse;
+		}
+	}
+	for ( i = 0; i < size; i += 4 ) {
+		level = MAX( pic[i], MAX( pic[i + 1], pic[i + 2] ) );
+		if ( solid ) {
+			pic[i + 3] = level * 255 / brightest;
+			level = brightest;
+		}
+		for ( j = 0; j < 3; j++ ) {
+			pic[i + j] = MIN( 255, rgb[j] * level / brightest );
+		}
+	}
+
+	R_CreateImage( name, pic, width, height, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
+	ri.Free( pic );
+	return RE_RegisterShaderNoMip( name );
+}
+#endif
+
+
 /*
 ================
 R_CreateDlightImage

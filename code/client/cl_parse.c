@@ -211,10 +211,13 @@ static void CL_SnapshotRumble( const clSnapshot_t *old, const clSnapshot_t *new 
 	static const int fireTime[] = { 0, 60, 60, 60, 60, 60, 60, 60, 30, 60, 0, 60, 60, 30 };
 	static const int blastTime[] = { 0, 0, 0, 0, 220, 220, 0, 0, 60, 220, 0, 0, 220, 0 };
 	// a blast starts to be felt at 3 times its splash damage radius (g_missile.c):
-	// grenade 150, rocket 120, plasma 20, BFG 120, proximity mine 150
-	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 450.0f, 360.0f, 0.0f, 0.0f, 60.0f, 360.0f,
+	// grenade 150, rocket 120, plasma 20, BFG 120, proximity mine 150. Rockets
+	// are cut back by a quarter from that
+	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 450.0f, 270.0f, 0.0f, 0.0f, 60.0f, 360.0f,
 		0.0f, 0.0f, 450.0f, 0.0f };
-	static int	seenEvent[MAX_GENTITIES], seenIn[MAX_GENTITIES];
+	static int	seen[LOCAL_PLAYERS][2][MAX_GENTITIES];	// for each local player
+	int			*seenEvent = seen[CL_Local_Current() - 1][0];
+	int			*seenIn = seen[CL_Local_Current() - 1][1];
 	const entityState_t	*es;
 	vec3_t	offset;
 	float	strength, distance;
@@ -298,9 +301,11 @@ static void CL_UrTRumble( const clSnapshot_t *old, const clSnapshot_t *new ) {
 #define URT_FALL_HURTS		180
 
 static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int lost ) {
-	static float	stoodZ;		// where the player last stood
-	static float	peakZ;		// and the highest they've been since
-	static qboolean	stood;
+	// where each local player last stood, and the highest they've been since
+	static struct { float stoodZ, peakZ; qboolean stood; } falls[LOCAL_PLAYERS];
+	float			*stoodZ = &falls[CL_Local_Current() - 1].stoodZ;
+	float			*peakZ = &falls[CL_Local_Current() - 1].peakZ;
+	qboolean		*stood = &falls[CL_Local_Current() - 1].stood;
 	const float		z = new->ps.origin[2];
 	const float		vz = new->ps.velocity[2];
 	qboolean		landed;
@@ -309,11 +314,11 @@ static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int
 	// flag a teleport the way Quake 3 does, but nothing walks this far in one go)
 	if ( new->ps.pm_type != PM_NORMAL || fabs( new->ps.origin[0] - old->ps.origin[0] )
 		+ fabs( new->ps.origin[1] - old->ps.origin[1] ) > 256 ) {
-		stood = qfalse;
+		*stood = qfalse;
 		return;
 	}
-	if ( z > peakZ ) {
-		peakZ = z;
+	if ( z > *peakZ ) {
+		*peakZ = z;
 	}
 	// A landing is a fast drop coming to a stop. Urban Terror still says it is on
 	// the ground through short falls, so that can't be asked
@@ -321,14 +326,14 @@ static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int
 	// Only for ending lower than the player last stood, so a jump on the level
 	// isn't a fall. How hard goes by the height come down from, jump and all. A
 	// fall that hurts already has the damage rumble
-	if ( landed && stood && stoodZ - z >= URT_FALL_HEIGHT && lost < 2 ) {
-		IN_FallRumble( Com_Clamp( 0, 1, ( peakZ - z - URT_FALL_HEIGHT )
+	if ( landed && *stood && *stoodZ - z >= URT_FALL_HEIGHT && lost < 2 ) {
+		IN_FallRumble( Com_Clamp( 0, 1, ( *peakZ - z - URT_FALL_HEIGHT )
 			/ ( URT_FALL_HURTS - URT_FALL_HEIGHT ) ) );
 	}
 	if ( landed || ( new->ps.groundEntityNum != ENTITYNUM_NONE
 		&& fabs( vz ) < 1 && fabs( z - old->ps.origin[2] ) < 1 ) ) {
-		stoodZ = peakZ = z;
-		stood = qtrue;
+		*stoodZ = *peakZ = z;
+		*stood = qtrue;
 	}
 }
 #endif
@@ -449,6 +454,8 @@ void CL_ParseSnapshot( msg_t *msg ) {
 	// server's own damage counter only ticks once per 700ms and skips the
 	// hit that kills you, so go by the health stat instead.
 	if ( cl.snap.valid && !clc.demoplaying
+		// player 1 on the keyboard has no controller to rumble
+		&& !( CL_Local_Count() && CL_Split_PlayerPad( CL_Local_Current() ) < 0 )
 		&& newSnap.ps.clientNum == clc.clientNum
 		&& cl.snap.ps.clientNum == clc.clientNum
 		&& !( ( newSnap.snapFlags ^ cl.snap.snapFlags ) & SNAPFLAG_SERVERCOUNT ) ) {
@@ -524,6 +531,13 @@ void CL_SystemInfoChanged( void ) {
 	// https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=475
 	// in some cases, outdated cp commands might get sent with this news serverId
 	cl.serverId = atoi( Info_ValueForKey( systemInfo, "sv_serverid" ) );
+
+#ifdef __SWITCH__	// split screen
+	// the rest of it was done for player 1
+	if ( CL_Local_Current() > 1 ) {
+		return;
+	}
+#endif
 
 #ifdef USE_VOIP
 #ifdef LEGACY_PROTOCOL
@@ -640,6 +654,9 @@ void CL_ParseGamestate( msg_t *msg ) {
 	char			*s;
 	char oldGame[MAX_QPATH];
 
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() == 1 )
+#endif
 	Con_Close();
 
 	clc.connectPacketCount = 0;
@@ -702,6 +719,14 @@ void CL_ParseGamestate( msg_t *msg ) {
 
 	// parse serverId and other cvars
 	CL_SystemInfoChanged();
+
+#ifdef __SWITCH__	// split screen
+	// player 1 has loaded the map: this one only needs their own game started
+	if ( CL_Local_Current() > 1 ) {
+		CL_Local_Gamestate();
+		return;
+	}
+#endif
 
 	// stop recording now so the demo won't have an unnecessary level load at the end.
 	if(cl_autoRecordDemo->integer && clc.demorecording)

@@ -48,6 +48,7 @@ SETUP MENU
 #define ID_SAVE					16
 #define ID_DEFAULTS				17
 #define ID_BACK					18
+#define ID_SPLITSCREEN			19
 
 
 typedef struct {
@@ -58,6 +59,7 @@ typedef struct {
 	menubitmap_s	framer;
 	menutext_s		setupplayer;
 	menutext_s		setupcontrols;
+	menutext_s		splitscreen;
 	menutext_s		setupsystem;
 	menutext_s		game;
 //	menutext_s		cdkey;
@@ -93,6 +95,7 @@ Setup_ResetDefaults_Draw
 static void Setup_ResetDefaults_Draw( void ) {
 	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 0, "WARNING: This will reset *ALL*", UI_CENTER|UI_SMALLFONT, color_yellow );
 	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 1, "options to their default values.", UI_CENTER|UI_SMALLFONT, color_yellow );
+	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 2, "Split-screen players 2-4 are kept.", UI_CENTER|UI_SMALLFONT, color_white );
 }
 
 
@@ -113,6 +116,10 @@ static void UI_SetupMenu_Event( void *ptr, int event ) {
 
 	case ID_CUSTOMIZECONTROLS:
 		UI_ControlsMenu();
+		break;
+
+	case ID_SPLITSCREEN:
+		UI_SplitScreenMenu();
 		break;
 
 	case ID_SYSTEMCONFIG:
@@ -206,6 +213,17 @@ static void UI_SetupMenu_Init( void ) {
 	setupMenuInfo.setupcontrols.style				= UI_CENTER;
 
 	y += SETUP_MENU_VERTICAL_SPACING;
+	setupMenuInfo.splitscreen.generic.type			= MTYPE_PTEXT;
+	setupMenuInfo.splitscreen.generic.flags			= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	setupMenuInfo.splitscreen.generic.x				= 320;
+	setupMenuInfo.splitscreen.generic.y				= y;
+	setupMenuInfo.splitscreen.generic.id			= ID_SPLITSCREEN;
+	setupMenuInfo.splitscreen.generic.callback		= UI_SetupMenu_Event;
+	setupMenuInfo.splitscreen.string				= "SPLIT-SCREEN";
+	setupMenuInfo.splitscreen.color					= color_red;
+	setupMenuInfo.splitscreen.style					= UI_CENTER;
+
+	y += SETUP_MENU_VERTICAL_SPACING;
 	setupMenuInfo.setupsystem.generic.type			= MTYPE_PTEXT;
 	setupMenuInfo.setupsystem.generic.flags			= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	setupMenuInfo.setupsystem.generic.x				= 320;
@@ -291,6 +309,7 @@ static void UI_SetupMenu_Init( void ) {
 	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.framer );
 	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.setupplayer );
 	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.setupcontrols );
+	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.splitscreen );
 	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.setupsystem );
 	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.game );
 //	Menu_AddItem( &setupMenuInfo.menu, &setupMenuInfo.cdkey );

@@ -79,6 +79,11 @@ typedef struct {
 
 #define THIRD_PERSON_THRESHOLD_SQ (48.0f*48.0f)
 
+#ifdef __SWITCH__	// split screen
+void S_SplitPlace( vec3_t origin );
+qboolean S_SplitHearing( int entityNum, const vec3_t origin );
+#endif
+
 typedef struct loopSound_s {
 	vec3_t		origin;
 	vec3_t		velocity;

@@ -362,16 +362,36 @@ void SCR_ShowToastState( const char *label, qboolean enabled ) {
 	static const vec4_t green = { 0.2f, 1.0f, 0.2f, 1.0f };
 	static const vec4_t orange = { 1.0f, 0.6f, 0.1f, 1.0f };
 
+#ifdef __SWITCH__	// split screen
+	// say whose it was
+	if ( CL_Local_Current() > 1 ) {
+		label = va( "P%i %s", CL_Local_Current(), label );
+	}
+#endif
 	SCR_SetToast( va( "%s ", label ), white, enabled ? "Enabled" : "Disabled", enabled ? green : orange );
 }
 
 void SCR_ShowToastError( const char *text ) {
 	static const vec4_t red = { 1.0f, 0.2f, 0.2f, 1.0f };
 
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() > 1 ) {
+		text = va( "P%i %s", CL_Local_Current(), text );
+	}
+#endif
 	SCR_SetToast( text, red, "", red );
 }
 
-static float SCR_DrawToastString( const char *s, float x, float y, float w, float h, const vec4_t color ) {
+#ifdef __SWITCH__	// split screen
+void SCR_ShowToastInfo( const char *text ) {
+	static const vec4_t white = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+	SCR_SetToast( text, white, "", white );
+}
+#endif
+
+// square letters, in real screen pixels
+float SCR_DrawToastString( const char *s, float x, float y, float w, float h, const vec4_t color ) {
 	re.SetColor( color );
 	for ( ; *s; s++ ) {
 		const int ch = *s & 255;
@@ -913,6 +933,14 @@ void SCR_Init( void ) {
 
 //=======================================================
 
+// what is drawn over a player's own view
+void SCR_DrawPlayerOverlays( void ) {
+	SCR_DrawTurnDots();
+	SCR_DrawAimAssistInfo();
+	SCR_DrawMotionInfo();
+	SCR_DrawWeaponWheel();
+}
+
 /*
 ==================
 SCR_DrawScreenField
@@ -976,16 +1004,19 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			break;
 		case CA_ACTIVE:
 			// always supply STEREO_CENTER as vieworg offset is now done by the engine.
-			CL_CGameRendering(stereoFrame);
+#ifdef __SWITCH__	// split screen
+			// everyone in their own part of the screen
+			if ( !CL_Local_DrawViews( stereoFrame ) )
+#endif
+			{
+				CL_CGameRendering(stereoFrame);
+				SCR_DrawPlayerOverlays();
+			}
 			SCR_DrawDemoRecording();
 #ifdef USE_VOIP
 			SCR_DrawVoipMeter();
 #endif
 			SCR_DrawToast();
-			SCR_DrawTurnDots();
-			SCR_DrawAimAssistInfo();
-			SCR_DrawMotionInfo();
-			SCR_DrawWeaponWheel();
 			break;
 		}
 	}
@@ -997,6 +1028,10 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 #ifdef __SWITCH__	// mod menus
 	CL_NxMenu_Draw();
+#endif
+#ifdef __SWITCH__	// split screen
+	CL_Split_Draw();
+	CL_Cursor_Draw();
 #endif
 
 	// console draws next

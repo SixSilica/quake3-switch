@@ -105,12 +105,18 @@ static cvar_t *in_joystickSnap      = NULL;
 static cvar_t *in_rumble            = NULL;
 static cvar_t *in_rumble_levels[RUMBLE_KINDS];	// in_rumble and its companions
 
-static HidVibrationDeviceHandle rumbleHandles[2];
-static int rumbleCount = 0;
-static u32 rumbleStyle = 0xFFFFFFFF;
-static qboolean rumbleActive = qfalse;
-// one rumble of each kind can be going at once, and the strongest is felt
-static struct { float low, high; int until; } rumbles[RUMBLE_KINDS];
+// each controller has its own, as each local player has their own rumble
+typedef struct {
+	HidVibrationDeviceHandle handles[2];
+	int count;
+	u32 style;
+	qboolean active;
+	// one rumble of each kind can be going at once, and the strongest is felt
+	struct { float low, high; int until; } kinds[RUMBLE_KINDS];
+} rumblePad_t;
+
+static rumblePad_t rumblePads[4];
+static rumblePad_t *rumble = &rumblePads[0];	// the one being worked on
 static u32 rumbleRc = 0;
 static void IN_RumbleFrame( void );
 
@@ -675,15 +681,8 @@ static void IN_ShutdownJoystick( void )
 }
 
 
-static qboolean KeyToAxisAndSign(int keynum, int *outAxis, int *outSign)
+static qboolean BindToAxisAndSign(const char *bind, int *outAxis, int *outSign)
 {
-	char *bind;
-
-	if (!keynum)
-		return qfalse;
-
-	bind = Key_GetBinding(keynum);
-
 	if (!bind || *bind != '+')
 		return qfalse;
 
@@ -741,6 +740,17 @@ static qboolean KeyToAxisAndSign(int keynum, int *outAxis, int *outSign)
 	}
 
 	return *outSign != 0;
+}
+
+static qboolean KeyToAxisAndSign(int keynum, int *outAxis, int *outSign)
+{
+	return keynum && BindToAxisAndSign(Key_GetBinding(keynum), outAxis, outSign);
+}
+
+// whether a stick direction bound to this moves or looks as far as it is pushed
+qboolean IN_BindAxis( const char *bind, int *outAxis, int *outSign )
+{
+	return in_joystickUseAnalog->integer && BindToAxisAndSign( bind, outAxis, outSign );
 }
 
 static void IN_ProcessLeftStick( int rawX, int rawY, int *outX, int *outY )
@@ -835,6 +845,332 @@ static void IN_RepeatWhileHeld( qboolean *armed, int *next, qboolean down, qbool
 
 /*
 ===============
+Split screen
+
+Controllers 2 to 4, read directly: SDL only has the first one open. Until they
+play for themselves they only work the Split-Screen menus (their own pages of
+them), so that each person can set up their own settings.
+===============
+*/
+#define SPLIT_PADS	4	// controller 1 (with handheld), 2, 3 and 4
+
+static void IN_StopRumble( void );
+static void IN_StopPadRumble( rumblePad_t *pad );
+
+static PadState splitPads[SPLIT_PADS];
+static qboolean splitPadsReady = qfalse;
+static qboolean splitAllowed[SPLIT_PADS];	// can use the menu that is up
+static u64 splitHeld[SPLIT_PADS];			// what each held last frame
+static u64 splitIgnored[SPLIT_PADS];		// held since before it could use this menu
+
+// the pointer sensors of controllers 2 to 4: a pair's right Joy-Con, a Pro Controller
+static HidSixAxisSensorHandle splitSensors[SPLIT_PADS][3];
+
+// what controllers 2 to 4 are holding
+static struct {
+	u64 buttons;
+	int axes[SDL_CONTROLLER_AXIS_MAX];
+} extraPads;
+
+// which of the Switch's buttons is which of SDL's (A-B and X-Y are swapped)
+static const u64 extraPadButtons[SDL_CONTROLLER_BUTTON_MAX] = {
+	[SDL_CONTROLLER_BUTTON_A] = HidNpadButton_B,
+	[SDL_CONTROLLER_BUTTON_B] = HidNpadButton_A,
+	[SDL_CONTROLLER_BUTTON_X] = HidNpadButton_Y,
+	[SDL_CONTROLLER_BUTTON_Y] = HidNpadButton_X,
+	[SDL_CONTROLLER_BUTTON_BACK] = HidNpadButton_Minus,
+	[SDL_CONTROLLER_BUTTON_START] = HidNpadButton_Plus,
+	[SDL_CONTROLLER_BUTTON_LEFTSTICK] = HidNpadButton_StickL,
+	[SDL_CONTROLLER_BUTTON_RIGHTSTICK] = HidNpadButton_StickR,
+	[SDL_CONTROLLER_BUTTON_LEFTSHOULDER] = HidNpadButton_L,
+	[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] = HidNpadButton_R,
+	[SDL_CONTROLLER_BUTTON_DPAD_UP] = HidNpadButton_Up,
+	[SDL_CONTROLLER_BUTTON_DPAD_DOWN] = HidNpadButton_Down,
+	[SDL_CONTROLLER_BUTTON_DPAD_LEFT] = HidNpadButton_Left,
+	[SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = HidNpadButton_Right,
+};
+
+static void IN_InitSplitPads( void )
+{
+	int i;
+
+	padInitialize( &splitPads[0], HidNpadIdType_No1, HidNpadIdType_Handheld );
+	for ( i = 1; i < SPLIT_PADS; i++ ) {
+		HidSixAxisSensorHandle pair[2];
+
+		padInitialize( &splitPads[i], HidNpadIdType_No1 + i );
+
+		hidGetSixAxisSensorHandles( pair, 2, HidNpadIdType_No1 + i, HidNpadStyleTag_NpadJoyDual );
+		splitSensors[i][0] = pair[1];
+		splitSensors[i][2] = pair[0];	// the left one, for aiming in a match
+		hidGetSixAxisSensorHandles( &splitSensors[i][1], 1, HidNpadIdType_No1 + i, HidNpadStyleTag_NpadFullKey );
+		hidStartSixAxisSensor( splitSensors[i][0] );
+		hidStartSixAxisSensor( splitSensors[i][1] );
+		hidStartSixAxisSensor( splitSensors[i][2] );
+	}
+	splitPadsReady = qtrue;
+}
+
+// whether a USB mouse or keyboard was used more recently than a controller
+qboolean IN_MouseInUse( void )
+{
+	return in_kbmActive;
+}
+
+// for the Split-Screen menu: what controller number pad is, or "" if none
+const char *IN_SplitPadName( int pad )
+{
+	u32 style;
+
+	if ( !splitPadsReady || pad < 0 || pad >= SPLIT_PADS ) {
+		return "";
+	}
+	padUpdate( &splitPads[pad] );
+	if ( !padIsConnected( &splitPads[pad] ) ) {
+		return "";
+	}
+
+	style = padGetStyleSet( &splitPads[pad] );
+	if ( style & HidNpadStyleTag_NpadHandheld ) {
+		return "Handheld";
+	} else if ( style & HidNpadStyleTag_NpadJoyDual ) {
+		return "Joy-Con Pair";
+	} else if ( style & HidNpadStyleTag_NpadFullKey ) {
+		return "Pro Controller";
+	} else if ( style & HidNpadStyleTag_NpadJoyLeft ) {
+		return "Left Joy-Con";
+	} else if ( style & HidNpadStyleTag_NpadJoyRight ) {
+		return "Right Joy-Con";
+	}
+	return "Controller";
+}
+
+// a press on a controller, for its player's cursor
+static void IN_PadMenuPress( int pad, int player, u64 down )
+{
+	const int catcher = Key_GetCatcher( );
+	const qboolean shared = CL_Cursor_Handles( ); // the players have cursors of their own
+
+	// while the Controls menu waits for a new key, a press is only that key
+	if ( !down || ( catcher & KEYCATCH_CONSOLE )
+		|| ( ( catcher & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "ui_waitingforkey" ) ) ) {
+		return;
+	}
+
+	if ( down & ( HidNpadButton_Up | HidNpadButton_Down | HidNpadButton_Left | HidNpadButton_Right ) ) {
+		CL_Cursor_Navigated( player );
+	}
+	if ( down & HidNpadButton_A ) {
+		CL_Cursor_Press( player, qfalse );
+	}
+	if ( down & HidNpadButton_ZR ) {
+		CL_Cursor_Press( player, qtrue );
+	}
+
+	if ( CL_NxMenu_IsOpen( ) ) {
+		return;
+	}
+
+	// R turns the Joy-Con pointer on or off
+	if ( down & HidNpadButton_R ) {
+		if ( shared ) {
+			CL_Split_TogglePointer( player );
+		} else if ( pad == 0 ) {
+			Cmd_ExecuteString( "togglepointer" );
+		}
+	}
+
+	// X puts the pointer's cursor back in the middle. (It deletes while a text
+	// box is highlighted, and some screens have their own use for it)
+	if ( ( down & HidNpadButton_X ) && ( catcher & KEYCATCH_UI )
+		&& !Cvar_VariableIntegerValue( "nx_textfield" ) && !Cvar_VariableIntegerValue( "nx_xmenu" ) ) {
+		if ( shared ) {
+			if ( CL_Split_Pointer( player ) ) {
+				CL_Cursor_Centre( player );
+			}
+		} else if ( pad == 0 && Cvar_VariableIntegerValue( "in_pointer" ) ) {
+			IN_CentreMenuCursor( );
+		}
+	}
+}
+
+static void IN_ReadExtraPads( qboolean menu )
+{
+	int i, a;
+
+	Com_Memset( &extraPads, 0, sizeof( extraPads ) );
+	if ( !splitPadsReady ) {
+		return;
+	}
+
+	for ( i = 0; i < SPLIT_PADS; i++ ) {
+		const int player = CL_Split_PadPlayer( i );
+		int axes[SDL_CONTROLLER_AXIS_MAX];
+		HidAnalogStickState left, right;
+		u64 held, down;
+
+		padUpdate( &splitPads[i] );
+		held = padIsConnected( &splitPads[i] ) ? padGetButtons( &splitPads[i] ) : 0;
+		down = held & ~splitHeld[i];
+		splitHeld[i] = held;
+
+		// controller 1 can always do everything, so nobody gets locked out
+		splitAllowed[i] = menu && player && padIsConnected( &splitPads[i] )
+			&& ( i == 0 || CL_Cursor_CanAct( player ) || player == CL_Local_MenuOwner( ) );
+		if ( !splitAllowed[i] ) {
+			// they can still bring their cursor out, or put it away
+			if ( menu && player && ( down & HidNpadButton_R ) ) {
+				IN_PadMenuPress( i, player, HidNpadButton_R );
+			}
+			splitIgnored[i] = held;
+			continue;
+		}
+		splitIgnored[i] &= held;
+
+		IN_PadMenuPress( i, player, down & ~splitIgnored[i] );
+		if ( i == 0 ) {
+			continue; // SDL reads the rest of controller 1
+		}
+
+		held &= ~splitIgnored[i];
+		left = padGetStickPos( &splitPads[i], 0 );
+		right = padGetStickPos( &splitPads[i], 1 );
+		extraPads.buttons |= held;
+
+		axes[SDL_CONTROLLER_AXIS_LEFTX] = left.x;
+		axes[SDL_CONTROLLER_AXIS_LEFTY] = -left.y;
+		axes[SDL_CONTROLLER_AXIS_RIGHTX] = right.x;
+		axes[SDL_CONTROLLER_AXIS_RIGHTY] = -right.y;
+		axes[SDL_CONTROLLER_AXIS_TRIGGERLEFT] = ( held & HidNpadButton_ZL ) ? 32767 : 0;
+		axes[SDL_CONTROLLER_AXIS_TRIGGERRIGHT] = ( held & HidNpadButton_ZR ) ? 32767 : 0;
+		for ( a = 0; a < SDL_CONTROLLER_AXIS_MAX; a++ ) {
+			if ( abs( axes[a] ) > abs( extraPads.axes[a] ) ) {
+				extraPads.axes[a] = axes[a];
+			}
+		}
+	}
+}
+
+// each controller's left stick moves its own player's cursor
+static void IN_SplitSticks( void )
+{
+	const float dead = in_joystickThreshold->value;
+	int i, j;
+
+	for ( i = 0; i < SPLIT_PADS; i++ ) {
+		HidAnalogStickState left;
+		int move[2];
+
+		if ( !splitAllowed[i] ) {
+			continue;
+		}
+		left = padGetStickPos( &splitPads[i], 0 );
+		move[0] = left.x;
+		move[1] = -left.y;
+		for ( j = 0; j < 2; j++ ) {
+			// ramped up from the dead zone, as for controller 1 alone
+			float f = ( abs( move[j] ) / 32767.0f - dead ) / ( 1.0f - dead );
+
+			if ( f < 0.0f ) {
+				f = 0.0f;
+			}
+			move[j] = (int)( 32767 * ( move[j] < 0 ? -f : f ) ) / 4096;
+		}
+		if ( move[0] || move[1] ) {
+			CL_Cursor_Stick( CL_Split_PadPlayer( i ), move[0], move[1] );
+		}
+	}
+}
+
+// with the keyboard as player 1 in a split match, controller 1 is someone else's
+// and player 1 takes no notice of it, except to work a menu
+static qboolean IN_NoPad( void )
+{
+	return CL_Local_Count( ) && CL_Split_PlayerPad( 1 ) < 0
+		&& clc.state != CA_DISCONNECTED && clc.state != CA_CINEMATIC
+		&& !( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) );
+}
+
+// controller 1, along with whatever the others are doing in a menu
+static qboolean IN_PadButton( int button )
+{
+	static u32 theirs; // held when a menu came up: nothing until it is let go
+	const qboolean down = SDL_GameControllerGetButton( gamepad, button );
+	const u32 bit = 1u << button;
+
+	if ( IN_NoPad( ) ) {
+		if ( down )
+			theirs |= bit;
+		return qfalse;
+	}
+	if ( !down )
+		theirs &= ~bit;
+	return ( down && !( theirs & bit ) ) || ( extraPads.buttons & extraPadButtons[button] );
+}
+
+static int IN_PadAxis( int axis )
+{
+	const int own = IN_NoPad( ) ? 0 : SDL_GameControllerGetAxis( gamepad, axis );
+
+	return abs( extraPads.axes[axis] ) > abs( own ) ? extraPads.axes[axis] : own;
+}
+
+/*
+===============
+IN_Controllers_f
+
+The Switch's own screen for connecting controllers (press L and R).
+===============
+*/
+static void IN_Controllers_f( void )
+{
+	HidLaControllerSupportArg arg;
+	HidLaControllerSupportResultInfo info;
+	u32 styles = HidNpadStyleSet_NpadStandard;
+
+	IN_StopRumble( );
+	hidLaCreateControllerSupportArg( &arg );
+	// a keyboard and mouse are player 1, which leaves three
+	arg.hdr.player_count_max = Cvar_VariableIntegerValue( "in_splitKeyboard" ) ? 3 : 4;
+
+	// Joy-Con pairs and Pro Controllers only: nobody holds one sideways
+	hidGetSupportedNpadStyleSet( &styles );
+	hidSetSupportedNpadStyleSet( HidNpadStyleSet_NpadFullCtrl );
+	hidLaShowControllerSupport( &info, &arg );
+	hidSetSupportedNpadStyleSet( styles );
+
+	// start controller 1 over: SDL would put this screen up a second time if
+	// it is now a different one
+	Key_ClearStates( );
+	IN_ShutdownJoystick( );
+	IN_InitJoystick( );
+}
+
+// Split-Screen's "Disconnect Controller", pad 0 to 3
+void IN_SplitDisconnect( int pad )
+{
+	Result rc;
+
+	if ( !splitPadsReady || pad < 0 || pad >= SPLIT_PADS ) {
+		return;
+	}
+	IN_StopPadRumble( &rumblePads[pad] );
+	rc = hidDisconnectNpad( HidNpadIdType_No1 + pad );
+	if ( R_FAILED( rc ) ) {
+		Com_Printf( "Couldn't disconnect controller %i (0x%x)\n", pad + 1, rc );
+		return;
+	}
+	// SDL never sees controller 1's buttons let go once it is gone, so open it
+	// again (only that: after a whole restart it would put the pairing screen up
+	// when the controller came back)
+	if ( pad == 0 ) {
+		Key_ClearStates( );
+		IN_InitJoystick( );
+	}
+}
+
+/*
+===============
 IN_GamepadMove
 ===============
 */
@@ -850,6 +1186,7 @@ static void IN_GamepadMove( void )
 	qboolean menuActive = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
 
 	SDL_GameControllerUpdate();
+	IN_ReadExtraPads( menuActive );
 
 	// while the weapon wheel is up the right stick picks on it, and it doesn't
 	// look around again until it has been let go
@@ -866,7 +1203,7 @@ static void IN_GamepadMove( void )
 	}
 
 	// the stick scrolls the console while it is open, so it must not also walk you around
-	if ( !menuActive && !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) )
+	if ( !menuActive && !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && !IN_NoPad( ) )
 		IN_ProcessLeftStick( SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_LEFTX ),
 							 SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_LEFTY ),
 							 &leftStick[0], &leftStick[1] );
@@ -874,11 +1211,33 @@ static void IN_GamepadMove( void )
 	// check buttons
 	for (i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++)
 	{
-		qboolean pressed = SDL_GameControllerGetButton(gamepad, SDL_CONTROLLER_BUTTON_A + i);
+		qboolean pressed = IN_PadButton(SDL_CONTROLLER_BUTTON_A + i);
 		if (pressed != stick_state.buttons[i])
 		{
+			int key = K_PAD0_A + i;
+
+			// In a match, Y pressed while - is held opens the console, for chat
+			// (Y alone closes it). Then it isn't the Y button's own bind.
+			// SDL calls Y "X"
+			if ( i == SDL_CONTROLLER_BUTTON_X )
+			{
+				static qboolean chatCombo = qfalse;
+
+				if ( pressed && !menuActive && !( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
+					&& IN_PadButton( SDL_CONTROLLER_BUTTON_BACK ) )
+				{
+					chatCombo = qtrue;
+					key = K_CONSOLE;
+				}
+				else if ( chatCombo )
+				{
+					chatCombo = qfalse;
+					key = K_CONSOLE;
+				}
+			}
+
 			in_kbmActive = qfalse;
-			Com_QueueEvent(in_eventTime, SE_KEY, K_PAD0_A + i, pressed, 0, NULL);
+			Com_QueueEvent(in_eventTime, SE_KEY, key, pressed, 0, NULL);
 			stick_state.buttons[i] = pressed;
 			changed[i] = qtrue;
 		}
@@ -898,7 +1257,7 @@ static void IN_GamepadMove( void )
 	// check axes
 	for (i = 0; i < SDL_CONTROLLER_AXIS_MAX; i++)
 	{
-		int axis = SDL_GameControllerGetAxis(gamepad, SDL_CONTROLLER_AXIS_LEFTX + i);
+		int axis = IN_PadAxis(SDL_CONTROLLER_AXIS_LEFTX + i);
 		int oldAxis = stick_state.oldaaxes[i];
 
 		if ( i < 2 && !menuActive )
@@ -1023,28 +1382,24 @@ static void IN_GamepadMove( void )
 			}
 		}
 
-		if ( !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && ( abs(mousedx) > 32 || abs(mousedy) > 32 ) )
+		if ( CL_Cursor_Handles( ) )
+			IN_SplitSticks( );
+		else if ( !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && ( abs(mousedx) > 32 || abs(mousedy) > 32 ) )
 			Com_QueueEvent( in_eventTime, SE_MOUSE, mousedx / 4096, mousedy / 4096, 0, NULL );
 
 		// NOTE: A-B and X-Y are swapped in switch-sdl2, so keep this in mind when reading this code
 		// Same as the console: A is enter (it uses whatever is highlighted) and B goes back.
-		// X deletes while a text box is highlighted (the menu says so), and otherwise
-		// puts the Joy-Con pointer's cursor back in the middle, if the pointer is on.
+		// X deletes while a text box is highlighted (the menu says so). What else
+		// X and R do goes by whose controller it is: IN_PadMenuPress
 		// (While the console is open it handles these itself.)
 		const qboolean typing = Cvar_VariableIntegerValue( "nx_textfield" ) != 0;
 		if (changed[SDL_CONTROLLER_BUTTON_A])
 			Com_QueueEvent( in_eventTime, SE_KEY, K_MOUSE2, stick_state.buttons[SDL_CONTROLLER_BUTTON_A], 0, NULL );
 		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_B])
 			Com_QueueEvent( in_eventTime, SE_KEY, K_ENTER, stick_state.buttons[SDL_CONTROLLER_BUTTON_B], 0, NULL );
-		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_Y] && stick_state.buttons[SDL_CONTROLLER_BUTTON_Y])
-		{
-			if (typing)
-				Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
-			// (the menu gets this button as a key too, and may have its own use for it)
-			else if (( Key_GetCatcher( ) & KEYCATCH_UI ) && !Cvar_VariableIntegerValue( "nx_xmenu" )
-				&& !CL_NxMenu_IsOpen( ) && Cvar_VariableIntegerValue( "in_pointer" ))
-				IN_CentreMenuCursor( );
-		}
+		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_Y] && stick_state.buttons[SDL_CONTROLLER_BUTTON_Y]
+			&& typing)
+			Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
 
 		// Y to bring up console
 		if (changed[SDL_CONTROLLER_BUTTON_X])
@@ -1054,13 +1409,10 @@ static void IN_GamepadMove( void )
 		// (the console branch below handles L and R while the console is open)
 		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && !CL_NxMenu_IsOpen( ) && changed[SDL_CONTROLLER_BUTTON_LEFTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_LEFTSHOULDER])
 			IN_ShowOSK_f( );
-		// R turns the Joy-Con pointer on or off
-		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && !CL_NxMenu_IsOpen( ) && changed[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER])
-			Cmd_ExecuteString( "togglepointer" );
 		// RT is a left click
 		{
 			static qboolean zrDown = qfalse;
-			const qboolean zr = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT ) > 16384;
+			const qboolean zr = IN_PadAxis( SDL_CONTROLLER_AXIS_TRIGGERRIGHT ) > 16384;
 
 			if (Key_GetCatcher( ) & KEYCATCH_CONSOLE)
 			{
@@ -1102,26 +1454,7 @@ static void IN_GamepadMove( void )
 	}
 	else
 	{
-		// In-game, dpad down opens the console and Y closes it
-		// (while it is open, down is the next command)
-		static qboolean downOpened = qfalse;
-
-		if (changed[SDL_CONTROLLER_BUTTON_DPAD_DOWN])
-		{
-			if (stick_state.buttons[SDL_CONTROLLER_BUTTON_DPAD_DOWN])
-			{
-				if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ))
-				{
-					Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, qtrue, 0, NULL );
-					downOpened = qtrue;
-				}
-			}
-			else if (downOpened)
-			{
-				Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, qfalse, 0, NULL );
-				downOpened = qfalse;
-			}
-		}
+		// In-game, - and Y together open the console (above) and Y alone closes it
 		if (( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && changed[SDL_CONTROLLER_BUTTON_X])
 			Com_QueueEvent( in_eventTime, SE_KEY, K_CONSOLE, stick_state.buttons[SDL_CONTROLLER_BUTTON_X], 0, NULL );
 	}
@@ -2083,6 +2416,9 @@ static float IN_MotionSettle( float x, float y, float innerX, float innerY, floa
 #define WHEEL_PAUSE_MS	200		// no turning for this long after the weapon wheel
 #define WHEEL_RAMP_MS	200		// then this long to get back up to speed
 
+static qboolean wheelHad = qfalse;   // the weapon wheel had the gyro
+static int wheelEnd = 0;             // and when it let go of it, 0 = a while ago
+
 /*
 ===============
 IN_ProcessGyro
@@ -2096,8 +2432,6 @@ void IN_ProcessGyro( void )
   double elevAngle = 0.0; // how far the laser has tipped up, from gravity
   float yawCounts, pitchCounts;
   qboolean menu, pointing;
-  static qboolean wheelHad = qfalse;   // the weapon wheel had the gyro
-  static int wheelEnd = 0;             // and when it let go of it, 0 = a while ago
   const qboolean wheel = CL_WheelUsesGyro();
   qboolean paused = qfalse;
   float turnScale = 1.0f;
@@ -2109,6 +2443,13 @@ void IN_ProcessGyro( void )
   float missing[3];
   int processed = 0;
   qboolean suspect = qfalse, reconnected = qfalse;
+
+  // player 1 is on the keyboard: this controller's motion is someone else's
+  if( CL_Local_Current() == 1 && IN_NoPad() ) {
+    gyroHaveLast = qfalse;
+    cl_pointerX = cl_pointerY = 0.0f;
+    return;
+  }
 
   menu = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
 
@@ -2510,6 +2851,12 @@ static void IN_ProcessGestures( void )
 		turnSec = 0.0f;
 	lastTurnTime = now;
 
+	if ( IN_NoPad( ) ) {
+		IN_GestureReset( 0 );
+		IN_GestureReset( 1 );
+		return;
+	}
+
 	padUpdate( &gyroPad );
 	dual = ( padGetStyleSet( &gyroPad ) & HidNpadStyleTag_NpadJoyDual ) != 0;
 	attrs = padGetAttributes( &gyroPad );
@@ -2690,6 +3037,10 @@ void IN_ShutdownGyro( void )
   hidStopSixAxisSensor(sixAxisSensorHandles[1]);
   hidStopSixAxisSensor(sixAxisSensorHandles[2]);
   hidStopSixAxisSensor(sixAxisSensorHandles[3]);
+  for ( int i = 1; i < SPLIT_PADS; i++ ) {
+    hidStopSixAxisSensor( splitSensors[i][0] );
+    hidStopSixAxisSensor( splitSensors[i][1] );
+  }
 }
 
 /*
@@ -2709,12 +3060,17 @@ static cvar_t *in_pointer = NULL;          // 1 = right Joy-Con moves the menu c
 static cvar_t *in_pointer_yaw = NULL;      // menu cursor units per full turn, negative inverts
 static cvar_t *in_pointer_pitch = NULL;    // menu cursor units per full turn, negative inverts
 static cvar_t *in_pointer_deadzone = NULL; // slowest turn that counts, in turns per second
-static u64 pointerLastSample = 0;
-static qboolean pointerHaveLast = qfalse;
 static qboolean pointerCmdAdded = qfalse;
-static gravity_t pointerGrav;
-static float pointerAim[3] = { 0.0f, 1.0f, 0.0f };
-static float pointerRemX = 0.0f, pointerRemY = 0.0f;
+
+// what each controller's pointer is working from
+static struct {
+	qboolean haveLast;
+	qboolean pro; // which sensor: a Pro Controller's or a right Joy-Con's
+	u64 lastSample;
+	gravity_t grav;
+	float aim[3];
+	float remX, remY;
+} pointers[SPLIT_PADS];
 
 static void IN_TogglePointer_f( void )
 {
@@ -2727,30 +3083,33 @@ static void IN_TogglePointer_f( void )
 	}
 }
 
-static void IN_ProcessPointer( void )
+// how far a controller's pointer has moved since last time, in menu units
+static qboolean IN_PadPointer( int pad, int *dx, int *dy )
 {
 	HidSixAxisSensorState states[POINTER_SAMPLES];
-	const int catcher = Key_GetCatcher( );
+	HidSixAxisSensorHandle handle;
 	double yawTurns = 0.0, pitchTurns = 0.0, elapsed = 0.0;
 	size_t count, i;
 	u64 newest = 0;
-	int dx, dy;
+	u32 style;
+	qboolean pro;
 
-	if ( !in_pointer || !in_pointer->integer || !( catcher & KEYCATCH_UI ) || ( catcher & KEYCATCH_CONSOLE ) ) {
-		pointerHaveLast = qfalse;
-		return;
+	padUpdate( &splitPads[pad] );
+	style = padGetStyleSet( &splitPads[pad] );
+	pro = ( style & HidNpadStyleTag_NpadFullKey ) != 0;
+	if ( pro ) {
+		handle = pad ? splitSensors[pad][1] : sixAxisSensorHandles[2];
+	} else if ( ( style & HidNpadStyleTag_NpadJoyDual )
+		&& ( padGetAttributes( &splitPads[pad] ) & HidNpadAttribute_IsRightConnected ) ) {
+		handle = pad ? splitSensors[pad][0] : sixAxisSensorHandles[1];
+	} else {
+		pointers[pad].haveLast = qfalse;
+		return qfalse;
 	}
 
-	padUpdate( &gyroPad );
-	if ( !( padGetStyleSet( &gyroPad ) & HidNpadStyleTag_NpadJoyDual )
-		|| !( padGetAttributes( &gyroPad ) & HidNpadAttribute_IsRightConnected ) ) {
-		pointerHaveLast = qfalse;
-		return;
-	}
-
-	count = hidGetSixAxisSensorStates( sixAxisSensorHandles[1], states, POINTER_SAMPLES );
+	count = hidGetSixAxisSensorStates( handle, states, POINTER_SAMPLES );
 	if ( count == 0 ) {
-		return;
+		return qfalse;
 	}
 
 	for ( i = 0; i < count; i++ ) {
@@ -2760,11 +3119,15 @@ static void IN_ProcessPointer( void )
 	}
 
 	// first reading: start from now instead of replaying whatever was buffered
-	if ( !pointerHaveLast || newest < pointerLastSample ) {
-		pointerHaveLast = qtrue;
-		pointerGrav.have = qfalse;
-		pointerLastSample = newest;
-		return;
+	if ( !pointers[pad].haveLast || pro != pointers[pad].pro || newest < pointers[pad].lastSample ) {
+		pointers[pad].haveLast = qtrue;
+		pointers[pad].pro = pro;
+		pointers[pad].grav.have = qfalse;
+		pointers[pad].aim[0] = pointers[pad].aim[2] = 0.0f;
+		pointers[pad].aim[1] = 1.0f;
+		pointers[pad].remX = pointers[pad].remY = 0.0f;
+		pointers[pad].lastSample = newest;
+		return qfalse;
 	}
 
 	for ( i = 0; i < count; i++ ) {
@@ -2772,7 +3135,7 @@ static void IN_ProcessPointer( void )
 		float omega[3], yawRate, pitchRate;
 		double dt;
 
-		if ( st->sampling_number <= pointerLastSample ) {
+		if ( st->sampling_number <= pointers[pad].lastSample ) {
 			continue;
 		}
 
@@ -2781,8 +3144,8 @@ static void IN_ProcessPointer( void )
 			dt = 0.005;
 		}
 
-		IN_TrackGravity( st, (float)dt, &pointerGrav );
-		if ( !pointerGrav.have ) {
+		IN_TrackGravity( st, (float)dt, &pointers[pad].grav );
+		if ( !pointers[pad].grav.have ) {
 			continue;
 		}
 
@@ -2790,17 +3153,21 @@ static void IN_ProcessPointer( void )
 		omega[1] = st->angular_velocity.y;
 		omega[2] = st->angular_velocity.z;
 
-		IN_JoyConAim( pointerGrav.down, pointerAim );
-		IN_GyroLaserRates( omega, pointerGrav.down, pointerAim, &yawRate, &pitchRate );
+		if ( pro ) {
+			IN_GyroTakeAim( pointers[pad].grav.down, pointers[pad].aim );
+		} else {
+			IN_JoyConAim( pointers[pad].grav.down, pointers[pad].aim );
+		}
+		IN_GyroLaserRates( omega, pointers[pad].grav.down, pointers[pad].aim, &yawRate, &pitchRate );
 		yawTurns += yawRate * dt;
 		pitchTurns += pitchRate * dt;
 		elapsed += dt;
 	}
 
-	pointerLastSample = newest;
+	pointers[pad].lastSample = newest;
 
 	if ( elapsed <= 0.0 ) {
-		return;
+		return qfalse;
 	}
 
 	// ignore slow drift
@@ -2813,23 +3180,148 @@ static void IN_ProcessPointer( void )
 	}
 
 	if ( in_gyromouse_debug->integer ) {
-		Com_Printf( "Pointer: up=% .2f % .2f % .2f  yaw=% .4f pitch=% .4f turns\n",
-			pointerGrav.down[0], pointerGrav.down[1], pointerGrav.down[2], yawTurns, pitchTurns );
+		Com_Printf( "Pointer %i: up=% .2f % .2f % .2f  yaw=% .4f pitch=% .4f turns\n", pad + 1,
+			pointers[pad].grav.down[0], pointers[pad].grav.down[1], pointers[pad].grav.down[2],
+			yawTurns, pitchTurns );
 	}
 
 	// turning left or tipping the end up moves the cursor left or up
-	pointerRemX -= (float)( yawTurns * in_pointer_yaw->value );
-	pointerRemY -= (float)( pitchTurns * in_pointer_pitch->value );
+	pointers[pad].remX -= (float)( yawTurns * in_pointer_yaw->value );
+	pointers[pad].remY -= (float)( pitchTurns * in_pointer_pitch->value );
 
 	// the menu takes whole counts, so carry the remainder over
-	dx = (int)pointerRemX;
-	dy = (int)pointerRemY;
-	pointerRemX -= dx;
-	pointerRemY -= dy;
+	*dx = (int)pointers[pad].remX;
+	*dy = (int)pointers[pad].remY;
+	pointers[pad].remX -= *dx;
+	pointers[pad].remY -= *dy;
 
-	if ( ( dx || dy ) && !touchHeld ) {
-		Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
+	return *dx || *dy;
+}
+
+static void IN_ProcessPointer( void )
+{
+	const int catcher = Key_GetCatcher( );
+	const qboolean shared = CL_Cursor_Handles( );
+	int pad;
+
+	for ( pad = 0; pad < SPLIT_PADS; pad++ ) {
+		const int player = CL_Split_PadPlayer( pad );
+		qboolean on;
+		int dx, dy;
+
+		// with cursors of their own, each player's pointer goes by their own
+		// setting. Otherwise only controller 1 moves the menu's cursor
+		if ( shared ) {
+			on = player && CL_Split_Pointer( player );
+		} else {
+			on = pad == 0 && in_pointer && in_pointer->integer
+				&& ( catcher & KEYCATCH_UI ) && !( catcher & KEYCATCH_CONSOLE );
+		}
+
+		if ( !on || !splitPadsReady ) {
+			pointers[pad].haveLast = qfalse;
+			continue;
+		}
+		if ( !IN_PadPointer( pad, &dx, &dy ) ) {
+			continue;
+		}
+
+		if ( !shared ) {
+			if ( !touchHeld ) {
+				Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
+			}
+		} else if ( !( touchHeld && player == 1 ) ) {
+			CL_Cursor_Move( player, dx, dy );
+		}
 	}
+}
+
+/*
+===============
+IN_LocalPad
+
+What the controller of one of players 2 to 4 is doing, for their turn
+===============
+*/
+qboolean IN_LocalPad( int pad, inPad_t *out )
+{
+	HidAnalogStickState left, right;
+	u64 held;
+	int i;
+
+	Com_Memset( out, 0, sizeof( *out ) );
+	if ( !splitPadsReady || pad < 0 || pad >= SPLIT_PADS )
+		return qfalse;
+	padUpdate( &splitPads[pad] );
+	if ( !padIsConnected( &splitPads[pad] ) )
+		return qfalse;
+	held = padGetButtons( &splitPads[pad] );
+
+	// the same key numbers as controller 1's buttons
+	for ( i = 0; i < SDL_CONTROLLER_BUTTON_MAX && out->numKeys < LOCAL_PAD_KEYS; i++ ) {
+		if ( held & extraPadButtons[i] )
+			out->keys[out->numKeys++] = K_PAD0_A + i;
+	}
+	for ( i = 0; i < ARRAY_LEN( sideButtons ) && out->numKeys < LOCAL_PAD_KEYS; i++ ) {
+		if ( held & sideButtons[i].mask )
+			out->keys[out->numKeys++] = sideButtons[i].key;
+	}
+
+	// libnx has up positive, the game has down
+	left = padGetStickPos( &splitPads[pad], 0 );
+	right = padGetStickPos( &splitPads[pad], 1 );
+	IN_ProcessLeftStick( left.x, -left.y, &out->move[0], &out->move[1] );
+	for ( i = 0; i < 2; i++ ) {
+		const int raw = i ? -right.y : right.x;
+		const float dead = in_joystickThreshold->value;
+		float f = ( abs( raw ) / 32767.0f - dead ) / ( 1.0f - dead );
+
+		f = Com_Clamp( 0.0f, 1.0f, f );
+		out->look[i] = (int)( 32767 * ( raw < 0 ? -f : f ) );
+	}
+	out->triggers[0] = ( held & HidNpadButton_ZL ) ? 32767 : 0;
+	out->triggers[1] = ( held & HidNpadButton_ZR ) ? 32767 : 0;
+	return qtrue;
+}
+
+// their gyro, through the same code as player 1's
+void IN_LocalGyro( int pad )
+{
+	HidSixAxisSensorHandle handles[4];
+	PadState own;
+
+	if ( !splitPadsReady || pad < 0 || pad >= SPLIT_PADS )
+		return;
+	// controller 1's is what that code already looks at
+	if ( pad == 0 ) {
+		IN_ProcessGyro( );
+		return;
+	}
+
+	own = gyroPad;
+	Com_Memcpy( handles, sixAxisSensorHandles, sizeof( handles ) );
+	gyroPad = splitPads[pad];
+	sixAxisSensorHandles[0] = splitSensors[pad][2];
+	sixAxisSensorHandles[1] = splitSensors[pad][0];
+	sixAxisSensorHandles[2] = splitSensors[pad][1];
+	IN_ProcessGyro( );
+	gyroPad = own;
+	Com_Memcpy( sixAxisSensorHandles, handles, sizeof( handles ) );
+}
+
+// what here is each local player's own, to swap for theirs
+const clState_t *IN_Gyro_State( int *count )
+{
+#define STATE( x ) { (void *)&x, sizeof( x ) }
+	static const clState_t state[] = {
+		STATE( gyroPtrX ), STATE( gyroPtrY ), STATE( gyroLastSample ), STATE( gyroHaveLast ),
+		STATE( gyroHandle ), STATE( gyroAim ), STATE( gyroHaveAim ), STATE( gyroUiX ), STATE( gyroUiY ),
+		STATE( gyroGrav ), STATE( gyroLastAngle ), STATE( gyroLastAttr ), STATE( motion ),
+		STATE( wheelHad ), STATE( wheelEnd ), STATE( in_kbmActive ),
+	};
+#undef STATE
+	*count = ARRAY_LEN( state );
+	return state;
 }
 
 /*
@@ -2839,12 +3331,15 @@ IN_Frame
 */
 static void IN_ProcessSideButtons( void )
 {
-	u64 down, up;
+	static u64 held;
+	u64 now, down, up;
 	int i;
 
 	padUpdate( &sidePad );
-	down = padGetButtonsDown( &sidePad );
-	up = padGetButtonsUp( &sidePad );
+	now = ( IN_NoPad( ) ? 0 : padGetButtons( &sidePad ) ) | extraPads.buttons;
+	down = now & ~held;
+	up = held & ~now;
+	held = now;
 
 	if ( down || up )
 		in_kbmActive = qfalse;
@@ -2959,40 +3454,52 @@ whenever the controller type changes (handheld, detached Joy-Cons, Pro).
 */
 static void IN_RumbleSetup( void )
 {
-	u32 style = padGetStyleSet( &sidePad );
+	const int pad = splitPadsReady ? CL_Split_Pad( ) : 0;
+	const HidNpadIdType id = (HidNpadIdType)( HidNpadIdType_No1 + pad );
+	u32 style;
 
-	if ( style == rumbleStyle ) {
+	rumble = &rumblePads[pad];
+
+	if ( pad ) {
+		padUpdate( &splitPads[pad] );
+		style = padGetStyleSet( &splitPads[pad] );
+	} else {
+		style = padGetStyleSet( &sidePad );
+	}
+
+	// (0 before the first time, which no controller has)
+	if ( style == rumble->style ) {
 		return;
 	}
 
-	rumbleStyle = style;
-	rumbleCount = 0;
+	rumble->style = style;
+	rumble->count = 0;
 
 	hidPermitVibration( true );
 
 	if ( style & HidNpadStyleTag_NpadHandheld ) {
-		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumbleHandles, 2, HidNpadIdType_Handheld, HidNpadStyleTag_NpadHandheld ) ) ) {
-			rumbleCount = 2;
+		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumble->handles, 2, HidNpadIdType_Handheld, HidNpadStyleTag_NpadHandheld ) ) ) {
+			rumble->count = 2;
 		}
 	} else if ( style & HidNpadStyleTag_NpadJoyDual ) {
-		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumbleHandles, 2, HidNpadIdType_No1, HidNpadStyleTag_NpadJoyDual ) ) ) {
-			rumbleCount = 2;
+		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumble->handles, 2, id, HidNpadStyleTag_NpadJoyDual ) ) ) {
+			rumble->count = 2;
 		}
 	} else if ( style & HidNpadStyleTag_NpadFullKey ) {
-		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumbleHandles, 2, HidNpadIdType_No1, HidNpadStyleTag_NpadFullKey ) ) ) {
-			rumbleCount = 2;
+		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumble->handles, 2, id, HidNpadStyleTag_NpadFullKey ) ) ) {
+			rumble->count = 2;
 		}
 	} else if ( style & HidNpadStyleTag_NpadJoyLeft ) {
-		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumbleHandles, 1, HidNpadIdType_No1, HidNpadStyleTag_NpadJoyLeft ) ) ) {
-			rumbleCount = 1;
+		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumble->handles, 1, id, HidNpadStyleTag_NpadJoyLeft ) ) ) {
+			rumble->count = 1;
 		}
 	} else if ( style & HidNpadStyleTag_NpadJoyRight ) {
-		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumbleHandles, 1, HidNpadIdType_No1, HidNpadStyleTag_NpadJoyRight ) ) ) {
-			rumbleCount = 1;
+		if ( R_SUCCEEDED( hidInitializeVibrationDevices( rumble->handles, 1, id, HidNpadStyleTag_NpadJoyRight ) ) ) {
+			rumble->count = 1;
 		}
 	}
 
-	Com_DPrintf( "Rumble: controller style 0x%x, %d vibration device(s)\n", style, rumbleCount );
+	Com_DPrintf( "Rumble: controller style 0x%x, %d vibration device(s)\n", style, rumble->count );
 }
 
 /*
@@ -3000,7 +3507,7 @@ static void IN_RumbleSetup( void )
 IN_SendRumble
 ===============
 */
-static void IN_SendRumble( float ampLow, float ampHigh )
+static void IN_SendRumble( rumblePad_t *to, float ampLow, float ampHigh )
 {
 	HidVibrationValue values[2];
 	int i;
@@ -3012,7 +3519,16 @@ static void IN_SendRumble( float ampLow, float ampHigh )
 		values[i].freq_high = 320.0f;
 	}
 
-	rumbleRc = hidSendVibrationValues( rumbleHandles, values, rumbleCount );
+	rumbleRc = hidSendVibrationValues( to->handles, values, to->count );
+}
+
+static void IN_StopPadRumble( rumblePad_t *pad )
+{
+	if ( pad->active && pad->count > 0 ) {
+		IN_SendRumble( pad, 0.0f, 0.0f );
+	}
+	pad->active = qfalse;
+	Com_Memset( pad->kinds, 0, sizeof( pad->kinds ) );
 }
 
 /*
@@ -3022,11 +3538,11 @@ IN_StopRumble
 */
 static void IN_StopRumble( void )
 {
-	if ( rumbleActive && rumbleCount > 0 ) {
-		IN_SendRumble( 0.0f, 0.0f );
+	int i;
+
+	for ( i = 0; i < ARRAY_LEN( rumblePads ); i++ ) {
+		IN_StopPadRumble( &rumblePads[i] );
 	}
-	rumbleActive = qfalse;
-	Com_Memset( rumbles, 0, sizeof( rumbles ) );
 }
 
 /*
@@ -3040,27 +3556,31 @@ being fed.
 */
 static void IN_RumbleFrame( void )
 {
-	float low = 0.0f, high = 0.0f;
-	qboolean going = qfalse;
-	int i, now;
+	const int now = Sys_Milliseconds( );
+	int p, i;
 
-	if ( !rumbleActive ) {
-		return;
-	}
+	for ( p = 0; p < ARRAY_LEN( rumblePads ); p++ ) {
+		rumblePad_t *pad = &rumblePads[p];
+		float low = 0.0f, high = 0.0f;
+		qboolean going = qfalse;
 
-	now = Sys_Milliseconds( );
-	for ( i = 0; i < RUMBLE_KINDS; i++ ) {
-		if ( rumbles[i].until - now > 0 ) {
-			going = qtrue;
-			low = MAX( low, rumbles[i].low );
-			high = MAX( high, rumbles[i].high );
+		if ( !pad->active ) {
+			continue;
 		}
-	}
 
-	if ( going ) {
-		IN_SendRumble( low, high );
-	} else {
-		IN_StopRumble( );
+		for ( i = 0; i < RUMBLE_KINDS; i++ ) {
+			if ( pad->kinds[i].until - now > 0 ) {
+				going = qtrue;
+				low = MAX( low, pad->kinds[i].low );
+				high = MAX( high, pad->kinds[i].high );
+			}
+		}
+
+		if ( going ) {
+			IN_SendRumble( pad, low, high );
+		} else {
+			IN_StopPadRumble( pad );
+		}
 	}
 }
 
@@ -3072,20 +3592,20 @@ IN_RumbleStart
 static void IN_RumbleStart( rumbleKind_t kind, float low, float high, int ms )
 {
 	IN_RumbleSetup( );
-	if ( rumbleCount <= 0 ) {
+	if ( rumble->count <= 0 ) {
 		return;
 	}
 
 	// a plasma bolt going off shouldn't cut a rocket's blast short
-	if ( kind == RUMBLE_EXPLOSION && rumbles[kind].until - Sys_Milliseconds( ) > 0
-		&& low + high < rumbles[kind].low + rumbles[kind].high ) {
+	if ( kind == RUMBLE_EXPLOSION && rumble->kinds[kind].until - Sys_Milliseconds( ) > 0
+		&& low + high < rumble->kinds[kind].low + rumble->kinds[kind].high ) {
 		return;
 	}
 
-	rumbles[kind].low = low;
-	rumbles[kind].high = high;
-	rumbles[kind].until = Sys_Milliseconds( ) + ms;
-	rumbleActive = qtrue;
+	rumble->kinds[kind].low = low;
+	rumble->kinds[kind].high = high;
+	rumble->kinds[kind].until = Sys_Milliseconds( ) + ms;
+	rumble->active = qtrue;
 	IN_RumbleFrame( );
 }
 
@@ -3183,8 +3703,9 @@ void IN_FallRumble( float hardness )
 	strength = ( 0.15f + ( hurts - 0.15f ) * hardness ) * level * 2.0f / 3.0f;
 
 	// being shot on the way down matters more
-	if ( rumbles[RUMBLE_DAMAGE].until - Sys_Milliseconds( ) > 0
-		&& strength * 0.6f < rumbles[RUMBLE_DAMAGE].low ) {
+	IN_RumbleSetup( );
+	if ( rumble->kinds[RUMBLE_DAMAGE].until - Sys_Milliseconds( ) > 0
+		&& strength * 0.6f < rumble->kinds[RUMBLE_DAMAGE].low ) {
 		return;
 	}
 
@@ -3250,7 +3771,7 @@ static void IN_RumbleTest_f( void )
 
 	IN_RumbleSetup( );
 	Com_Printf( "rumble: controller style 0x%x, %d vibration device(s), in_rumble %g\n",
-		rumbleStyle, rumbleCount, IN_RumbleLevel( RUMBLE_DAMAGE ) );
+		rumble->style, rumble->count, IN_RumbleLevel( RUMBLE_DAMAGE ) );
 
 	IN_RumbleDamage( damage, IN_RumbleLevel( RUMBLE_DAMAGE ) );
 	Com_Printf( "rumble: last send result 0x%x\n", rumbleRc );
@@ -3299,6 +3820,7 @@ void IN_Init( void *windowData )
 		Cmd_AddCommand( "gyrorecenter", IN_GyroRecenter_f );
 		Cmd_AddCommand( "rumbletest", IN_RumbleTest_f );
 		Cmd_AddCommand( "rumblepreview", IN_RumblePreview_f );
+		Cmd_AddCommand( "nx_controllers", IN_Controllers_f );
 	}
 
 	in_keyboardDebug = Cvar_Get( "in_keyboardDebug", "0", CVAR_ARCHIVE );
@@ -3320,7 +3842,7 @@ void IN_Init( void *windowData )
 	in_gyromouse_pitch_ui = Cvar_Get( "in_gyromouse_pitch_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_yaw_ui = Cvar_Get( "in_gyromouse_yaw_ui", "0.0", CVAR_ARCHIVE );
 	in_gyromouse_deadzone = Cvar_Get( "in_gyromouse_deadzone", "0.005", CVAR_ARCHIVE );
-	in_gyromouse_settle = Cvar_Get( "in_gyromouse_settle", "1", CVAR_ARCHIVE );
+	in_gyromouse_settle = Cvar_Get( "in_gyromouse_settle", "0", CVAR_ARCHIVE );
 	in_gyromouse_gapfill = Cvar_Get( "in_gyromouse_gapfill", "1", CVAR_ARCHIVE );
 	in_gyromouse_info = Cvar_Get( "in_gyromouse_info", "0", CVAR_ARCHIVE );
 
@@ -3331,11 +3853,14 @@ void IN_Init( void *windowData )
 	Cvar_Get( "in_gyromouse_saved", "80 80 260 260 26 26 78", CVAR_ARCHIVE );
 	Cvar_Get( "in_gyromouse_custom", "", CVAR_ARCHIVE );
 	Cvar_Get( "in_gyromouse_wheel", "1", CVAR_ARCHIVE );	// pick on the weapon wheel with the gyro
-	if ( !Cvar_Get( "nx_motiondefaults", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer ) {
-		// both were off by default while being tried out: turn them on once
-		Cvar_Set( "in_gyromouse_settle", "1" );
-		Cvar_Set( "in_gyromouse_gapfill", "1" );
-		Cvar_Set( "nx_motiondefaults", "1" );
+	if ( Cvar_Get( "nx_motiondefaults", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer < 2 ) {
+		// configs from earlier versions, once: fill motion gaps was off while being
+		// tried out, and settle center is no longer on by default
+		if ( !Cvar_VariableIntegerValue( "nx_motiondefaults" ) ) {
+			Cvar_Set( "in_gyromouse_gapfill", "1" );
+		}
+		Cvar_Set( "in_gyromouse_settle", "0" );
+		Cvar_Set( "nx_motiondefaults", "2" );
 	}
 	in_gyromouse_mode = Cvar_Get( "in_gyromouse_mode", "1", CVAR_ARCHIVE );
 	in_gyromouse_edge = Cvar_Get( "in_gyromouse_edge", "30", CVAR_ARCHIVE );
@@ -3456,6 +3981,7 @@ void IN_Init( void *windowData )
 	}
 
 	padInitializeDefault( &sidePad );
+	IN_InitSplitPads( );
 
 	IN_InitKeys( );
 

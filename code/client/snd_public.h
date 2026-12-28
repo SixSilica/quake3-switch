@@ -50,6 +50,12 @@ void S_StopLoopingSound(int entityNum );
 // relative to the given entityNum / orientation
 void S_Respatialize( int entityNum, const vec3_t origin, vec3_t axis[3], int inwater );
 
+#ifdef __SWITCH__	// split screen
+// the other players' ears: n is 0 to 2, and mask says which are in use
+void S_SplitListener( int n, int entityNum, const vec3_t origin, vec3_t axis[3] );
+void S_SplitListeners( int mask );
+#endif
+
 // let the sound system know where an entity currently is
 void S_UpdateEntityPosition( int entityNum, const vec3_t origin );
 

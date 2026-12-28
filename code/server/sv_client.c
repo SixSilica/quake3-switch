@@ -311,6 +311,40 @@ static qboolean SV_IsBanned(netadr_t *from, qboolean isexception)
 	return qfalse;
 }
 
+#ifdef __SWITCH__	// split screen
+/*
+==================
+SV_MakeRoomForLocal
+
+Whether another player on this console can join. A full server drops a bot for
+them.
+==================
+*/
+qboolean SV_MakeRoomForLocal( void ) {
+	int			i;
+	client_t	*cl;
+
+	if ( !com_sv_running->integer ) {
+		return qfalse;
+	}
+	for ( i = sv_privateClients->integer; i < sv_maxclients->integer; i++ ) {
+		if ( svs.clients[i].state == CS_FREE ) {
+			return qtrue;
+		}
+	}
+	for ( i = sv_maxclients->integer - 1; i >= sv_privateClients->integer; i-- ) {
+		cl = &svs.clients[i];
+		if ( cl->state >= CS_CONNECTED && cl->netchan.remoteAddress.type == NA_BOT ) {
+			// bots are free at once
+			SV_DropClient( cl, "made room for a player" );
+			// or the game adds another in their place to keep its minimum
+			return cl->state == CS_FREE;
+		}
+	}
+	return qfalse;
+}
+#endif
+
 /*
 ==================
 SV_DirectConnect

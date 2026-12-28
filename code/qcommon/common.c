@@ -283,6 +283,11 @@ void QDECL Com_Error( int code, const char *fmt, ... ) {
 
 	com_errorEntered = qtrue;
 
+#if defined(__SWITCH__) && !defined(DEDICATED)	// split screen
+	// whoever's turn it was, what follows is player 1's
+	CL_Local_Select( 1 );
+#endif
+
 	Cvar_Set("com_errorCode", va("%i", code));
 
 	// when we are running automated scripts, make sure we
@@ -3114,6 +3119,13 @@ void Com_WriteConfiguration( void ) {
 	if ( !com_fullyInitialized ) {
 		return;
 	}
+
+#if defined(__SWITCH__) && !defined(DEDICATED)	// split screen
+	// another player's settings are loaded: these are saved once they are not
+	if ( CL_Split_Editing() ) {
+		return;
+	}
+#endif
 
 	if ( !(cvar_modifiedFlags & CVAR_ARCHIVE ) ) {
 		return;

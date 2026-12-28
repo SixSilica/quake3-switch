@@ -120,7 +120,11 @@ void Netchan_TransmitNextFragment( netchan_t *chan ) {
 
 	// send the qport if we are a client
 	if ( chan->sock == NS_CLIENT ) {
+#ifdef __SWITCH__	// split screen
+		MSG_WriteShort( &send, chan->qport );	// each local player has their own
+#else
 		MSG_WriteShort( &send, qport->integer );
+#endif
 	}
 
 #ifdef LEGACY_PROTOCOL
@@ -202,7 +206,11 @@ void Netchan_Transmit( netchan_t *chan, int length, const byte *data ) {
 
 	// send the qport if we are a client
 	if(chan->sock == NS_CLIENT)
+#ifdef __SWITCH__	// split screen
+		MSG_WriteShort( &send, chan->qport );	// each local player has their own
+#else
 		MSG_WriteShort(&send, qport->integer);
+#endif
 
 #ifdef LEGACY_PROTOCOL
 	if(!chan->compat)
@@ -421,11 +429,18 @@ LOOPBACK BUFFERS FOR LOCAL PLAYER
 
 // there needs to be enough loopback messages to hold a complete
 // gamestate of maximum size
+#ifdef __SWITCH__	// split screen
+#define	MAX_LOOPBACK	64		// four players' packets
+#else
 #define	MAX_LOOPBACK	16
+#endif
 
 typedef struct {
 	byte	data[MAX_PACKETLEN];
 	int		datalen;
+#ifdef __SWITCH__	// split screen
+	int		port;		// which local player, 0 for player 1
+#endif
 } loopmsg_t;
 
 typedef struct {
@@ -456,6 +471,9 @@ qboolean	NET_GetLoopPacket (netsrc_t sock, netadr_t *net_from, msg_t *net_messag
 	net_message->cursize = loop->msgs[i].datalen;
 	Com_Memset (net_from, 0, sizeof(*net_from));
 	net_from->type = NA_LOOPBACK;
+#ifdef __SWITCH__	// split screen
+	net_from->port = loop->msgs[i].port;
+#endif
 	return qtrue;
 
 }
@@ -473,6 +491,9 @@ void NET_SendLoopPacket (netsrc_t sock, int length, const void *data, netadr_t t
 
 	Com_Memcpy (loop->msgs[i].data, data, length);
 	loop->msgs[i].datalen = length;
+#ifdef __SWITCH__	// split screen
+	loop->msgs[i].port = to.port;
+#endif
 }
 
 //=============================================================================

@@ -143,7 +143,13 @@ typedef struct {
 	entityState_t	parseEntities[MAX_PARSE_ENTITIES];
 } clientActive_t;
 
+#ifdef __SWITCH__	// split screen
+// each local player has their own; "cl" is whoever's turn it is
+extern	clientActive_t		*cl_p;
+#define	cl					( *cl_p )
+#else
 extern	clientActive_t		cl;
+#endif
 
 /*
 =============================================================================
@@ -270,7 +276,12 @@ typedef struct {
 	netchan_t	netchan;
 } clientConnection_t;
 
+#ifdef __SWITCH__	// split screen
+extern	clientConnection_t	*clc_p;
+#define	clc					( *clc_p )
+#else
 extern	clientConnection_t clc;
+#endif
 
 /*
 ==================================================================
@@ -489,6 +500,115 @@ qboolean CL_CheckPaused(void);
 
 //
 // cl_input
+//
+// cl_nxsplit.c
+#ifdef __SWITCH__	// split screen
+void		CL_Split_Init( void );
+void		CL_Split_Frame( void );
+void		CL_Split_End( void );
+void		CL_Split_Draw( void );
+int			CL_Split_Pad( void );
+int			CL_Split_PlayerPad( int player );
+int			CL_Split_PadPlayer( int pad );
+qboolean	CL_Split_Pointer( int player );
+void		CL_Split_TogglePointer( int player );
+const char	*IN_SplitPadName( int pad );	// sdl_input_nx.c: "" if not connected
+void		IN_SplitDisconnect( int pad );	// sdl_input_nx.c
+qboolean	IN_MouseInUse( void );			// sdl_input_nx.c
+
+//
+// cl_nxcursor.c
+//
+void		CL_Cursor_Frame( void );
+void		CL_Cursor_Draw( void );
+void		CL_Cursor_Reset( void );
+void		CL_Cursor_UIShutdown( void );
+qboolean	CL_Cursor_Handles( void );
+qboolean	CL_Cursor_CanAct( int player );
+void		CL_Cursor_Move( int player, int dx, int dy );
+void		CL_Cursor_Stick( int player, int dx, int dy );
+void		CL_Cursor_Centre( int player );
+void		CL_Cursor_Press( int player, qboolean click );
+void		CL_Cursor_Navigated( int player );
+void		CL_Cursor_KeyEvent( int key, qboolean down );
+void		CL_Cursor_MouseEvent( void );
+qhandle_t	CL_Cursor_AimShader( int player );
+
+//
+// cl_nxlocal.c: players 2 to 4 in a match
+//
+#define		LOCAL_PLAYERS	4
+typedef struct { void *data; int size; } clState_t;	// one variable of a player's
+
+void		CL_Local_Init( void );
+void		CL_Local_Frame( void );
+void		CL_Local_SendCmds( void );
+void		CL_Local_CheckForResend( void );
+void		CL_Local_SetCGameTime( void );
+qboolean	CL_Local_PacketEvent( netadr_t from, msg_t *msg );
+void		CL_Local_Select( int player );
+int			CL_Local_Current( void );
+int			CL_Local_Count( void );
+qboolean	CL_Local_Active( int player );
+void		CL_Local_Disconnect( void );
+void		CL_Local_Dropped( const char *reason );
+void		CL_Local_ShutdownCGames( void );
+void		CL_Local_MapLoading( void );
+void		CL_Local_Gamestate( void );
+void		CL_Local_ReloadSettings( int player );
+void		CL_Local_KeepCvar( int player, const char *name, const char *value );
+qboolean	CL_Local_DrawViews( stereoFrame_t stereo );
+void		CL_Local_Refdef( refdef_t *fd );
+float		CL_Local_ViewScale( void );
+void		CL_Local_ScreenPic( float x, float y, float w, float h, qhandle_t shader );
+void		CL_Local_Unmap( float *x, float *y );
+void		CL_Local_Listener( int entityNum, const vec3_t origin, vec3_t axis[3] );
+void		CL_Local_ConsoleCommand( const char *text );
+void		CL_Local_ConfigChanged( void );
+qboolean	CL_Local_Heard( const vec_t *origin, int entityNum, int sfx );
+qboolean	CL_Local_MenuCommand( const char *text );
+void		CL_Local_Scores( void );
+
+// for the other players' turns
+void		CL_CheckForResend( void );
+void		CL_SendPureChecksums( void );
+qboolean	CL_ReadyToSendPacket( void );
+intptr_t	CL_CgameSystemCalls( intptr_t *args );
+extern	cvar_t	*cl_timeout;
+void		SCR_DrawPlayerOverlays( void );
+void		SCR_ShowToastInfo( const char *text );
+float		SCR_DrawToastString( const char *s, float x, float y, float w, float h, const vec4_t color );
+int			CL_Local_MenuOwner( void );
+
+// cl_nxsplit.c: the settings that are a player's own
+int			CL_Split_NumCvars( void );
+qboolean	CL_Split_IsCvar( const char *name );
+cvar_t		*CL_Split_Cvar( int i );
+void		CL_Split_Load( int player, char **values, char **binds );
+void		CL_Split_Save( int player, char **values, char **binds );
+int			CL_Split_Editing( void );
+
+// the parts of the client that are a player's own
+const clState_t	*CL_Input_State( int *count );
+const clState_t	*CL_CGame_State( int *count );
+const clState_t	*IN_Gyro_State( int *count );	// sdl_input_nx.c
+void		CL_Input_ExtraCommand( void );
+int			CL_Input_FrameMsec( void );
+
+// sdl_input_nx.c: a controller, for a player other than the first
+#define		LOCAL_PAD_KEYS	32
+typedef struct {
+	int		numKeys;
+	int		keys[LOCAL_PAD_KEYS];	// K_PAD0_* and K_AUX* held down
+	int		move[2], look[2];		// the sticks past their dead zones, -32767 to 32767
+	int		triggers[2];
+} inPad_t;
+
+qboolean	IN_LocalPad( int pad, inPad_t *out );
+void		IN_LocalGyro( int pad );
+qboolean	IN_BindAxis( const char *bind, int *axis, int *sign );
+#endif
+
 #ifdef __SWITCH__	// mod menus
 //
 // cl_nxmenu.c
@@ -657,6 +777,7 @@ void	SCR_DrawBigString( int x, int y, const char *s, float alpha, qboolean noCol
 void	SCR_DrawBigStringColor( int x, int y, const char *s, vec4_t color, qboolean noColorEscape );	// ignores embedded color control characters
 void	SCR_DrawSmallStringExt( int x, int y, const char *string, float *setColor, qboolean forceColor, qboolean noColorEscape );
 void	SCR_DrawSmallChar( int x, int y, int ch );
+void	SCR_DrawStringExt( int x, int y, float size, const char *string, float *setColor, qboolean forceColor, qboolean noColorEscape );
 extern float	scr_charStretch;	// height of big chars, 1 is normal
 int		Con_CharWidth( void );		// a small char's size in pixels, with con_scale
 int		Con_CharHeight( void );

@@ -1678,6 +1678,9 @@ Q3OBJ = \
   $(B)/client/cl_main.o \
   $(B)/client/cl_maps.o \
   $(B)/client/cl_mapsend.o \
+  $(B)/client/cl_nxsplit.o \
+  $(B)/client/cl_nxcursor.o \
+  $(B)/client/cl_nxlocal.o \
   $(B)/client/cl_net_chan.o \
   $(B)/client/cl_parse.o \
   $(B)/client/cl_scrn.o \
@@ -2608,6 +2611,7 @@ Q3UIOBJ_ = \
   $(B)/$(BASEGAME)/ui/ui_sparena.o \
   $(B)/$(BASEGAME)/ui/ui_specifyserver.o \
   $(B)/$(BASEGAME)/ui/ui_splevel.o \
+  $(B)/$(BASEGAME)/ui/ui_splitscreen.o \
   $(B)/$(BASEGAME)/ui/ui_sppostgame.o \
   $(B)/$(BASEGAME)/ui/ui_spskill.o \
   $(B)/$(BASEGAME)/ui/ui_startserver.o \
@@ -2645,7 +2649,7 @@ OAUIFILES = \
   ui_maps ui_mfield ui_mods ui_network ui_options ui_password ui_playermodel \
   ui_players ui_playersettings ui_preferences ui_qmenu ui_qr \
   ui_removebots ui_saveconfig ui_serverinfo ui_serveroptions ui_servers2 \
-  ui_setup ui_sound ui_sparena ui_specifyserver ui_splevel ui_sppostgame \
+  ui_setup ui_sound ui_sparena ui_specifyserver ui_splevel ui_splitscreen ui_sppostgame \
   ui_spreset ui_spskill ui_startserver ui_team ui_teamorders ui_video \
   ui_votemenu ui_votemenu_fraglimit ui_votemenu_timelimit \
   ui_votemenu_gametype ui_votemenu_kick ui_votemenu_map \
@@ -2659,6 +2663,7 @@ $(Q)$(Q3LCC) -DUI -o $@ $<
 endef
 
 $(B)/baseoa/ui/ui_maps.asm: $(Q3UIDIR)/ui_maps.c
+$(B)/baseoa/ui/ui_splitscreen.asm: $(Q3UIDIR)/ui_splitscreen.c
 
 $(B)/baseoa/ui/%.asm: $(OADIR)/q3_ui/%.c $(Q3LCC)
 	$(DO_OA_UI_Q3LCC)

@@ -43,3 +43,4 @@ qboolean	UI_NX_ServerListPicked( itemDef_t *item );
 void		UI_NX_OpenServer( void );
 void		UI_NX_ServerFrame( menuDef_t *menu );
 int			UI_SourceForLAN( void );		// ui_main.c
+void		UI_NX_RefreshPlayer( void );	// ui_main.c

@@ -387,6 +387,80 @@ void S_StopLoopingSound( int entityNum )
 	}
 }
 
+#ifdef __SWITCH__	// split screen
+/*
+=================
+Split-screen has one set of speakers and a listener for each player. A sound is
+played as the player nearest to it would hear it.
+=================
+*/
+static struct {
+	int entityNum;
+	vec3_t origin, axis[3];
+} ears[4];			// [0] is player 1
+static int earMask;	// bit n: ears[n + 1] are in use
+
+void S_SplitListener( int n, int entityNum, const vec3_t origin, vec3_t axis[3] )
+{
+	int i;
+
+	if( n < 0 || n > 2 )
+		return;
+	ears[n + 1].entityNum = entityNum;
+	VectorCopy( origin, ears[n + 1].origin );
+	for( i = 0; i < 3; i++ )
+		VectorCopy( axis[i], ears[n + 1].axis[i] );
+}
+
+void S_SplitListeners( int mask )
+{
+	earMask = mask;
+}
+
+// moves a sound's place so player 1's ears hear it as the nearest ears would
+void S_SplitPlace( vec3_t origin )
+{
+	vec3_t rel;
+	float best, d;
+	int i, from = 0;
+
+	if( !earMask )
+		return;
+	best = DistanceSquared( origin, ears[0].origin );
+	for( i = 1; i < 4; i++ )
+	{
+		if( !( earMask & ( 1 << ( i - 1 ) ) ) )
+			continue;
+		d = DistanceSquared( origin, ears[i].origin );
+		if( d < best )
+		{
+			best = d;
+			from = i;
+		}
+	}
+	if( !from )
+		return;
+	VectorSubtract( origin, ears[from].origin, rel );
+	VectorCopy( ears[0].origin, origin );
+	for( i = 0; i < 3; i++ )
+		VectorMA( origin, DotProduct( rel, ears[from].axis[i] ), ears[0].axis[i], origin );
+}
+
+// whether it is one of the other players' own sounds
+qboolean S_SplitHearing( int entityNum, const vec3_t origin )
+{
+	int i;
+
+	for( i = 1; i < 4; i++ )
+	{
+		if( ( earMask & ( 1 << ( i - 1 ) ) ) && ears[i].entityNum == entityNum
+			&& DistanceSquared( origin, ears[i].origin ) <= THIRD_PERSON_THRESHOLD_SQ )
+			return qtrue;
+	}
+	return qfalse;
+}
+#endif
+
 /*
 =================
 S_Respatialize
@@ -395,6 +469,13 @@ S_Respatialize
 void S_Respatialize( int entityNum, const vec3_t origin,
 		vec3_t axis[3], int inwater )
 {
+#ifdef __SWITCH__	// split screen
+	int i;
+
+	VectorCopy( origin, ears[0].origin );
+	for( i = 0; i < 3; i++ )
+		VectorCopy( axis[i], ears[0].axis[i] );
+#endif
 	if( si.Respatialize ) {
 		si.Respatialize( entityNum, origin, axis, inwater );
 	}

@@ -47,9 +47,14 @@ START SERVER MENU *****
 #define GAMESERVER_ARROWSL		"menu/art_blueish/gs_arrows_l"
 #define GAMESERVER_ARROWSR		"menu/art_blueish/gs_arrows_r"
 
-#define MAX_MAPROWS		4
-#define MAX_MAPCOLS		2
+#define MAX_MAPROWS		3
+#define MAX_MAPCOLS		4
 #define MAX_MAPSPERPAGE	(MAX_MAPROWS * MAX_MAPCOLS)
+
+// the grid of maps fills the screen, with the controls below it
+#define MAP_LEFT		52
+#define MAP_TOP			8
+#define MAP_SPACING		136
 
 //#define	MAX_SERVERSTEXT	8192
 
@@ -57,21 +62,17 @@ START SERVER MENU *****
 #define MAX_NAMELENGTH	16
 
 #define ID_GAMETYPE				10
-#define ID_PICTURES				11	// 12, 13, 14, 15, 16, 17, 18
-#define ID_PREVPAGE				19
-#define ID_NEXTPAGE				20
-#define ID_STARTSERVERBACK		21
-#define ID_STARTSERVERNEXT		22
+#define ID_PICTURES				11	// to 22
+#define ID_PREVPAGE				30
+#define ID_NEXTPAGE				31
+#define ID_STARTSERVERBACK		32
+#define ID_STARTSERVERNEXT		33
 
-#define ID_AUTONEXTMAP                  23
-#define ID_GETMAPS				24
+#define ID_AUTONEXTMAP			34
+#define ID_GETMAPS				35
 
 typedef struct {
 	menuframework_s	menu;
-
-	menutext_s		banner;
-	menubitmap_s	framel;
-	menubitmap_s	framer;
 
 	menulist_s		gametype;
 	menutext_s		getmaps;
@@ -481,24 +482,40 @@ static void StartServer_LevelshotDraw( void *self ) {
 StartServer_Key
 
 Left and right at the edges of the maps turn the page. Left on the left page
-arrow goes to Get Maps, and right on the right one goes to Next.
+arrow goes to Back, and right on the right one goes to Next.
 =================
 */
 static sfxHandle_t StartServer_Key( int key ) {
 	sfxHandle_t	sound;
 	void	*item;
+	int		i;
 
 	item = Menu_ItemAtCursor( &s_startserver.menu );
+	// nothing is highlighted while the pointer rests between the maps, so the
+	// D-pad starts on the chosen one
+	if( item == &s_startserver.item_null && s_startserver.nummaps
+		&& ( key == K_UPARROW || key == K_DOWNARROW || key == K_LEFTARROW || key == K_RIGHTARROW ) ) {
+		i = s_startserver.currentmap - s_startserver.page * MAX_MAPSPERPAGE;
+		if( i < 0 || i >= MAX_MAPSPERPAGE ) {
+			i = 0;
+		}
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.mapbuttons[i] );
+		return menu_move_sound;
+	}
 	if( item == &s_startserver.prevpage && ( key == K_LEFTARROW || key == K_KP_LEFTARROW ) ) {
-		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.getmaps );
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.back );
 		return menu_move_sound;
 	}
 	if( item == &s_startserver.nextpage && ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) ) {
 		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.next );
 		return menu_move_sound;
 	}
-	// the maps are laid out MAX_MAPROWS across here, despite the name
-	sound = Menu_PageKey( &s_startserver.menu, key, s_startserver.mapbuttons, MAX_MAPROWS, MAX_MAPSPERPAGE,
+	// Next is beside this rather than under it, but down should still reach it
+	if( item == &s_startserver.autonextmap && ( key == K_DOWNARROW || key == K_KP_DOWNARROW ) ) {
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.next );
+		return menu_move_sound;
+	}
+	sound = Menu_PageKey( &s_startserver.menu, key, s_startserver.mapbuttons, MAX_MAPCOLS, MAX_MAPSPERPAGE,
 		s_startserver.nummaps, &s_startserver.page, NULL, NULL, StartServer_Update );
 	if( sound ) {
 		return sound;
@@ -529,52 +546,27 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.menu.key = StartServer_Key;
 	s_startserver.menu.fullscreen = qtrue;
 
-	s_startserver.banner.generic.type  = MTYPE_BTEXT;
-	s_startserver.banner.generic.x	   = 320;
-	s_startserver.banner.generic.y	   = 16;
-	s_startserver.banner.string        = "GAME SERVER";
-	s_startserver.banner.color         = color_white;
-	s_startserver.banner.style         = UI_CENTER;
-
-	s_startserver.framel.generic.type  = MTYPE_BITMAP;
-	s_startserver.framel.generic.name  = GAMESERVER_FRAMEL;
-	s_startserver.framel.generic.flags = QMF_INACTIVE;
-	s_startserver.framel.generic.x	   = 0;  
-	s_startserver.framel.generic.y	   = 78;
-	s_startserver.framel.width  	   = 256;
-	s_startserver.framel.height  	   = 329;
-
-	s_startserver.framer.generic.type  = MTYPE_BITMAP;
-	s_startserver.framer.generic.name  = GAMESERVER_FRAMER;
-	s_startserver.framer.generic.flags = QMF_INACTIVE;
-	s_startserver.framer.generic.x	   = 376;
-	s_startserver.framer.generic.y	   = 76;
-	s_startserver.framer.width  	   = 256;
-	s_startserver.framer.height  	   = 334;
-
         s_startserver.autonextmap.generic.type		= MTYPE_RADIOBUTTON;
 	s_startserver.autonextmap.generic.name		= "Auto change map:";
 	s_startserver.autonextmap.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_startserver.autonextmap.generic.callback	= StartServer_MenuEvent;
 	s_startserver.autonextmap.generic.id		= ID_AUTONEXTMAP;
-	s_startserver.autonextmap.generic.x		= 320 +24;
-	s_startserver.autonextmap.generic.y		= 368;
+	s_startserver.autonextmap.generic.x		= 400;
+	s_startserver.autonextmap.generic.y		= 428;
 
 	s_startserver.gametype.generic.type		= MTYPE_SPINCONTROL;
 	s_startserver.gametype.generic.name		= "Game Type:";
 	s_startserver.gametype.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_startserver.gametype.generic.callback	= StartServer_GametypeEvent;
 	s_startserver.gametype.generic.id		= ID_GAMETYPE;
-	s_startserver.gametype.generic.x		= 320 - 24;
-	s_startserver.gametype.generic.y		= 70;
+	s_startserver.gametype.generic.x		= 400;
+	s_startserver.gametype.generic.y		= 408;
 	s_startserver.gametype.itemnames		= gametype_items;
 
 	for (i=0; i<MAX_MAPSPERPAGE; i++)
 	{
-		//x =	(i % MAX_MAPCOLS) * (128+8) + 188;
-		//y = (i / MAX_MAPROWS) * (128+8) + 96;
-                x = (640-MAX_MAPROWS*140)/2 + ( (i % MAX_MAPROWS) * 140 );
- 		y = 96 + ( (i / MAX_MAPROWS) * 140 );
+		x = MAP_LEFT + ( i % MAX_MAPCOLS ) * MAP_SPACING;
+		y = MAP_TOP + ( i / MAX_MAPCOLS ) * MAP_SPACING;
 
 		s_startserver.mappics[i].generic.type   = MTYPE_BITMAP;
 		s_startserver.mappics[i].generic.flags  = QMF_LEFT_JUSTIFY|QMF_INACTIVE;
@@ -598,17 +590,17 @@ static void StartServer_MenuInit( void ) {
 		s_startserver.mapbuttons[i].generic.left     = x;
 		s_startserver.mapbuttons[i].generic.top  	 = y;
 		s_startserver.mapbuttons[i].generic.right    = x + 128;
-		s_startserver.mapbuttons[i].generic.bottom   = y + 128;
+		s_startserver.mapbuttons[i].generic.bottom   = y + 124;
 		s_startserver.mapbuttons[i].focuspic         = GAMESERVER_SELECT;
 	}
 
-	// between Back and the page arrows
+	// below the page arrows
 	s_startserver.getmaps.generic.type		= MTYPE_PTEXT;
 	s_startserver.getmaps.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_startserver.getmaps.generic.callback	= StartServer_MenuEvent;
 	s_startserver.getmaps.generic.id		= ID_GETMAPS;
 	s_startserver.getmaps.generic.x			= 194;
-	s_startserver.getmaps.generic.y			= 408;
+	s_startserver.getmaps.generic.y			= 428;
 	s_startserver.getmaps.string			= "GET MAPS";
 	s_startserver.getmaps.color				= color_red;
 	s_startserver.getmaps.style				= UI_CENTER|UI_SMALLFONT;
@@ -616,8 +608,8 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.arrows.generic.type  = MTYPE_BITMAP;
 	s_startserver.arrows.generic.name  = GAMESERVER_ARROWS;
 	s_startserver.arrows.generic.flags = QMF_INACTIVE;
-	s_startserver.arrows.generic.x	   = 260;
-	s_startserver.arrows.generic.y	   = 400;
+	s_startserver.arrows.generic.x	   = 130;
+	s_startserver.arrows.generic.y	   = 398;
 	s_startserver.arrows.width  	   = 128;
 	s_startserver.arrows.height  	   = 32;
 
@@ -625,8 +617,8 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.prevpage.generic.flags    = QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_startserver.prevpage.generic.callback = StartServer_MenuEvent;
 	s_startserver.prevpage.generic.id	    = ID_PREVPAGE;
-	s_startserver.prevpage.generic.x		= 260;
-	s_startserver.prevpage.generic.y		= 400;
+	s_startserver.prevpage.generic.x		= 130;
+	s_startserver.prevpage.generic.y		= 398;
 	s_startserver.prevpage.width  		    = 64;
 	s_startserver.prevpage.height  		    = 32;
 	s_startserver.prevpage.focuspic         = GAMESERVER_ARROWSL;
@@ -635,8 +627,8 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.nextpage.generic.flags    = QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_startserver.nextpage.generic.callback = StartServer_MenuEvent;
 	s_startserver.nextpage.generic.id	    = ID_NEXTPAGE;
-	s_startserver.nextpage.generic.x		= 321;
-	s_startserver.nextpage.generic.y		= 400;
+	s_startserver.nextpage.generic.x		= 191;
+	s_startserver.nextpage.generic.y		= 398;
 	s_startserver.nextpage.width  		    = 64;
 	s_startserver.nextpage.height  		    = 32;
 	s_startserver.nextpage.focuspic         = GAMESERVER_ARROWSR;
@@ -644,7 +636,7 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.mapname.generic.type  = MTYPE_PTEXT;
 	s_startserver.mapname.generic.flags = QMF_CENTER_JUSTIFY|QMF_INACTIVE;
 	s_startserver.mapname.generic.x	    = 320;
-	s_startserver.mapname.generic.y	    = 440;
+	s_startserver.mapname.generic.y	    = 450;
 	s_startserver.mapname.string        = mapnamebuffer;
 	s_startserver.mapname.style         = UI_CENTER|UI_BIGFONT;
 	s_startserver.mapname.color         = text_color_normal;
@@ -677,10 +669,6 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.item_null.generic.y		= 0;
 	s_startserver.item_null.width			= 640;
 	s_startserver.item_null.height			= 480;
-
-	Menu_AddItem( &s_startserver.menu, &s_startserver.banner );
-	Menu_AddItem( &s_startserver.menu, &s_startserver.framel );
-	Menu_AddItem( &s_startserver.menu, &s_startserver.framer );
 
 	Menu_AddItem( &s_startserver.menu, &s_startserver.gametype );
         Menu_AddItem( &s_startserver.menu, &s_startserver.autonextmap );

@@ -43,8 +43,19 @@ int		vm_debugLevel;
 // used by Com_Error to get rid of running vm's before longjmp
 static int forced_unload;
 
+#ifdef __SWITCH__	// split screen
+#define	MAX_VM		6		// and a cgame for each extra player
+#else
 #define	MAX_VM		3
+#endif
 vm_t	vmTable[MAX_VM];
+#ifdef __SWITCH__	// split screen
+static qboolean	vmAnother;		// VM_Create is making a second copy
+// a second copy would only repeat what the first one said
+#define	VM_PrintFor( vm )	( (vm)->another ? Com_DPrintf : Com_Printf )
+#else
+#define	VM_PrintFor( vm )	Com_Printf
+#endif
 
 
 void VM_VmInfo_f( void );
@@ -375,7 +386,7 @@ vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc, qboolean unpure)
 
 	// load the image
 	Com_sprintf( filename, sizeof(filename), "vm/%s.qvm", vm->name );
-	Com_Printf( "Loading vm file %s...\n", filename );
+	VM_PrintFor( vm )( "Loading vm file %s...\n", filename );
 
 	FS_ReadFileDir(filename, vm->searchPath, unpure, &header.v);
 
@@ -389,10 +400,13 @@ vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc, qboolean unpure)
 	}
 
 	// show where the qvm was loaded from
+#ifdef __SWITCH__	// split screen
+	if( !vm->another )
+#endif
 	FS_Which(filename, vm->searchPath);
 
 	if( LittleLong( header.h->vmMagic ) == VM_MAGIC_VER2 ) {
-		Com_Printf( "...which has vmMagic VM_MAGIC_VER2\n" );
+		VM_PrintFor( vm )( "...which has vmMagic VM_MAGIC_VER2\n" );
 
 		// byte swap the header
 		for ( i = 0 ; i < sizeof( vmHeader_t ) / 4 ; i++ ) {
@@ -488,7 +502,7 @@ vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc, qboolean unpure)
 		header.h->jtrgLength &= ~0x03;
 
 		vm->numJumpTableTargets = header.h->jtrgLength >> 2;
-		Com_Printf("Loading %d jump table targets\n", vm->numJumpTableTargets);
+		VM_PrintFor( vm )("Loading %d jump table targets\n", vm->numJumpTableTargets);
 
 		if(alloc)
 		{
@@ -551,7 +565,7 @@ vm_t *VM_Restart(vm_t *vm, qboolean unpure)
 	}
 
 	// load the image
-	Com_Printf("VM_Restart()\n");
+	VM_PrintFor( vm )("VM_Restart()\n");
 
 	if(!(header = VM_LoadQVM(vm, qfalse, unpure)))
 	{
@@ -564,6 +578,19 @@ vm_t *VM_Restart(vm_t *vm, qboolean unpure)
 
 	return vm;
 }
+
+#ifdef __SWITCH__	// split screen
+// a second copy of a module, with its own memory, for another local player
+vm_t *VM_CreateInstance( const char *module, intptr_t (*systemCalls)(intptr_t *),
+				vmInterpret_t interpret ) {
+	vm_t *vm;
+
+	vmAnother = qtrue;
+	vm = VM_Create( module, systemCalls, interpret );
+	vmAnother = qfalse;
+	return vm;
+}
+#endif
 
 /*
 ================
@@ -589,6 +616,11 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 	// see if we already have the VM
 	for ( i = 0 ; i < MAX_VM ; i++ ) {
+#ifdef __SWITCH__	// split screen
+		if ( vmAnother || vmTable[i].another ) {
+			continue;
+		}
+#endif
 		if (!Q_stricmp(vmTable[i].name, module)) {
 			vm = &vmTable[i];
 			return vm;
@@ -609,6 +641,9 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 	vm = &vmTable[i];
 
 	Q_strncpyz(vm->name, module, sizeof(vm->name));
+#ifdef __SWITCH__	// split screen
+	vm->another = vmAnother;
+#endif
 
 	do
 	{
@@ -636,6 +671,9 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 			// VM_Free overwrites the name on failed load
 			Q_strncpyz(vm->name, module, sizeof(vm->name));
+#ifdef __SWITCH__	// split screen
+			vm->another = vmAnother;
+#endif
 		}
 	} while(retval >= 0);
 	
@@ -655,7 +693,7 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 #ifdef NO_VM_COMPILED
 	if(interpret >= VMI_COMPILED) {
-		Com_Printf("Architecture doesn't have a bytecode compiler, using interpreter\n");
+		VM_PrintFor( vm )("Architecture doesn't have a bytecode compiler, using interpreter\n");
 		interpret = VMI_BYTECODE;
 	}
 #else
@@ -681,7 +719,7 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 	vm->programStack = vm->dataMask + 1;
 	vm->stackBottom = vm->programStack - PROGRAM_STACK_SIZE;
 
-	Com_Printf("%s loaded in %d bytes on the hunk\n", module, remaining - Hunk_MemoryRemaining());
+	VM_PrintFor( vm )("%s loaded in %d bytes on the hunk\n", module, remaining - Hunk_MemoryRemaining());
 
 	return vm;
 }

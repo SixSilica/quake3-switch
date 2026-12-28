@@ -691,6 +691,11 @@ static qboolean S_AL_HearingThroughEntity( int entityNum )
 {
 	float	distanceSq;
 
+#ifdef __SWITCH__	// split screen
+	if( S_SplitHearing( entityNum, entityList[ entityNum ].origin ) )
+		return qtrue;
+#endif
+
 	if( lastListenerNumber == entityNum )
 	{
 		// This is an outrageous hack to detect
@@ -1263,6 +1268,9 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 	}
 	
 	S_AL_SanitiseVector(sorigin);
+#ifdef __SWITCH__	// split screen
+	S_SplitPlace(sorigin);
+#endif
 	
 	if((srcActiveCnt > 5 * srcCount / 3) &&
 		(DistanceSquared(sorigin, lastListenerOrigin) >=
@@ -1384,6 +1392,9 @@ static void S_AL_SrcLoop( alSrcPriority_t priority, sfxHandle_t sfx,
 			VectorCopy(sent->origin, sorigin);
 
 		S_AL_SanitiseVector(sorigin);
+#ifdef __SWITCH__	// split screen
+		S_SplitPlace(sorigin);
+#endif
 		
 		VectorCopy(sorigin, curSource->loopSpeakerPos);
 		
@@ -1627,8 +1638,14 @@ void S_AL_SrcUpdate( void )
 		// See if it needs to be moved
 		if(curSource->isTracking && !state)
 		{
-			qalSourcefv(curSource->alSource, AL_POSITION, entityList[entityNum].origin);
- 			S_AL_ScaleGain(curSource, entityList[entityNum].origin);
+			vec3_t placed;
+
+			VectorCopy(entityList[entityNum].origin, placed);
+#ifdef __SWITCH__	// split screen
+			S_SplitPlace(placed);
+#endif
+			qalSourcefv(curSource->alSource, AL_POSITION, placed);
+			S_AL_ScaleGain(curSource, placed);
 		}
 	}
 }

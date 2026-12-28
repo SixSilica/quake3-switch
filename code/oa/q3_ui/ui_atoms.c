@@ -927,6 +927,15 @@ void UI_KeyEvent( int key, int down ) {
 UI_MouseEvent
 =================
 */
+// tells the engine about the cursor, for the split-screen players' ones
+static void UI_CursorState( void )
+{
+	trap_Cvar_Set( "nx_cursorImage", "menu/art/3_cursor2" );
+	trap_Cvar_SetValue( "nx_cursorx", uis.cursorx );
+	trap_Cvar_SetValue( "nx_cursory", uis.cursory );
+	trap_Cvar_SetValue( "nx_split_menu", UI_SplitScreen_Cursors() );
+}
+
 void UI_MouseEvent( int dx, int dy )
 {
 	int				i;
@@ -951,6 +960,9 @@ void UI_MouseEvent( int dx, int dy )
 		uis.cursory = 0;
 	else if (uis.cursory > SCREEN_HEIGHT)
 		uis.cursory = SCREEN_HEIGHT;
+
+	trap_Cvar_SetValue( "nx_cursorx", uis.cursorx );
+	trap_Cvar_SetValue( "nx_cursory", uis.cursory );
 
 	// a slider being dragged stays highlighted, whatever the cursor passes over
 	if (Menu_SliderHeld())
@@ -1320,7 +1332,10 @@ void UI_Refresh( int realtime )
 
 	// draw cursor
 	UI_SetColor( NULL );
-	UI_DrawHandlePic( uis.cursorx-16, uis.cursory-16, 32, 32, uis.cursor);
+	// the engine draws a cursor for each split-screen player, where it can
+	UI_CursorState();
+	if ( !trap_Cvar_VariableValue( "nx_hidecursor" ) )
+		UI_DrawHandlePic( uis.cursorx-16, uis.cursory-16, 32, 32, uis.cursor);
 
 #ifndef NDEBUG
 	if (uis.debug)

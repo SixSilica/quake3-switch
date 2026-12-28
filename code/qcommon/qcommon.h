@@ -361,6 +361,10 @@ vm_t	*VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 // module should be bare: "cgame", not "cgame.dll" or "vm/cgame.qvm"
 
 void	VM_Free( vm_t *vm );
+#ifdef __SWITCH__	// split screen
+vm_t	*VM_CreateInstance( const char *module, intptr_t (*systemCalls)(intptr_t *),
+				   vmInterpret_t interpret );
+#endif
 void	VM_Clear(void);
 void	VM_Forced_Unload_Start(void);
 void	VM_Forced_Unload_Done(void);
@@ -555,7 +559,12 @@ qboolean Cvar_Command( void );
 
 void 	Cvar_WriteVariables( fileHandle_t f );
 #ifdef __SWITCH__
+qboolean	Cvar_IsShared( const char *name );
 void	Cvar_WriteShared( fileHandle_t f );
+#endif
+#if defined(__SWITCH__) && !defined(DEDICATED)	// split screen
+int		CL_Split_Editing( void );		// cl_nxsplit.c
+void	CL_Local_Select( int player );	// cl_nxlocal.c
 #endif
 // writes lines containing "set variable value" for all variables
 // with the archive flag set to true.
@@ -1060,6 +1069,9 @@ void SCR_DebugGraph (float value);	// FIXME: move logging to common?
 // server interface
 //
 void SV_Init( void );
+#ifdef __SWITCH__	// split screen
+qboolean SV_MakeRoomForLocal( void );
+#endif
 void SV_Shutdown( char *finalmsg );
 void SV_Frame( int msec );
 void SV_PacketEvent( netadr_t from, msg_t *msg );

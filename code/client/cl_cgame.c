@@ -211,6 +211,10 @@ void CL_ConfigstringModified( void ) {
 		return;		// unchanged
 	}
 
+#ifdef __SWITCH__	// split screen
+	CL_Local_ConfigChanged();
+#endif
+
 	// build the new gameState_t
 	oldGs = cl.gameState;
 
@@ -249,6 +253,19 @@ void CL_ConfigstringModified( void ) {
 }
 
 
+// a long configstring arriving in pieces
+static char	bigConfigString[BIG_INFO_STRING];
+
+#ifdef __SWITCH__	// split screen
+// what here is each local player's own, to swap for theirs
+const clState_t *CL_CGame_State( int *count ) {
+	static const clState_t state[] = { { bigConfigString, sizeof( bigConfigString ) } };
+
+	*count = ARRAY_LEN( state );
+	return state;
+}
+#endif
+
 /*
 ===================
 CL_GetServerCommand
@@ -259,7 +276,6 @@ Set up argc/argv for the given command
 qboolean CL_GetServerCommand( int serverCommandNumber ) {
 	char	*s;
 	char	*cmd;
-	static char bigConfigString[BIG_INFO_STRING];
 	int argc;
 
 	// if we have irretrievably lost a reliable command, drop the connection
@@ -286,6 +302,17 @@ rescan:
 	Cmd_TokenizeString( s );
 	cmd = Cmd_Argv(0);
 	argc = Cmd_Argc();
+
+#ifdef __SWITCH__	// split screen
+	if ( !strcmp( cmd, "disconnect" ) && CL_Local_Current() > 1 ) {
+		CL_Local_Dropped( Cmd_Argv( 1 ) );
+		return qfalse;
+	}
+	// for the spare quarter with three players
+	if ( !strcmp( cmd, "scores" ) ) {
+		CL_Local_Scores();
+	}
+#endif
 
 	if ( !strcmp( cmd, "disconnect" ) ) {
 		// https://zerowing.idsoftware.com/bugzilla/show_bug.cgi?id=552
@@ -609,6 +636,9 @@ qboolean CL_WeaponIconAt( float x, float y, int *weapon ) {
 	int			i;
 
 	*weapon = WP_NONE;
+#ifdef __SWITCH__	// split screen
+	CL_Local_Unmap( &x, &y );
+#endif
 	for ( i = 0; i < MAX_ICON_DRAWS; i++ ) {
 		if ( !iconDraws[i].weapon || cls.realtime - iconDraws[i].time > ICON_DRAWN_MS ) {
 			continue;
@@ -632,6 +662,9 @@ CL_ShutdonwCGame
 ====================
 */
 void CL_ShutdownCGame( void ) {
+#ifdef __SWITCH__	// split screen
+	CL_Local_ShutdownCGames();
+#endif
 	Key_SetCatcher( Key_GetCatcher( ) & ~KEYCATCH_CGAME );
 	cls.cgameStarted = qfalse;
 	if ( !cgvm ) {
@@ -714,7 +747,7 @@ static void CL_PointerAddEntity( const refEntity_t *ent ) {
 	re.AddRefEntityToScene( ent );
 }
 
-// the menus' red cursor, at the same size, where the shots go
+// the menus' cursor, at the same size and in the player's colour, where the shots go
 static void CL_PointerCursor( const refdef_t *fd ) {
 	float	size, x, y;
 
@@ -724,11 +757,18 @@ static void CL_PointerCursor( const refdef_t *fd ) {
 	}
 
 	size = 32.0f * cls.glconfig.vidHeight / 480.0f;
+#ifdef __SWITCH__	// split screen
+	size *= CL_Local_ViewScale();
+#endif
 	x = fd->x + fd->width * 0.5f * ( 1.0f + cl_pointerCrossX ) - size * 0.5f;
 	y = fd->y + fd->height * 0.5f * ( 1.0f + cl_pointerCrossY ) - size * 0.5f;
 
 	re.SetColor( NULL );
-	re.DrawStretchPic( x, y, size, size, 0, 0, 1, 1, re.RegisterShaderNoMip( "menu/art/3_cursor2" ) );
+#ifdef __SWITCH__	// split screen
+	CL_Local_ScreenPic( x, y, size, size, CL_Cursor_AimShader( CL_Local_Current() ) );
+#else
+	re.DrawStretchPic( x, y, size, size, 0, 0, 1, 1, CL_Cursor_AimShader( 1 ) );
+#endif
 }
 
 // Zooming narrows the view around its middle. Turn the view as it does, so what
@@ -848,6 +888,43 @@ static void CL_PointerCrosshair( vmCvar_t *cvar ) {
 	cvar->integer = cl_pointerActive ? 0 : Cvar_VariableIntegerValue( "cg_drawCrosshair" );
 }
 
+#ifdef __SWITCH__	// split screen
+// Another player's copy of the game is calling: keep it from doing things that
+// are player 1's, or that would upset the one already running. qtrue: ignored
+static qboolean CL_ExtraSystemCall( intptr_t *args, intptr_t *result ) {
+	*result = 0;
+
+	switch ( args[0] ) {
+	case CG_PRINT:					// every message would appear once each
+	case CG_UPDATESCREEN:
+	case CG_R_LOADWORLDMAP:			// it is already loaded
+	case CG_S_STARTBACKGROUNDTRACK:
+	case CG_S_STOPBACKGROUNDTRACK:
+	case CG_S_CLEARLOOPINGSOUNDS:	// player 1's game does that for all
+	case CG_ADDCOMMAND:				// added once already
+	case CG_REMOVECOMMAND:
+	case CG_KEY_SETCATCHER:
+	case CG_CIN_STOPCINEMATIC:
+	case CG_CIN_RUNCINEMATIC:
+	case CG_CIN_DRAWCINEMATIC:
+	case CG_CIN_SETEXTENTS:
+		return qtrue;
+	case CG_CIN_PLAYCINEMATIC:
+		*result = -1;
+		return qtrue;
+	case CG_CVAR_SET:				// only the settings that are their own
+		return !CL_Split_IsCvar( VMA(1) );
+	case CG_SENDCONSOLECOMMAND:		// run on their turn
+		CL_Local_ConsoleCommand( VMA(1) );
+		return qtrue;
+	case CG_S_RESPATIALIZE:
+		CL_Local_Listener( args[1], VMA(2), VMA(3) );
+		return qtrue;
+	}
+	return qfalse;
+}
+#endif
+
 /*
 ====================
 CL_CgameSystemCalls
@@ -856,6 +933,16 @@ The cgame module is making a system call
 ====================
 */
 intptr_t CL_CgameSystemCalls( intptr_t *args ) {
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() > 1 ) {
+		intptr_t result;
+
+		if ( CL_ExtraSystemCall( args, &result ) ) {
+			return result;
+		}
+	}
+#endif
+
 	switch( args[0] ) {
 	case CG_PRINT:
 		Com_Printf( "%s", (const char*)VMA(1) );
@@ -952,9 +1039,19 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_CM_MARKFRAGMENTS:
 		return re.MarkFragments( args[1], VMA(2), VMA(3), args[4], VMA(5), args[6], VMA(7) );
 	case CG_S_STARTSOUND:
+#ifdef __SWITCH__	// split screen
+		if ( CL_Local_Heard( VMA(1), args[2], args[4] ) ) {
+			return 0;
+		}
+#endif
 		S_StartSound( VMA(1), args[2], args[3], args[4] );
 		return 0;
 	case CG_S_STARTLOCALSOUND:
+#ifdef __SWITCH__	// split screen
+		if ( CL_Local_Heard( NULL, -1, args[1] ) ) {
+			return 0;
+		}
+#endif
 		S_StartLocalSound( args[1], args[2] );
 		return 0;
 	case CG_S_CLEARLOOPINGSOUNDS:
@@ -1016,12 +1113,25 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		re.AddAdditiveLightToScene( VMA(1), VMF(2), VMF(3), VMF(4), VMF(5) );
 		return 0;
 	case CG_R_RENDERSCENE:
+#ifdef __SWITCH__	// split screen
+		{
+			// into this player's part of the screen
+			refdef_t fd = *(refdef_t *)VMA(1);
+
+			CL_Local_Refdef( &fd );
+			CL_PointerRenderScene( &fd );
+		}
+#else
 		CL_PointerRenderScene( VMA(1) );
+#endif
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMA(1) );
 		return 0;
 	case CG_R_DRAWSTRETCHPIC:
+#ifdef __SWITCH__	// split screen
+		if ( CL_Local_Current() == 1 )	// only player 1 can tap them
+#endif
 		CL_NoteIconDraw( VMF(1), VMF(2), VMF(3), VMF(4), args[9] );
 		re.DrawStretchPic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
 		return 0;
@@ -1346,6 +1456,12 @@ void CL_FirstSnapshot( void ) {
 	cl.oldServerTime = cl.snap.serverTime;
 
 	clc.timeDemoBaseTime = cl.snap.serverTime;
+
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() > 1 ) {
+		return;
+	}
+#endif
 
 	// if this is the first frame of active play,
 	// execute the contents of activeAction now

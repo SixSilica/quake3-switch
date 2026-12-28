@@ -428,9 +428,18 @@ void S_SpatializeOrigin (vec3_t origin, int master_vol, int *left_vol, int *righ
     vec_t		lscale, rscale, scale;
     vec3_t		source_vec;
     vec3_t		vec;
+#ifdef __SWITCH__	// split screen
+	vec3_t		placed;
+#endif
 
 	const float dist_mult = SOUND_ATTENUATE;
 	
+#ifdef __SWITCH__	// split screen
+	VectorCopy( origin, placed );
+	S_SplitPlace( placed );
+	origin = placed;
+#endif
+
 	// calculate stereo separation and distance attenuation
 	VectorSubtract(origin, listener_origin, source_vec);
 
@@ -493,6 +502,11 @@ static qboolean S_Base_HearingThroughEntity( int entityNum, vec3_t origin )
 		VectorCopy(origin, sorigin);
 	else
 		VectorCopy(loopSounds[entityNum].origin, sorigin);
+
+#ifdef __SWITCH__	// split screen
+	if( S_SplitHearing( entityNum, sorigin ) )
+		return qtrue;
+#endif
 
 	if( listener_number == entityNum )
 	{

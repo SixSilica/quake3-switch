@@ -638,7 +638,11 @@ void _UI_Refresh( int realtime )
 	
 	// draw cursor
 	UI_SetColor( NULL );
-	if (Menu_Count() > 0 && (trap_Key_GetCatcher() & KEYCATCH_UI)) {
+	// the engine draws a cursor for each split-screen player, where it can
+	trap_Cvar_Set( "nx_cursorImage", uiInfo.uiDC.Assets.cursorStr ? uiInfo.uiDC.Assets.cursorStr : "menu/art/3_cursor2" );
+	trap_Cvar_SetValue( "nx_cursorx", uiInfo.uiDC.cursorx );
+	trap_Cvar_SetValue( "nx_cursory", uiInfo.uiDC.cursory );
+	if (Menu_Count() > 0 && (trap_Key_GetCatcher() & KEYCATCH_UI) && !trap_Cvar_VariableValue( "nx_hidecursor" )) {
 		UI_DrawHandlePic( uiInfo.uiDC.cursorx-16, uiInfo.uiDC.cursory-16, 32, 32, uiInfo.uiDC.Assets.cursor);
 	}
 
@@ -3036,6 +3040,15 @@ static void UI_StartSkirmish(qboolean next) {
 	}
 }
 
+// the settings above were swapped for another split-screen player's: read again
+// the ones that are only read when the menus load
+void UI_NX_RefreshPlayer( void ) {
+	const int color = Com_Clamp( 1, 7, trap_Cvar_VariableValue( "color1" ) );
+
+	uiInfo.effectsColor = gamecodetoui[color - 1];
+	trap_Cvar_Set( "ui_mousePitch", ( trap_Cvar_VariableValue( "m_pitch" ) >= 0 ) ? "0" : "1" );
+}
+
 static void UI_Update(const char *name) {
 	int	val = trap_Cvar_VariableValue(name);
 
@@ -5310,6 +5323,9 @@ void _UI_MouseEvent( int dx, int dy )
 		uiInfo.uiDC.cursory = 0;
 	else if (uiInfo.uiDC.cursory > SCREEN_HEIGHT)
 		uiInfo.uiDC.cursory = SCREEN_HEIGHT;
+
+	trap_Cvar_SetValue( "nx_cursorx", uiInfo.uiDC.cursorx );
+	trap_Cvar_SetValue( "nx_cursory", uiInfo.uiDC.cursory );
 
   if (Menu_Count() > 0) {
     //menuDef_t *menu = Menu_GetFocused();
