@@ -26,6 +26,10 @@ DELAY = float(os.environ.get('MAP_DELAY', '5'))        # seconds between request
 AGENT = 'ioquake3nx-map-browser (+https://github.com/SixSilica/quake3-switch)'
 RATINGS_DAYS = 7                                         # ratings and featured maps
 
+# LvL's list for each game type. The game knows them by their place here
+# (type_items in code/q3_ui/ui_maps.c), so only add to the end
+TYPES = ('dm', 'tourney', 'teamdm', 'ctf', 'teamarena', 'cpma', 'ra3')
+
 last_request = 0.0
 
 
@@ -87,7 +91,7 @@ def parse_cards(page):
             title, author = author, ''
         entry = {'id': int(number.group(1)), 'zip': zip_name,
                  'title': plain(html.escape(title), 47), 'author': plain(html.escape(author), 31),
-                 'rating': -1, 'votes': 0, 'featured': 0}
+                 'rating': -1, 'votes': 0, 'featured': 0, 'types': 0}
         rating = re.search(r'<b>([\d.]+)</b>\s*<i>/ 5</i>\s*(?:\((\d+))?', card)
         if rating:
             entry['rating'] = int(float(rating.group(1)) * 100 + 0.5)
@@ -120,9 +124,12 @@ def read_index(path):
             if f.readline() != 'maps-index 2\n':
                 return []
             for line in f:
-                number, zip_name, title, author, rating, votes, featured = line.rstrip('\n').split('\t')
+                fields = line.rstrip('\n').split('\t')
+                number, zip_name, title, author, rating, votes, featured = fields[:7]
                 maps.append({'id': int(number), 'zip': zip_name, 'title': title, 'author': author,
-                             'rating': int(rating), 'votes': int(votes), 'featured': int(featured)})
+                             'rating': int(rating), 'votes': int(votes), 'featured': int(featured),
+                             # older lists don't have the game types
+                             'types': int(fields[7]) if len(fields) > 7 else 0})
     except FileNotFoundError:
         pass
     return maps
@@ -132,7 +139,7 @@ def write_index(path, maps):
     with open(path, 'w', encoding='ascii', newline='\n') as f:
         f.write('maps-index 2\n')
         for m in maps:
-            f.write('%(id)d\t%(zip)s\t%(title)s\t%(author)s\t%(rating)d\t%(votes)d\t%(featured)d\n' % m)
+            f.write('%(id)d\t%(zip)s\t%(title)s\t%(author)s\t%(rating)d\t%(votes)d\t%(featured)d\t%(types)d\n' % m)
 
 
 def add_new(maps):
@@ -178,6 +185,23 @@ def add_ratings(maps):
     print(f'{len(featured)} featured maps')
 
 
+def add_types(maps, new):
+    """Reads the list of each game type: all of it, or just as far as the new maps."""
+    by_id = {m['id']: m for m in maps}
+    for place, name in enumerate(TYPES):
+        listed = 0
+        for cards in pages(name):
+            for card in cards:
+                if card['id'] in by_id:
+                    by_id[card['id']]['types'] |= 1 << place
+                    listed += 1
+            if new and not any(card['id'] in new for card in cards):
+                break
+        if not listed:
+            sys.exit(f'No maps found for {name}: has the site changed?')
+        print(f'{name}: read {listed} maps', flush=True)
+
+
 def main():
     folder = sys.argv[1]
     index_path = os.path.join(folder, 'index.txt')
@@ -193,13 +217,21 @@ def main():
     today = datetime.date.today()
     checked = state.get('ratings')
     stale = not maps or not checked or (today - datetime.date.fromisoformat(checked)).days >= RATINGS_DAYS
-    if maps and feed == state.get('feed') and not stale:
+    typed = maps and state.get('types') == list(TYPES)
+    if maps and feed == state.get('feed') and not stale and typed:
         print('Nothing has changed')
         return
 
     # nothing is written unless all of it could be read
     if not maps or feed != state.get('feed'):
+        known = {m['id'] for m in maps}
         maps = add_new(maps)
+        new = {m['id'] for m in maps} - known
+    else:
+        new = set()
+    if new or not typed:
+        add_types(maps, new if typed else None)
+        state['types'] = list(TYPES)
     if stale:
         add_ratings(maps)
         state['ratings'] = today.isoformat()

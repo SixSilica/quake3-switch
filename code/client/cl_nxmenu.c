@@ -391,7 +391,14 @@ static void NxMenu_SetSlider( const row_t *row, int value ) {
 		NxMenu_StorePreset( "in_gyromouse_custom" );
 	}
 	if ( row->flags & ROW_RUMBLE ) {
-		Cbuf_AddText( va( "rumblepreview %s %i\n", row->extra, value ) );
+		const char *command = va( "rumblepreview %s %i\n", row->extra, value );
+
+		// at once if it's another player's turn, so it is their controller
+		if ( CL_Local_Current() > 1 ) {
+			Cmd_ExecuteString( command );
+		} else {
+			Cbuf_AddText( command );
+		}
 	}
 }
 
@@ -1212,6 +1219,33 @@ static void NxMenu_Text( float x, float y, float size, const char *text, const f
 	re.SetColor( NULL );
 }
 
+// what a row is set to, in words
+static void NxMenu_ValueText( const row_t *row, char *value, int size ) {
+	const char	*name;
+	int			n;
+
+	switch ( row->type ) {
+		case ROW_TOGGLE:
+			Q_strncpyz( value, Cvar_VariableValue( row->cvar ) ? "on" : "off", size );
+			break;
+		case ROW_CHOICE:
+			name = row->extra;
+			for ( n = Com_Clamp( row->min, row->max, NxMenu_Get( row ) ); n > 0; n-- ) {
+				name += strlen( name ) + 1;
+			}
+			Q_strncpyz( value, name, size );
+			break;
+		case ROW_PRESET:
+			Q_strncpyz( value, presetNames[NxMenu_Preset()], size );
+			break;
+		case ROW_SLIDER:
+			Com_sprintf( value, size, "%i", NxMenu_Get( row ) );
+			break;
+		default:
+			break;
+	}
+}
+
 static void NxMenu_DrawScreen( void ) {
 	static const vec4_t back = { 0.02f, 0.03f, 0.06f, 0.94f };
 	static const vec4_t highlight = { 0.1f, 0.2f, 0.55f, 1.0f };
@@ -1250,30 +1284,14 @@ static void NxMenu_DrawScreen( void ) {
 		}
 		NxMenu_Text( LABEL_X, y + 3, 1, row->label, color );
 
+		NxMenu_ValueText( row, value, sizeof( value ) );
 		switch ( row->type ) {
-			case ROW_TOGGLE:
-				Q_strncpyz( value, Cvar_VariableValue( row->cvar ) ? "on" : "off", sizeof( value ) );
-				break;
-			case ROW_CHOICE: {
-				const char	*name = row->extra;
-				int			n = Com_Clamp( row->min, row->max, NxMenu_Get( row ) );
-
-				while ( n-- > 0 ) {
-					name += strlen( name ) + 1;
-				}
-				Q_strncpyz( value, name, sizeof( value ) );
-				break;
-			}
-			case ROW_PRESET:
-				Q_strncpyz( value, presetNames[NxMenu_Preset()], sizeof( value ) );
-				break;
 			case ROW_SLIDER: {
 				const int	v = NxMenu_Get( row );
 				const float	f = Com_Clamp( 0, 1, ( v - row->min ) / (float)( row->max - row->min ) );
 
 				NxMenu_Fill( BAR_X, y + 10, BAR_W, 3, dim );
 				NxMenu_Fill( BAR_X + f * ( BAR_W - 6 ), y + 3, 6, 17, selected ? yellow : white );
-				Com_sprintf( value, sizeof( value ), "%i", v );
 				break;
 			}
 			case ROW_BIND: {
@@ -1353,6 +1371,99 @@ void CL_NxMenu_Draw( void ) {
 			VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 			VM_Call( uivm, UI_KEY_EVENT, key, qfalse );
 		}
+	}
+}
+
+/*
+=================
+The same settings, for a split-screen player's pause menu (cl_nxpause.c). All
+but the last page: their buttons are set in the Split-Screen menu
+=================
+*/
+int CL_NxMenu_NumPages( void ) {
+	return NUM_PAGES - 1;
+}
+
+const char *CL_NxMenu_PageName( int page ) {
+	return pages[page].name;
+}
+
+static const row_t *NxMenu_PageRow( int page, int n ) {
+	const int	was = nxm.page;
+	const row_t	*row;
+
+	nxm.page = page;
+	row = NxMenu_Row( n );
+	nxm.page = was;
+	return row;
+}
+
+int CL_NxMenu_NumRows( int page ) {
+	int		n = 0;
+
+	while ( NxMenu_PageRow( page, n ) ) {
+		n++;
+	}
+	return n;
+}
+
+qboolean CL_NxMenu_IsSlider( int page, int n ) {
+	const row_t	*row = NxMenu_PageRow( page, n );
+
+	return row && row->type == ROW_SLIDER;
+}
+
+void CL_NxMenu_Change( int page, int n, int dir ) {
+	const row_t	*row = NxMenu_PageRow( page, n );
+
+	if ( row ) {
+		NxMenu_Change( row, dir );
+	}
+}
+
+void CL_NxMenu_Activate( int page, int n ) {
+	const row_t	*row = NxMenu_PageRow( page, n );
+
+	if ( row ) {
+		NxMenu_Activate( row );
+	}
+}
+
+void CL_NxMenu_Reset( int page, int n ) {
+	const row_t	*row = NxMenu_PageRow( page, n );
+
+	if ( row ) {
+		NxMenu_Reset( row );
+	}
+}
+
+static int NxMenu_FractionValue( const row_t *row, float f ) {
+	return row->min + (int)floor( f * ( row->max - row->min ) / row->step + 0.5f ) * row->step;
+}
+
+void CL_NxMenu_SetFraction( int page, int n, float f ) {
+	const row_t	*row = NxMenu_PageRow( page, n );
+
+	if ( row && row->type == ROW_SLIDER ) {
+		NxMenu_SetSlider( row, NxMenu_FractionValue( row, f ) );
+	}
+}
+
+// fraction is how far along a slider is, or -1
+void CL_NxMenu_RowInfo( int page, int n, const char **label, const char **value, float *fraction ) {
+	static char	text[64];
+	const row_t	*row = NxMenu_PageRow( page, n );
+
+	*label = row ? row->label : "";
+	*value = text;
+	*fraction = -1;
+	text[0] = '\0';
+	if ( !row ) {
+		return;
+	}
+	NxMenu_ValueText( row, text, sizeof( text ) );
+	if ( row->type == ROW_SLIDER ) {
+		*fraction = Com_Clamp( 0, 1, ( NxMenu_Get( row ) - row->min ) / (float)( row->max - row->min ) );
 	}
 }
 

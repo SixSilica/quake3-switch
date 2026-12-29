@@ -861,6 +861,7 @@ static qboolean SurfIsOffscreen( const drawSurf_t *drawSurf, vec4_t clipDest[128
 	R_RotateForViewer();
 
 	R_DecomposeSort( drawSurf->sort, &entityNum, &shader, &fogNum, &dlighted );
+	R_WaitRenderThread();	// this borrows what it draws with
 	RB_BeginSurface( shader, fogNum );
 	rb_surfaceTable[ *drawSurf->surface ]( drawSurf->surface );
 
@@ -1100,7 +1101,7 @@ R_AddDrawSurf
 =================
 */
 void R_AddDrawSurf( surfaceType_t *surface, shader_t *shader, 
-				   int fogIndex, int dlightMap ) {
+				   int fogIndex, int dlightBits ) {
 	int			index;
 
 	// instead of checking for overflow, we just mask the index
@@ -1109,8 +1110,12 @@ void R_AddDrawSurf( surfaceType_t *surface, shader_t *shader,
 	// the sort data is packed into a single 32 bit value so it can be
 	// compared quickly during the qsorting process
 	tr.refdef.drawSurfs[index].sort = (shader->sortedIndex << QSORT_SHADERNUM_SHIFT) 
-		| tr.shiftedEntityNum | ( fogIndex << QSORT_FOGNUM_SHIFT ) | (int)dlightMap;
+		| tr.shiftedEntityNum | ( fogIndex << QSORT_FOGNUM_SHIFT ) | (dlightBits != 0);
+	tr.refdef.drawSurfs[index].dlightBits = dlightBits;
 	tr.refdef.drawSurfs[index].surface = surface;
+	if ( shader->playsVideo ) {
+		tr.mainThreadFrame = qtrue;
+	}
 	tr.refdef.numDrawSurfs++;
 }
 

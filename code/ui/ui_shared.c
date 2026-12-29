@@ -74,6 +74,9 @@ itemDef_t *Menu_SetPrevCursorItem(menuDef_t *menu);
 itemDef_t *Menu_SetNextCursorItem(menuDef_t *menu);
 static qboolean Menu_OverActiveItem(menuDef_t *menu, float x, float y);
 
+// brings up the on-screen keyboard for a text box, where there is one (ui_nx.c)
+qboolean (*menuOpenKeyboard)( itemDef_t *item ) = NULL;
+
 #ifdef CGAME
 #define MEM_POOL_SIZE  128 * 1024
 #else
@@ -3118,6 +3121,12 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 
 		case K_MOUSE1:
 		case K_MOUSE2:
+#ifndef CGAME
+			if (item && key == K_MOUSE1 && Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory)
+				&& menuOpenKeyboard && menuOpenKeyboard(item)) {
+				break;
+			}
+#endif
 			if (item) {
 				if (item->type == ITEM_TYPE_TEXT) {
 					if (Rect_ContainsPoint(Item_CorrectedTextRect(item), DC->cursorx, DC->cursory)) {
@@ -3159,6 +3168,11 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		case K_AUX16:
 		case K_KP_ENTER:
 		case K_ENTER:
+#ifndef CGAME
+			if (menuOpenKeyboard && menuOpenKeyboard(item)) {
+				break;
+			}
+#endif
 			if (item) {
 				if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
 					item->cursorPos = 0;

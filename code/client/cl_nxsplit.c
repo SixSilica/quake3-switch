@@ -14,6 +14,8 @@ Like player 1's, what concerns the Switch itself (gyro, aim assist, rumble,
 pointer) is the same in every game, in nx_player<n>.cfg, and the rest is per
 game, in <game>/nx_player<n>.cfg.
 
+Any of the four can also save theirs as a profile, and use anyone's.
+
 This program is free software; you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
 Foundation; either version 2 of the License, or (at your option) any later
@@ -510,12 +512,40 @@ static void CL_Split_Begin( int player, qboolean defaults ) {
 	}
 }
 
+// for a player in a match, leaving whatever player 1 has loaded alone
+static void CL_Split_Defaults( int player ) {
+	char	*values[NUM_SPLITCVARS];
+	char	*binds[MAX_KEYS];
+	int		i;
+
+	for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+		values[i] = CL_Split_Cvar( i )->resetString;
+	}
+	values[CL_Split_Index( "name" )] = va( "Player %i", player );
+	Com_Memset( binds, 0, sizeof( binds ) );
+	Key_PadDefaults( binds );
+	CL_Split_Save( player, values, binds );
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( binds[i] ) {
+			Z_Free( binds[i] );
+		}
+	}
+	CL_Local_ReloadSettings( player );
+}
+
 static void CL_Split_f( void ) {
 	const int		player = atoi( Cmd_Argv( 1 ) );
 	const qboolean	defaults = !Q_stricmp( Cmd_Argv( 2 ), "defaults" );
 
 	if ( Cmd_Argc() < 2 || player < 0 || player > SPLIT_PLAYERS ) {
 		Com_Printf( "usage: splitprofile <2-%i> [defaults], or 0 when done\n", SPLIT_PLAYERS );
+		return;
+	}
+	// a player's own copy of the menus: theirs are already the ones in place
+	if ( CL_Page_Running() ) {
+		if ( defaults && player > 1 ) {
+			CL_Split_Defaults( player );
+		}
 		return;
 	}
 	// player 1's are the ones that are always loaded
@@ -530,7 +560,7 @@ static void CL_Split_f( void ) {
 }
 
 // which controller is whose, for the menus: "" if a player has none
-static void CL_Split_ListPlayers( void ) {
+void CL_Split_ListPlayers( void ) {
 	const int	keyboard = Cvar_VariableIntegerValue( "in_splitKeyboard" ) ? 1 : 0;
 	int			player;
 
@@ -560,6 +590,360 @@ static void CL_Split_Disconnect_f( void ) {
 }
 
 /*
+=============================================================================
+
+PROFILES
+
+Sets of settings with a name, that any player can use whichever controller
+they pick up. Each is saved whole in nx_profiles/<name>.cfg, and what is per
+game also in nx_profiles/<game>/<name>.cfg, which is what that game then uses.
+
+"nx_profiles <player>" tells the menus about them:
+	nx_profile_list		their names, with / between them
+	nx_profile_name		a name for a new one: the player's own name, if they have one
+	nx_profile_current	the one the player last used or saved
+	nx_profile_changed	whether their settings are different from it by now
+
+"nx_profile use <player> <name>", "nx_profile save <player> <name>" and
+"nx_profile delete <name>" do something with one.
+
+=============================================================================
+*/
+
+#define PROFILE_DIR		"nx_profiles"
+#define PROFILE_NAME	21		// with the end of the string
+#define MAX_PROFILES	16
+
+static char	profiles[MAX_PROFILES][PROFILE_NAME];
+static int	numProfiles;
+
+// only what any file system and the console can take. Q3's colors go too
+static void CL_Profile_CleanName( const char *from, char *to ) {
+	char	name[MAX_NAME_LENGTH * 2];
+	int		i, length = 0;
+
+	Q_strncpyz( name, from, sizeof( name ) );
+	Q_CleanStr( name );
+	for ( i = 0; name[i] && length < PROFILE_NAME - 1; i++ ) {
+		const int	c = name[i];
+
+		if ( ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' )
+			|| c == '-' || c == '_' || ( c == ' ' && length && to[length - 1] != ' ' ) ) {
+			to[length++] = c;
+		}
+	}
+	while ( length && to[length - 1] == ' ' ) {
+		length--;
+	}
+	to[length] = '\0';
+}
+
+static int QDECL CL_Profile_Compare( const void *a, const void *b ) {
+	return Q_stricmp( (const char *)a, (const char *)b );
+}
+
+static void CL_Profile_List( void ) {
+	char	**files;
+	char	name[MAX_QPATH], clean[PROFILE_NAME];
+	int		i, count = 0;
+
+	numProfiles = 0;
+	files = Sys_ListFiles( va( "%s/%s", Cvar_VariableString( "fs_homepath" ), PROFILE_DIR ), ".cfg", NULL,
+		&count, qfalse );
+	for ( i = 0; i < count && numProfiles < MAX_PROFILES; i++ ) {
+		COM_StripExtension( files[i], name, sizeof( name ) );
+		CL_Profile_CleanName( name, clean );
+		// (one that was put there by hand may have a name that can't be used)
+		if ( clean[0] && !strcmp( clean, name ) ) {
+			Q_strncpyz( profiles[numProfiles++], clean, PROFILE_NAME );
+		}
+	}
+	Sys_FreeFileList( files );
+	qsort( profiles, numProfiles, sizeof( profiles[0] ), CL_Profile_Compare );
+}
+
+static int CL_Profile_Find( const char *name ) {
+	int		i;
+
+	for ( i = 0; i < numProfiles; i++ ) {
+		if ( !Q_stricmp( profiles[i], name ) ) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+static void CL_Profile_Files( const char *name, char *whole, char *game, int size ) {
+	Com_sprintf( whole, size, "%s/%s.cfg", PROFILE_DIR, name );
+	Com_sprintf( game, size, "%s/%s/%s.cfg", PROFILE_DIR, FS_GetCurrentGameDir(), name );
+}
+
+static void CL_Profile_Free( char **values, char **binds ) {
+	int		i;
+
+	for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+		Z_Free( values[i] );
+	}
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( binds[i] ) {
+			Z_Free( binds[i] );
+			binds[i] = NULL;
+		}
+	}
+}
+
+// what a profile has. The strings are the caller's to free
+static qboolean CL_Profile_Load( const char *name, char **values, char **binds ) {
+	char			whole[MAX_QPATH * 2], game[MAX_QPATH * 2];
+	fileHandle_t	f;
+	int				i;
+
+	for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+		values[i] = CopyString( CL_Split_Cvar( i )->resetString );
+	}
+	Com_Memset( binds, 0, MAX_KEYS * sizeof( *binds ) );
+
+	CL_Profile_Files( name, whole, game, sizeof( whole ) );
+	if ( !CL_Split_ReadInto( whole, values, binds ) ) {
+		CL_Profile_Free( values, binds );
+		return qfalse;
+	}
+	FS_SV_FOpenFileRead( game, &f );
+	if ( f ) {
+		FS_FCloseFile( f );
+		// a button this game has nothing on isn't in its file
+		for ( i = 0; i < MAX_KEYS; i++ ) {
+			if ( binds[i] ) {
+				Z_Free( binds[i] );
+				binds[i] = NULL;
+			}
+		}
+		CL_Split_ReadInto( game, values, binds );
+	}
+	return qtrue;
+}
+
+// a player's settings as they are now
+static void CL_Profile_FromPlayer( int player, char **values, char **binds ) {
+	int		i;
+
+	if ( player > 1 ) {
+		CL_Local_KeepSettings( player );	// in a match, what they changed there too
+		CL_Split_Load( player, values, binds );
+		return;
+	}
+	for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+		values[i] = CopyString( CL_Split_Cvar( i )->string );
+	}
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		const char *binding = Key_IsPadKey( i ) ? Key_GetBinding( i ) : NULL;
+
+		binds[i] = binding && binding[0] ? CopyString( binding ) : NULL;
+	}
+}
+
+static void CL_Profile_Use( int player, const char *name ) {
+	char	*values[NUM_SPLITCVARS];
+	char	*binds[MAX_KEYS];
+	int		i;
+
+	if ( !CL_Profile_Load( name, values, binds ) ) {
+		Com_Printf( "Couldn't read the profile \"%s\".\n", name );
+		return;
+	}
+	if ( player > 1 ) {
+		CL_Split_Save( player, values, binds );
+		// if they are in a match, it counts at once
+		CL_Local_ReloadSettings( player );
+	} else {
+		for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+			Cvar_Set( splitCvars[i].name, values[i] );
+		}
+		// the keyboard's keys stay as they are
+		for ( i = 0; i < MAX_KEYS; i++ ) {
+			if ( Key_IsPadKey( i ) ) {
+				Key_SetBinding( i, binds[i] ? binds[i] : "" );
+			}
+		}
+	}
+	CL_Profile_Free( values, binds );
+	Cvar_Set( va( "nx_profile%i", player ), name );
+}
+
+static void CL_Profile_Save( int player, const char *name ) {
+	char			whole[MAX_QPATH * 2], game[MAX_QPATH * 2];
+	char			*values[NUM_SPLITCVARS];
+	char			*binds[MAX_KEYS];
+	fileHandle_t	f;
+	int				i, pass;
+
+	CL_Profile_FromPlayer( player, values, binds );
+	CL_Profile_Files( name, whole, game, sizeof( whole ) );
+	for ( pass = 0; pass < 2; pass++ ) {
+		f = FS_SV_FOpenFileWrite( pass ? game : whole );
+		if ( !f ) {
+			Com_Printf( "Couldn't write %s.\n", pass ? game : whole );
+			continue;
+		}
+		FS_Printf( f, "// profile \"%s\"\n", name );
+		for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+			if ( !pass || !Cvar_IsShared( splitCvars[i].name ) ) {
+				FS_Printf( f, "seta %s \"%s\"\n", splitCvars[i].name, values[i] );
+			}
+		}
+		for ( i = 0; i < MAX_KEYS; i++ ) {
+			if ( binds[i] && binds[i][0] && Key_IsPadKey( i ) ) {
+				FS_Printf( f, "bind %s \"%s\"\n", Key_KeynumToString( i ), binds[i] );
+			}
+		}
+		FS_FCloseFile( f );
+	}
+	CL_Profile_Free( values, binds );
+	Cvar_Set( va( "nx_profile%i", player ), name );
+}
+
+static void CL_Profile_Delete( const char *name ) {
+	const char	*home = Cvar_VariableString( "fs_homepath" );
+	char		folder[MAX_OSPATH];
+	char		**games;
+	int			i, count = 0;
+
+	remove( FS_BuildOSPath( home, PROFILE_DIR, va( "%s.cfg", name ) ) );
+	Com_sprintf( folder, sizeof( folder ), "%s/%s", home, PROFILE_DIR );
+	games = Sys_ListFiles( folder, "/", NULL, &count, qfalse );
+	for ( i = 0; i < count; i++ ) {
+		if ( games[i][0] && games[i][0] != '.' ) {
+			remove( FS_BuildOSPath( folder, games[i], va( "%s.cfg", name ) ) );
+		}
+	}
+	Sys_FreeFileList( games );
+
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		if ( !Q_stricmp( Cvar_VariableString( va( "nx_profile%i", i ) ), name ) ) {
+			Cvar_Set( va( "nx_profile%i", i ), "" );
+		}
+	}
+}
+
+static qboolean CL_Profile_Same( const char *a, const char *b ) {
+	// the menus don't write numbers the way they were
+	return !strcmp( a, b ) || ( Q_isanumber( a ) && Q_isanumber( b ) && fabs( atof( a ) - atof( b ) ) < 0.0001 );
+}
+
+static qboolean CL_Profile_Changed( int player, const char *name ) {
+	char		*was[NUM_SPLITCVARS], *is[NUM_SPLITCVARS];
+	char		*wasBinds[MAX_KEYS], *isBinds[MAX_KEYS];
+	qboolean	changed = qfalse;
+	int			i;
+
+	if ( !CL_Profile_Load( name, was, wasBinds ) ) {
+		return qfalse;
+	}
+	CL_Profile_FromPlayer( player, is, isBinds );
+	for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
+		// the pointer is turned on and off all the time
+		if ( strcmp( splitCvars[i].name, "in_pointer" ) && !CL_Profile_Same( was[i], is[i] ) ) {
+			changed = qtrue;
+		}
+	}
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( strcmp( wasBinds[i] ? wasBinds[i] : "", isBinds[i] ? isBinds[i] : "" ) ) {
+			changed = qtrue;
+		}
+	}
+	CL_Profile_Free( was, wasBinds );
+	CL_Profile_Free( is, isBinds );
+	return changed;
+}
+
+// "nx_profiles <player>"
+static void CL_Profiles_f( void ) {
+	const int	player = atoi( Cmd_Argv( 1 ) );
+	char		list[MAX_PROFILES * PROFILE_NAME + 1];
+	char		name[PROFILE_NAME], base[PROFILE_NAME];
+	char		*values[NUM_SPLITCVARS];
+	char		*binds[MAX_KEYS];
+	int			i;
+
+	if ( player < 1 || player > SPLIT_PLAYERS ) {
+		Com_Printf( "usage: nx_profiles <1-%i>\n", SPLIT_PLAYERS );
+		return;
+	}
+	if ( !CL_Page_Running() ) {
+		CL_Split_End();
+	}
+	CL_Profile_List();
+
+	list[0] = '\0';
+	for ( i = 0; i < numProfiles; i++ ) {
+		if ( i ) {
+			Q_strcat( list, sizeof( list ), "/" );
+		}
+		Q_strcat( list, sizeof( list ), profiles[i] );
+	}
+	Cvar_Set( "nx_profile_list", list );
+
+	// the one they use may have been deleted
+	i = CL_Profile_Find( Cvar_VariableString( va( "nx_profile%i", player ) ) );
+	Cvar_Set( "nx_profile_current", i < 0 ? "" : profiles[i] );
+	Cvar_Set( "nx_profile_changed", i >= 0 && CL_Profile_Changed( player, profiles[i] ) ? "1" : "0" );
+
+	CL_Profile_FromPlayer( player, values, binds );
+	CL_Profile_CleanName( values[CL_Split_Index( "name" )], base );
+	CL_Profile_Free( values, binds );
+	// (nobody's own name)
+	if ( !base[0] || !Q_stricmp( base, "UnnamedPlayer" ) || !Q_stricmpn( base, "Player ", 7 ) ) {
+		Q_strncpyz( base, "Profile", sizeof( base ) );
+		Q_strncpyz( name, "Profile 1", sizeof( name ) );
+	} else {
+		Q_strncpyz( name, base, sizeof( name ) );
+	}
+	base[PROFILE_NAME - 4] = '\0';		// room for the number
+	for ( i = 2; CL_Profile_Find( name ) >= 0; i++ ) {
+		Com_sprintf( name, sizeof( name ), "%s %i", base, i );
+	}
+	Cvar_Set( "nx_profile_name", name );
+}
+
+// "nx_profile use|save <player> <name>", "nx_profile delete <name>"
+static void CL_Profile_f( void ) {
+	const char		*what = Cmd_Argv( 1 );
+	const qboolean	deleting = !Q_stricmp( what, "delete" );
+	const int		player = deleting ? 1 : atoi( Cmd_Argv( 2 ) );
+	char			name[PROFILE_NAME];
+	int				at;
+
+	CL_Profile_CleanName( Cmd_Argv( deleting ? 2 : 3 ), name );
+	if ( !name[0] || player < 1 || player > SPLIT_PLAYERS
+		|| ( !deleting && Q_stricmp( what, "use" ) && Q_stricmp( what, "save" ) ) ) {
+		Com_Printf( "usage: nx_profile use|save <1-%i> <name>, or nx_profile delete <name>\n", SPLIT_PLAYERS );
+		return;
+	}
+	if ( !CL_Page_Running() ) {
+		CL_Split_End();
+	}
+	CL_Profile_List();
+	at = CL_Profile_Find( name );
+	if ( at >= 0 ) {
+		Q_strncpyz( name, profiles[at], sizeof( name ) );	// the way it was first written
+	}
+
+	if ( !Q_stricmp( what, "save" ) ) {
+		if ( at < 0 && numProfiles >= MAX_PROFILES ) {
+			Com_Printf( "There can be %i profiles. Delete one first.\n", MAX_PROFILES );
+			return;
+		}
+		CL_Profile_Save( player, name );
+	} else if ( at < 0 ) {
+		Com_Printf( "There is no profile called \"%s\".\n", name );
+	} else if ( deleting ) {
+		CL_Profile_Delete( name );
+	} else {
+		CL_Profile_Use( player, name );
+	}
+}
+
+/*
 ===============
 CL_Split_Frame
 ===============
@@ -569,8 +953,12 @@ void CL_Split_Frame( void ) {
 	if ( editing && !( Key_GetCatcher() & KEYCATCH_UI ) ) {
 		CL_Split_End();
 	}
-	if ( Key_GetCatcher() & KEYCATCH_UI ) {
+	if ( ( Key_GetCatcher() & KEYCATCH_UI ) || CL_Page_AnyOpen() ) {
 		CL_Split_ListPlayers();
+	}
+	// how much of the screen the menus have
+	if ( Cvar_VariableIntegerValue( "nx_local_players" ) != ( CL_Local_Shared() ? CL_Local_Count() + 1 : 1 ) ) {
+		Cvar_SetValue( "nx_local_players", CL_Local_Shared() ? CL_Local_Count() + 1 : 1 );
 	}
 }
 
@@ -589,13 +977,28 @@ void CL_Split_Draw( void ) {
 }
 
 void CL_Split_Init( void ) {
+	static qboolean	launched;
 	int		player;
 
+	// each launch starts with a controller as player 1, or an unplugged keyboard
+	// would leave nobody in charge. (This also runs when a mod is loaded)
 	Cvar_Get( "in_splitKeyboard", "0", CVAR_ARCHIVE );
+	if ( !launched ) {
+		Cvar_Set( "in_splitKeyboard", "0" );
+		launched = qtrue;
+	}
 	Cvar_Get( "nx_split_editing", "0", CVAR_ROM );
+	Cvar_Get( "nx_local_players", "1", CVAR_ROM );
 	for ( player = 1; player <= SPLIT_PLAYERS; player++ ) {
 		Cvar_Get( va( "nx_split_player%i", player ), "", CVAR_ROM );
+		Cvar_Get( va( "nx_profile%i", player ), "", CVAR_ARCHIVE );
 	}
+	Cvar_Get( "nx_profile_list", "", CVAR_ROM );
+	Cvar_Get( "nx_profile_name", "", CVAR_ROM );
+	Cvar_Get( "nx_profile_current", "", CVAR_ROM );
+	Cvar_Get( "nx_profile_changed", "0", CVAR_ROM );
+	Cmd_AddCommand( "nx_profiles", CL_Profiles_f );
+	Cmd_AddCommand( "nx_profile", CL_Profile_f );
 	Cmd_AddCommand( "splitprofile", CL_Split_f );
 	Cmd_AddCommand( "nx_disconnect", CL_Split_Disconnect_f );
 }

@@ -67,6 +67,7 @@ cvar_t	*cl_timeout;
 cvar_t	*cl_maxpackets;
 cvar_t	*cl_packetdup;
 cvar_t	*cl_timeNudge;
+static cvar_t	*cl_framePacing;
 cvar_t	*cl_showTimeDelta;
 cvar_t	*cl_freezeDemo;
 
@@ -3259,6 +3260,7 @@ void CL_InitRenderer( void ) {
 #ifdef __SWITCH__	// split screen
 	CL_Cursor_Reset();
 #endif
+	SCR_MakeCircles();
 }
 
 /*
@@ -3319,6 +3321,35 @@ void *CL_RefMalloc( int size ) {
 int CL_ScaledMilliseconds(void) {
 	return Sys_Milliseconds()*com_timescale->value;
 }
+
+/*
+============
+CL_FramesPaced
+
+Whether each frame starts as the screen is updated. More frames than the screen
+shows come out uneven, some for twice as long as others, and look choppier than
+an even 60
+============
+*/
+static qboolean CL_FramesPaced( void ) {
+#ifdef __SWITCH__	// split screen
+	return cl_framePacing->integer > 1 || ( cl_framePacing->integer == 1 && CL_Local_Shared() );
+#else
+	return qfalse;
+#endif
+}
+
+#ifdef __SWITCH__	// split screen
+void CL_PaceFrame( void ) {
+	int		start;
+
+	if ( com_cl_running && com_cl_running->integer && CL_FramesPaced() ) {
+		start = Sys_Milliseconds();
+		Sys_WaitForScreen();
+		cls.pacedTime = Sys_Milliseconds() - start;
+	}
+}
+#endif
 
 /*
 ============
@@ -3415,6 +3446,7 @@ void CL_InitRef( void ) {
 	ri.Sys_GLimpSafeInit = Sys_GLimpSafeInit;
 	ri.Sys_GLimpInit = Sys_GLimpInit;
 	ri.Sys_LowPhysicalMemory = Sys_LowPhysicalMemory;
+	ri.CL_FramesPaced = CL_FramesPaced;
 
 	ret = GetRefAPI( REF_API_VERSION, &ri );
 
@@ -3647,6 +3679,8 @@ void CL_Init( void ) {
 	cl_timeout = Cvar_Get ("cl_timeout", "200", 0);
 
 	cl_timeNudge = Cvar_Get ("cl_timeNudge", "0", CVAR_TEMP );
+	// 1 = in split screen, 2 = always
+	cl_framePacing = Cvar_Get ("cl_framePacing", "1", CVAR_ARCHIVE );
 	cl_shownet = Cvar_Get ("cl_shownet", "0", CVAR_TEMP );
 	cl_showSend = Cvar_Get ("cl_showSend", "0", CVAR_TEMP );
 	cl_showTimeDelta = Cvar_Get ("cl_showTimeDelta", "0", CVAR_TEMP );

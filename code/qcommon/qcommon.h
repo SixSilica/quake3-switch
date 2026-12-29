@@ -1033,6 +1033,9 @@ void	CL_ForwardCommandToServer( const char *string );
 // things like godmode, noclip, etc, are commands directed to the server,
 // so when they are typed in at the console, they will need to be forwarded.
 
+void CL_PaceFrame( void );
+// waits for the screen to be updated, if frames should start with it
+
 void CL_CDDialog( void );
 // bring up the "need a cd to play" dialog
 
@@ -1092,9 +1095,6 @@ void IN_Init( void *windowData );
 void IN_Frame( void );
 void IN_Shutdown( void );
 void IN_Restart( void );
-#ifdef __SWITCH__
-void IN_SwitchKeyboard( char *out, int out_len );
-#endif
 
 /*
 ==============================================================
@@ -1174,6 +1174,7 @@ void	Sys_FreeFileList( char **list );
 void	Sys_Sleep(int msec);
 
 qboolean Sys_LowPhysicalMemory( void );
+void	Sys_WaitForScreen( void );
 
 void Sys_SetEnv(const char *name, const char *value);
 

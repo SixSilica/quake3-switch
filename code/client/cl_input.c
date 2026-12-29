@@ -792,7 +792,7 @@ static void CL_AimAssistUpdate( void ) {
 	if ( in_kbmActive || cl.mouseDx[0] || cl.mouseDx[1] || cl.mouseDy[0] || cl.mouseDy[1] ) {
 		return;
 	}
-	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying || cl_paused->integer ) {
+	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying || CL_IsPaused() ) {
 		return;
 	}
 	ps = &cl.snap.ps;
@@ -1366,7 +1366,7 @@ static void CL_PointerAim( usercmd_t *cmd ) {
 	}
 
 	// a paused view isn't moving, so leave the aim where it was
-	if ( !cl_paused->integer ) {
+	if ( !CL_IsPaused() ) {
 		x = Com_Clamp( -1.0f, 1.0f, cl_pointerX ) * POINTER_SCREEN;
 		y = Com_Clamp( -1.0f, 1.0f, cl_pointerY ) * POINTER_SCREEN;
 

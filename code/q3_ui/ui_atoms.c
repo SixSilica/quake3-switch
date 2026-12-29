@@ -898,6 +898,10 @@ void UI_KeyEvent( int key, int down ) {
 		return;
 	}
 
+	if (UI_SplitScreen_KeyEvent( key )) {
+		return;
+	}
+
 	// a tap on the touchscreen outside a pop-up menu closes it, unless the menu
 	// asks to stay open (the pause menu, so a stray tap does not resume the game)
 	if (key == K_MOUSE1 && trap_Cvar_VariableValue( "nx_tap" )) {
@@ -946,6 +950,9 @@ void UI_MouseEvent( int dx, int dy )
 	if (!uis.activemenu)
 		return;
 
+	if (UI_SplitScreen_MouseEvent( uis.cursorx + dx, uis.cursory + dy ))
+		return;
+
 	// convert X bias to 640 coords
 	bias = uis.bias / uis.xscale;
 
@@ -967,6 +974,10 @@ void UI_MouseEvent( int dx, int dy )
 
 	// a slider being dragged stays highlighted, whatever the cursor passes over
 	if (Menu_SliderHeld())
+		return;
+
+	// and so does what a picked item handed the highlight to
+	if (Menu_CursorPassed())
 		return;
 
 	// region test the active menu items
@@ -1089,6 +1100,12 @@ qboolean UI_ConsoleCommand( int realTime ) {
 
 	if ( Q_stricmp (cmd, "postgame") == 0 ) {
 		UI_SPPostgameMenu_f();
+		return qtrue;
+	}
+
+	// the page of a player in a split-screen match, or 0 to save it and leave
+	if ( Q_stricmp (cmd, "nx_playerpage") == 0 ) {
+		UI_SplitScreen_PlayerPage( atoi( UI_Argv( 1 ) ) );
 		return qtrue;
 	}
 
@@ -1285,7 +1302,7 @@ void UI_Refresh( int realtime )
 	{
 		menucommon_s *item = uis.activemenu ? (menucommon_s *)Menu_ItemAtCursor( uis.activemenu ) : NULL;
 
-		trap_Cvar_SetValue( "nx_textfield", item && item->type == MTYPE_FIELD );
+		MenuField_KeyboardFrame( item && item->type == MTYPE_FIELD ? (menufield_s *)item : NULL );
 		// and whether the menu uses X itself, as the server browser does
 		trap_Cvar_SetValue( "nx_xmenu", ArenaServers_WantsX() || Controls_WantsX() );
 	}

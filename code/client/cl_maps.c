@@ -70,6 +70,7 @@ typedef struct {
 	int		rating;		// hundredths, -1 for no votes
 	int		votes;
 	int		featured;	// place among the featured maps, 0 if not one
+	int		types;		// a bit for each game type, as TYPES in the index script
 	char	zip[64];
 	char	title[48];
 	char	author[32];
@@ -99,6 +100,7 @@ static struct {
 	view_t		view;
 	int			sort;
 	qboolean	ascending;
+	int			type;				// only maps for this game type, 0 for all
 	int			page;
 	char		query[32];
 
@@ -111,6 +113,7 @@ static struct {
 	int			*results;			// what the view shows, as places in the index
 	int			matches;			// how many
 	qboolean	indexLoaded;
+	qboolean	indexTypes;			// it says which game types they are for
 	qboolean	indexTried;			// asked for a newer list
 
 	myMap_t		*mine;				// installed maps
@@ -360,9 +363,9 @@ static void Maps_Clean( char *text ) {
 	}
 }
 
-// one line: id, zip, title, author, rating, votes, featured place
+// one line: id, zip, title, author, rating, votes, featured place, game types
 static qboolean Maps_ParseEntry( char *line, mapEntry_t *e ) {
-	char	*field[7];
+	char	*field[7], *types;
 	int		i;
 
 	field[0] = line;
@@ -382,6 +385,9 @@ static qboolean Maps_ParseEntry( char *line, mapEntry_t *e ) {
 	e->rating = atoi( field[4] );
 	e->votes = atoi( field[5] );
 	e->featured = atoi( field[6] );
+	// lists from before the game types end there
+	types = strchr( field[6], '\t' );
+	e->types = types ? atoi( types + 1 ) : 0;
 	return e->id > 0 && Maps_SafeName( e->zip );
 }
 
@@ -400,6 +406,7 @@ static int Maps_ParseIndex( char *text ) {
 		return 0;
 	}
 	maps.indexCount = 0;
+	maps.indexTypes = qfalse;
 	maps.matches = 0;
 	for( line = text + strlen( INDEX_HEADER ); *line && maps.indexCount < MAX_INDEX; line = next ) {
 		next = strchr( line, '\n' );
@@ -409,6 +416,9 @@ static int Maps_ParseIndex( char *text ) {
 			next = line + strlen( line );
 		}
 		if( Maps_ParseEntry( line, &maps.index[maps.indexCount] ) ) {
+			if( maps.index[maps.indexCount].types ) {
+				maps.indexTypes = qtrue;
+			}
 			maps.indexCount++;
 		}
 	}
@@ -437,6 +447,11 @@ static qboolean Maps_IndexStale( void ) {
 	return now - when > INDEX_AGE || when - now > INDEX_AGE;
 }
 
+// whether the game type that was asked for allows this map
+static qboolean Maps_TypeWanted( const mapEntry_t *e ) {
+	return !maps.type || ( e->types & ( 1 << ( maps.type - 1 ) ) );
+}
+
 static void Maps_Search( void ) {
 	int rank, i;
 
@@ -447,6 +462,9 @@ static void Maps_Search( void ) {
 			const char	*inTitle = Q_stristr( e->title, maps.query );
 			int			is;
 
+			if( !Maps_TypeWanted( e ) ) {
+				continue;
+			}
 			if( inTitle == e->title ) {
 				is = 0;
 			} else if( inTitle ) {
@@ -492,7 +510,8 @@ static void Maps_Select( void ) {
 	}
 	for( i = 0; i < maps.indexCount; i++ ) {
 		if( ( maps.sort == SORT_RATING && maps.index[i].rating < 0 )
-			|| ( maps.sort == SORT_FEATURED && !maps.index[i].featured ) ) {
+			|| ( maps.sort == SORT_FEATURED && !maps.index[i].featured )
+			|| !Maps_TypeWanted( &maps.index[i] ) ) {
 			continue;
 		}
 		maps.results[maps.matches++] = i;
@@ -1269,7 +1288,7 @@ static qboolean Maps_Resolve( void ) {
 	Maps_LoadIndex();
 	// installed maps make do with whatever list there is
 	if( !maps.indexTried && ( !maps.indexLoaded
-		|| ( maps.view != VIEW_INSTALLED && Maps_IndexStale() ) ) ) {
+		|| ( maps.view != VIEW_INSTALLED && ( Maps_IndexStale() || ( maps.type && !maps.indexTypes ) ) ) ) ) {
 		maps.indexTried = qtrue;
 		Maps_Message( "Loading..." );
 		if( Maps_Start( XF_INDEX, cl_mapIndex->string, 0 ) || maps.view != VIEW_INSTALLED ) {
@@ -1305,7 +1324,8 @@ static qboolean Maps_Resolve( void ) {
 	maps.gridReady = qtrue;
 	maps.dirty = qtrue;
 	Maps_Message( maps.gridCount ? ""
-		: maps.view == VIEW_INSTALLED ? "No maps installed yet" : "No maps found" );
+		: maps.view == VIEW_INSTALLED ? "No maps installed yet"
+		: maps.type && !maps.indexTypes ? "The map list has no game types yet" : "No maps found" );
 	return qtrue;
 }
 
@@ -1843,18 +1863,25 @@ static void Maps_Show( view_t view, int page ) {
 	Maps_Message( "Loading..." );
 }
 
-// maps_list <sort> <ascending> <page>
+// 0 for every game type, or a place in the index script's TYPES from 1
+static void Maps_SetType( const char *type ) {
+	maps.type = Com_Clamp( 0, 30, atoi( type ) );
+}
+
+// maps_list <sort> <ascending> <page> <game type>
 static void Maps_List_f( void ) {
 	int sort = atoi( Cmd_Argv( 1 ) );
 
 	maps.sort = sort >= 0 && sort < SORT_COUNT ? sort : SORT_DATE;
 	maps.ascending = atoi( Cmd_Argv( 2 ) ) != 0;
+	Maps_SetType( Cmd_Argv( 4 ) );
 	Maps_Show( VIEW_LIST, atoi( Cmd_Argv( 3 ) ) );
 }
 
-// maps_search <text> <page>
+// maps_search <text> <page> <game type>
 static void Maps_Search_f( void ) {
 	Q_strncpyz( maps.query, Cmd_Argv( 1 ), sizeof( maps.query ) );
+	Maps_SetType( Cmd_Argv( 3 ) );
 	Maps_Show( VIEW_SEARCH, atoi( Cmd_Argv( 2 ) ) );
 }
 
@@ -1958,13 +1985,6 @@ static void Maps_SendStop_f( void ) {
 	Maps_SendStop();
 }
 
-// opens the Switch keyboard for the search box
-static void Maps_Keyboard_f( void ) {
-#ifdef __SWITCH__
-	Cbuf_AddText( "showosk\n" );
-#endif
-}
-
 void CL_Maps_Abort( void ) {
 	Maps_Interrupt();
 	if( multi ) {
@@ -2029,7 +2049,6 @@ void CL_Maps_Init( void ) {
 	Cmd_AddCommand( "maps_send", Maps_Send_f );
 	Cmd_AddCommand( "maps_share", Maps_Share_f );
 	Cmd_AddCommand( "maps_send_stop", Maps_SendStop_f );
-	Cmd_AddCommand( "maps_keyboard", Maps_Keyboard_f );
 	Cmd_AddCommand( "maps_close", Maps_Close_f );
 }
 
@@ -2045,7 +2064,6 @@ void CL_Maps_Shutdown( void ) {
 	Cmd_RemoveCommand( "maps_send" );
 	Cmd_RemoveCommand( "maps_share" );
 	Cmd_RemoveCommand( "maps_send_stop" );
-	Cmd_RemoveCommand( "maps_keyboard" );
 	Cmd_RemoveCommand( "maps_close" );
 }
 

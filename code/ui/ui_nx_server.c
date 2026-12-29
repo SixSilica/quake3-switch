@@ -766,6 +766,7 @@ void UI_NX_ServerFrame( menuDef_t *menu )
 
 void UI_NX_Draw( void )
 {
+	UI_NX_SplitDraw();
 	if ( nxQr && Menu_GetFocused() == nxQr )
 		UI_NX_DrawQr();
 }

@@ -254,16 +254,11 @@ void CL_ConfigstringModified( void ) {
 
 
 // a long configstring arriving in pieces
-static char	bigConfigString[BIG_INFO_STRING];
-
 #ifdef __SWITCH__	// split screen
-// what here is each local player's own, to swap for theirs
-const clState_t *CL_CGame_State( int *count ) {
-	static const clState_t state[] = { { bigConfigString, sizeof( bigConfigString ) } };
-
-	*count = ARRAY_LEN( state );
-	return state;
-}
+static char	bigConfigStrings[LOCAL_PLAYERS][BIG_INFO_STRING];
+#define	bigConfigString	bigConfigStrings[CL_Local_Current() - 1]
+#else
+static char	bigConfigString[BIG_INFO_STRING];
 #endif
 
 /*
@@ -779,7 +774,7 @@ static void CL_PointerZoom( const refdef_t *fd ) {
 	int		i;
 
 	// the underwater wobble changes the fov too, but only very slightly
-	if ( !cl_pointerActive || cl_paused->integer || cl_pointerFovX <= 0.0f
+	if ( !cl_pointerActive || CL_IsPaused() || cl_pointerFovX <= 0.0f
 		|| fabs( fd->fov_x - cl_pointerFovX ) < 0.5f ) {
 		return;
 	}

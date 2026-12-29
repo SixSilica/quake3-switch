@@ -384,6 +384,12 @@ qboolean UI_ConsoleCommand( int realTime ) {
 		return qtrue;
 	}
 
+	// the page of a player in a split-screen match, or 0 to save it and leave
+	if ( Q_stricmp (cmd, "nx_playerpage") == 0 ) {
+		UI_NX_PlayerPage( atoi( UI_Argv( 1 ) ) );
+		return qtrue;
+	}
+
 	if ( Q_stricmp (cmd, "ui_cache") == 0 ) {
 		UI_Cache_f();
 		return qtrue;

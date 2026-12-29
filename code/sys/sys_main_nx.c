@@ -748,6 +748,15 @@ int main( int argc, char **argv )
 		Com_Frame( );
 	}
 
+	// Closed from the HOME menu. This is the same as quitting: the renderer's
+	// thread has to end before the rest does. (In a frame, for the errors that
+	// return to one)
+	for( i = 0; i < 100; i++ )
+	{
+		Cbuf_ExecuteText( EXEC_INSERT, "quit" );
+		Com_Frame( );
+	}
+
 	Sys_Quit( );
 
 	return 0;

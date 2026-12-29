@@ -174,10 +174,23 @@ static menuDef_t	*nxUnbind;				// asks before unbinding with X
 static itemDef_t	*nxUnbindName, *nxUnbindNo;
 static char			nxUnbindCommand[64];
 static qboolean		nxWasTouching;
+static itemDef_t	*nxKeyboardItem;		// the text box the keyboard would be for
 
 #define SPLIT_PLAYERS	4
 static int			nxSplitPlayer;			// whose page is picked on Split-Screen
 static qboolean		nxSplitAway;			// their screens were opened from it
+static qboolean		nxSplitAlone;			// it is all there is (UI_NX_PlayerPage)
+
+#define MAX_PROFILES	16						// as many as the engine lists
+#define PROFILE_NAME	21
+
+static char			nxProfiles[MAX_PROFILES][PROFILE_NAME];
+static int			nxProfileCount;
+static char			nxProfile[PROFILE_NAME];		// the one that is picked
+static char			nxProfileInUse[PROFILE_NAME];	// by the player whose page is up
+static qboolean		nxProfileDeleting;				// or replacing, once that's confirmed
+static itemDef_t	*nxSplitPicked[SPLIT_PLAYERS];	// what players 2 to 4 have highlighted
+static itemDef_t	*nxSplitOver[SPLIT_PLAYERS];	// and are pointing at
 
 // the setting a row is for, or -1
 static int UI_NX_SettingOf( const itemDef_t *item )
@@ -767,6 +780,88 @@ static void UI_NX_AddUserAudio( menuDef_t *menu )
 	Menu_UpdatePosition( menu );
 }
 
+// Frame Pacing and Merge Lightmaps go under the Graphics settings, which close
+// up to make room for them. "Apply" there restarts the video, so it says that
+static void UI_NX_AddGraphics( menuDef_t *menu )
+{
+	static const char	*cvars[] = { "ui_glCustom", "r_gldriver", "r_allowExtensions", "ui_videomode",
+		"r_colorbits", "r_fullscreen", "r_vertexlight", "r_lodbias", "r_picmip", "r_texturebits",
+		"r_texturemode", "r_ext_compressed_textures", "cl_framePacing", "r_mergeLightmaps" };
+	static const char	*pacing[] = { "Off", "Split-Screen", "Always" };
+	itemDef_t			*rows[ARRAY_LEN( cvars )] = { NULL };
+	itemDef_t			*item, *apply = NULL;
+	multiDef_t			*choices;
+	float				y, pitch;
+	int					i, n;
+
+	if ( !menu )
+		return;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( item->action && item->text && !Q_stricmp( item->text, "Apply" ) )
+			apply = item;
+		// (one of these has a space after it in Team Arena's files)
+		for ( n = 0; item->cvar && n < ARRAY_LEN( cvars ); n++ ) {
+			if ( !Q_stricmpn( item->cvar, cvars[n], strlen( cvars[n] ) ) )
+				rows[n] = item;
+		}
+	}
+	// these are not the menus we know, or they have the rows already
+	for ( n = 0; n < ARRAY_LEN( cvars ); n++ ) {
+		if ( ( rows[n] != NULL ) != ( n < 12 ) )
+			return;
+	}
+	choices = UI_Alloc( sizeof( multiDef_t ) );
+	if ( !choices )
+		return;
+
+	// the first has choices like Lighting, the second is a Yes/No like Fullscreen
+	rows[12] = UI_NX_Clone( menu, rows[6], NULL );
+	rows[13] = UI_NX_Clone( menu, rows[5], NULL );
+	if ( !rows[12] || !rows[13] )
+		return;
+	memset( choices, 0, sizeof( *choices ) );
+	for ( choices->count = 0; choices->count < ARRAY_LEN( pacing ); choices->count++ ) {
+		choices->cvarList[choices->count] = String_Alloc( pacing[choices->count] );
+		choices->cvarValue[choices->count] = choices->count;
+	}
+	rows[12]->typeData = choices;
+	rows[12]->text = String_Alloc( "Frame Pacing:" );
+	rows[13]->text = String_Alloc( "Merge Lightmaps:" );
+	for ( n = 12; n < 14; n++ ) {
+		rows[n]->cvar = String_Alloc( cvars[n] );
+		rows[n]->action = NULL;		// they aren't part of "Quality"
+	}
+
+	// the main menu's rows are further apart than the in-match menu's
+	pitch = rows[1]->window.rectClient.y - rows[0]->window.rectClient.y > 20 ? 22 : 17;
+	y = rows[0]->window.rectClient.y - ( pitch > 17 ? 10 : 3 );
+	for ( n = 0; n < ARRAY_LEN( cvars ); n++, y += pitch ) {
+		rows[n]->window.rectClient.y = y;
+		if ( rows[n]->window.rectClient.h > pitch )
+			rows[n]->window.rectClient.h = pitch;
+		if ( rows[n]->textaligny > pitch - 2 )
+			rows[n]->textaligny = pitch - 2;
+		rows[n]->textRect.w = rows[n]->textRect.h = 0;		// measured again
+	}
+	if ( apply ) {
+		apply->text = String_Alloc( "Restart Video" );
+		apply->textRect.w = apply->textRect.h = 0;
+		if ( pitch == 17 ) {	// the in-match menu's button is too small for that
+			apply->window.rectClient.x -= 10;
+			apply->window.rectClient.w += 20;
+			apply->textalignx += 10;
+		}
+		// last in the list too, so that Down from it goes back to the top
+		for ( i = 0; i < menu->itemCount && menu->items[i] != apply; i++ )
+			;
+		for ( ; i < menu->itemCount - 1; i++ )
+			menu->items[i] = menu->items[i + 1];
+		menu->items[i] = apply;
+	}
+	Menu_UpdatePosition( menu );
+}
+
 // the rows of the Switch screen's four tabs, and the line that explains one
 static void UI_NX_AddPages( menuDef_t *menu, const char *group, float x, float y, float w,
 	float h, float column, float scale, float helpY )
@@ -942,6 +1037,101 @@ static void UI_NX_SplitHookScreens( void )
 	}
 }
 
+// sets of settings with a name, which a player can use on any controller
+static void UI_NX_AddProfiles( void )
+{
+	menuDef_t	*popup;
+	itemDef_t	*item;
+	int			i;
+
+	popup = UI_NX_Popup( "nx_profiles", 207, 60, 400, 350 );
+	if ( popup ) {
+		item = UI_NX_Label( popup, 0, 12, 400, 24, "Profiles" );
+		if ( item )
+			item->textscale = 0.35f;
+		// one column, or two when there are too many for that
+		for ( i = 0; i < MAX_PROFILES; i++ ) {
+			item = UI_NX_Button( popup, 20, 44 + ( i % 8 ) * 27, 170, 23, "", "nxNone" );
+			if ( item ) {
+				item->window.name = String_Alloc( va( "nxprofile%i", i ) );
+				item->action = String_Alloc( va( "play \"sound/misc/menu1.wav\" ; uiScript nxProfilePick %i ; ", i ) );
+			}
+		}
+		item = UI_NX_Label( popup, 0, 120, 400, 20, "A profile is all of a player's settings." );
+		if ( item )
+			item->window.name = String_Alloc( "nxnone1" );
+		item = UI_NX_Label( popup, 0, 144, 400, 20, "Use it on any controller later." );
+		if ( item )
+			item->window.name = String_Alloc( "nxnone2" );
+		item = UI_NX_Button( popup, 120, 266, 160, 26, "Save As New", "nxProfileNew" );
+		if ( item )
+			item->window.name = String_Alloc( "nxadd" );
+		item = UI_NX_Label( popup, 0, 294, 400, 18, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxinuse" );
+			item->textscale = 0.2f;
+		}
+		UI_NX_Button( popup, 150, 316, 100, 24, "Back", "nxBack" );
+		Menu_PostParse( popup );
+	}
+
+	popup = UI_NX_Popup( "nx_profile", 277, 110, 260, 230 );
+	if ( popup ) {
+		item = UI_NX_Label( popup, 0, 12, 260, 24, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxname" );
+			item->textscale = 0.35f;
+		}
+		item = UI_NX_Label( popup, 0, 38, 260, 18, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxfor" );
+			item->textscale = 0.2f;
+		}
+		item = UI_NX_Button( popup, 50, 64, 160, 28, "Use", "nxProfileUse" );
+		if ( item )
+			item->window.name = String_Alloc( "nxfirst" );
+		UI_NX_Button( popup, 50, 98, 160, 28, "Save", "nxProfileSave" );
+		UI_NX_Button( popup, 50, 132, 160, 28, "Delete", "nxProfileDelete" );
+		UI_NX_Button( popup, 80, 188, 100, 26, "Back", "nxBack" );
+		Menu_PostParse( popup );
+	}
+
+	popup = UI_NX_Popup( "nx_profilenew", 257, 140, 300, 150 );
+	if ( popup ) {
+		UI_NX_Label( popup, 0, 14, 300, 22, "New Profile" );
+		item = UI_NX_Item( popup, ITEM_TYPE_EDITFIELD, 20, 52, 260, 24, "Name:" );
+		if ( item ) {
+			item->cvar = String_Alloc( "nx_profile_name" );
+			item->textalignment = ITEM_ALIGN_RIGHT;
+			item->textalignx = 70;
+			if ( item->typeData )
+				((editFieldDef_t *)item->typeData)->maxChars = PROFILE_NAME - 1;
+		}
+		item = UI_NX_Button( popup, 160, 100, 100, 24, "Save", "nxProfileAdd" );
+		if ( item )
+			item->window.name = String_Alloc( "nxfirst" );
+		UI_NX_Button( popup, 40, 100, 100, 24, "Back", "nxBack" );
+		Menu_PostParse( popup );
+	}
+
+	popup = UI_NX_Popup( "nx_profileask", 257, 140, 300, 150 );
+	if ( popup ) {
+		item = UI_NX_Label( popup, 0, 14, 300, 22, "" );
+		if ( item )
+			item->window.name = String_Alloc( "nxask" );
+		item = UI_NX_Label( popup, 0, 50, 300, 20, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxonly" );
+			item->textscale = 0.22f;
+		}
+		UI_NX_Button( popup, 40, 100, 100, 24, "Yes", "nxProfileYes" );
+		item = UI_NX_Button( popup, 160, 100, 100, 24, "No", "nxBack" );
+		if ( item )
+			item->window.name = String_Alloc( "nxno" );
+		Menu_PostParse( popup );
+	}
+}
+
 static void UI_NX_AddSplitPanel( void )
 {
 	menuDef_t	*controls, *menu, *popup;
@@ -995,7 +1185,7 @@ static void UI_NX_AddSplitPanel( void )
 	Menu_UpdatePosition( menu );
 
 	// the picked player's page
-	popup = UI_NX_Popup( "nx_splitpop", 277, 70, 260, 320 );
+	popup = UI_NX_Popup( "nx_splitpop", 277, 60, 260, 340 );
 	if ( popup ) {
 		item = UI_NX_Label( popup, 0, 12, 260, 24, "Player" );
 		if ( item ) {
@@ -1007,20 +1197,28 @@ static void UI_NX_AddSplitPanel( void )
 			item->window.name = String_Alloc( "nxwhodevice" );
 			item->textscale = 0.2f;
 		}
-		item = UI_NX_Button( popup, 50, 66, 160, 30, "Player", "nxSplitOpen player_menu" );
+		item = UI_NX_Button( popup, 50, 64, 160, 28, "Player", "nxSplitOpen player_menu" );
 		if ( item )
 			item->window.name = String_Alloc( "nxfirst" );
-		UI_NX_Button( popup, 50, 106, 160, 30, "Controls", "nxSplitOpen control_menu" );
-		UI_NX_Button( popup, 50, 146, 160, 30, "Switch", "nxSplitOpen switch_menu" );
-		item = UI_NX_Button( popup, 50, 186, 160, 30, "Disconnect", "nxSplitAskOff" );
+		UI_NX_Button( popup, 50, 98, 160, 28, "Controls", "nxSplitOpen control_menu" );
+		UI_NX_Button( popup, 50, 132, 160, 28, "Switch", "nxSplitOpen switch_menu" );
+		UI_NX_Button( popup, 50, 166, 160, 28, "Profile", "nxProfiles" );
+		item = UI_NX_Button( popup, 50, 200, 160, 28, "Disconnect", "nxSplitAskOff" );
 		if ( item )
 			item->window.name = String_Alloc( "nxsplitoff" );
-		item = UI_NX_Button( popup, 50, 226, 160, 30, "Defaults", "nxSplitAsk" );
+		item = UI_NX_Button( popup, 50, 234, 160, 28, "Defaults", "nxSplitAsk" );
 		if ( item )
 			item->window.name = String_Alloc( "nxsplitdefaults" );
-		UI_NX_Button( popup, 80, 276, 100, 26, "Back", "nxBack" );
+		item = UI_NX_Label( popup, 0, 270, 260, 18, "" );
+		if ( item ) {
+			item->window.name = String_Alloc( "nxinuse" );
+			item->textscale = 0.2f;
+		}
+		UI_NX_Button( popup, 80, 298, 100, 26, "Back", "nxBack" );
 		Menu_PostParse( popup );
 	}
+
+	UI_NX_AddProfiles();
 
 	popup = UI_NX_Popup( "nx_splitreset", 257, 140, 300, 150 );
 	if ( popup ) {
@@ -1099,6 +1297,196 @@ static void UI_NX_SplitShowOff( menuDef_t *popup )
 		item->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
 }
 
+// has the engine look up the profiles, and which one the player uses
+static void UI_NX_ProfileLookUp( void )
+{
+	const char	*text;
+	char		list[MAX_PROFILES * PROFILE_NAME + 1];
+	char		*name, *next;
+
+	trap_Cmd_ExecuteText( EXEC_NOW, va( "nx_profiles %i\n", nxSplitPlayer ) );
+
+	nxProfileCount = 0;
+	trap_Cvar_VariableStringBuffer( "nx_profile_list", list, sizeof( list ) );
+	for ( name = list; name && *name && nxProfileCount < MAX_PROFILES; name = next ) {
+		next = strchr( name, '/' );
+		if ( next )
+			*next++ = '\0';
+		Q_strncpyz( nxProfiles[nxProfileCount++], name, PROFILE_NAME );
+	}
+
+	trap_Cvar_VariableStringBuffer( "nx_profile_current", nxProfileInUse, sizeof( nxProfileInUse ) );
+	text = "No profile in use";
+	if ( nxProfileInUse[0] )
+		text = va( trap_Cvar_VariableValue( "nx_profile_changed" ) ? "Profile: %s (changed since)" : "Profile: %s",
+			nxProfileInUse );
+	UI_NX_SplitText( Menus_FindByName( "nx_splitpop" ), "nxinuse", text );
+	UI_NX_SplitText( Menus_FindByName( "nx_profiles" ), "nxinuse", text );
+}
+
+static void UI_NX_ShowItem( itemDef_t *item, qboolean show )
+{
+	if ( !item )
+		return;
+	if ( show )
+		item->window.flags |= WINDOW_VISIBLE;
+	else
+		item->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
+}
+
+// puts them in their pop-up, starting on the one in use
+static void UI_NX_ProfileList( void )
+{
+	menuDef_t	*popup;
+	itemDef_t	*item, *start;
+	const char	*name;
+	int			i;
+
+	UI_NX_ProfileLookUp();
+	popup = Menus_FindByName( "nx_profiles" );
+	if ( !popup )
+		return;
+	start = Menu_FindItemByName( popup, nxProfileCount ? "nxprofile0" : "nxadd" );
+	for ( i = 0; i < MAX_PROFILES; i++ ) {
+		name = va( "nxprofile%i", i );
+		item = Menu_FindItemByName( popup, name );
+		if ( !item )
+			continue;
+		UI_NX_ShowItem( item, i < nxProfileCount );
+		if ( i >= nxProfileCount )
+			continue;
+		item->window.rectClient.x = nxProfileCount > 8 ? ( i < 8 ? 20 : 210 ) : 115;
+		item->text = String_Alloc( nxProfiles[i] );
+		item->textRect.w = 0;		// so that it is centered again
+		if ( !Q_stricmp( nxProfiles[i], nxProfileInUse ) )
+			start = item;
+	}
+	UI_NX_ShowItem( Menu_FindItemByName( popup, "nxnone1" ), !nxProfileCount );
+	UI_NX_ShowItem( Menu_FindItemByName( popup, "nxnone2" ), !nxProfileCount );
+	UI_NX_ShowItem( Menu_FindItemByName( popup, "nxadd" ), nxProfileCount < MAX_PROFILES );
+	Menu_UpdatePosition( popup );
+	UI_NX_Highlight( popup, start );
+}
+
+// closes what is open on top of the list or the player's page
+static void UI_NX_ProfileClose( const char *name )
+{
+	menuDef_t	*popup;
+
+	popup = Menus_FindByName( name );
+	if ( popup && ( popup->window.flags & WINDOW_VISIBLE ) )
+		UI_NX_Back( popup );
+}
+
+static void UI_NX_ProfileAsk( qboolean deleting )
+{
+	menuDef_t	*popup;
+
+	popup = Menus_FindByName( "nx_profileask" );
+	if ( !popup )
+		return;
+	nxProfileDeleting = deleting;
+	UI_NX_SplitText( popup, "nxask", deleting ? "Delete Profile?" : "Replace Profile?" );
+	UI_NX_SplitText( popup, "nxonly", deleting ? nxProfile
+		: va( "%s gets Player %i's settings.", nxProfile, nxSplitPlayer ) );
+	UI_NX_Show( popup );
+	UI_NX_Highlight( popup, Menu_FindItemByName( popup, "nxno" ) );
+}
+
+static void UI_NX_ProfileSave( void )
+{
+	trap_Cmd_ExecuteText( EXEC_NOW, va( "nx_profile save %i \"%s\"\n", nxSplitPlayer, nxProfile ) );
+	UI_NX_ProfileClose( "nx_profileask" );
+	UI_NX_ProfileClose( "nx_profile" );
+	UI_NX_ProfileClose( "nx_profilenew" );
+	UI_NX_ProfileList();
+}
+
+// the name that was typed for a new one, as a file can be called
+static void UI_NX_ProfileTyped( void )
+{
+	char	from[MAX_CVAR_VALUE_STRING];
+	int		i, length;
+
+	trap_Cvar_VariableStringBuffer( "nx_profile_name", from, sizeof( from ) );
+	length = 0;
+	for ( i = 0; from[i] && length < PROFILE_NAME - 1; i++ ) {
+		if ( ( from[i] >= 'a' && from[i] <= 'z' ) || ( from[i] >= 'A' && from[i] <= 'Z' )
+			|| ( from[i] >= '0' && from[i] <= '9' ) || from[i] == '-' || from[i] == '_'
+			|| ( from[i] == ' ' && length && nxProfile[length - 1] != ' ' ) )
+			nxProfile[length++] = from[i];
+	}
+	while ( length && nxProfile[length - 1] == ' ' )
+		length--;
+	nxProfile[length] = '\0';
+}
+
+static qboolean UI_NX_ProfileScript( const char *name, char **args )
+{
+	menuDef_t	*popup;
+	int			i;
+
+	if ( !Q_stricmp( name, "nxProfiles" ) ) {
+		popup = Menus_FindByName( "nx_profiles" );
+		if ( popup ) {
+			UI_NX_Show( popup );
+			UI_NX_ProfileList();
+		}
+	} else if ( !Q_stricmp( name, "nxProfilePick" ) ) {
+		popup = Menus_FindByName( "nx_profile" );
+		if ( popup && Int_Parse( args, &i ) && i >= 0 && i < nxProfileCount ) {
+			Q_strncpyz( nxProfile, nxProfiles[i], sizeof( nxProfile ) );
+			UI_NX_SplitText( popup, "nxname", nxProfile );
+			UI_NX_SplitText( popup, "nxfor", va( "For Player %i", nxSplitPlayer ) );
+			UI_NX_Show( popup );
+			UI_NX_Highlight( popup, Menu_FindItemByName( popup, "nxfirst" ) );
+		}
+	} else if ( !Q_stricmp( name, "nxProfileNew" ) ) {
+		popup = Menus_FindByName( "nx_profilenew" );
+		if ( popup ) {
+			UI_NX_Show( popup );
+			UI_NX_Highlight( popup, Menu_FindItemByName( popup, "nxfirst" ) );
+		}
+	} else if ( !Q_stricmp( name, "nxProfileAdd" ) ) {
+		UI_NX_ProfileTyped();
+		if ( !nxProfile[0] )
+			return qtrue;
+		for ( i = 0; i < nxProfileCount; i++ ) {
+			if ( !Q_stricmp( nxProfiles[i], nxProfile ) ) {
+				UI_NX_ProfileAsk( qfalse );
+				return qtrue;
+			}
+		}
+		UI_NX_ProfileSave();
+	} else if ( !Q_stricmp( name, "nxProfileUse" ) ) {
+		trap_Cmd_ExecuteText( EXEC_NOW, va( "nx_profile use %i \"%s\"\n", nxSplitPlayer, nxProfile ) );
+		UI_NX_RefreshPlayer();
+		UI_NX_ProfileClose( "nx_profile" );
+		UI_NX_ProfileClose( "nx_profiles" );
+		UI_NX_ProfileLookUp();
+	} else if ( !Q_stricmp( name, "nxProfileSave" ) ) {
+		// their own is what they mean to change
+		if ( Q_stricmp( nxProfile, nxProfileInUse ) )
+			UI_NX_ProfileAsk( qfalse );
+		else
+			UI_NX_ProfileSave();
+	} else if ( !Q_stricmp( name, "nxProfileDelete" ) ) {
+		UI_NX_ProfileAsk( qtrue );
+	} else if ( !Q_stricmp( name, "nxProfileYes" ) ) {
+		if ( !nxProfileDeleting ) {
+			UI_NX_ProfileSave();
+			return qtrue;
+		}
+		trap_Cmd_ExecuteText( EXEC_NOW, va( "nx_profile delete \"%s\"\n", nxProfile ) );
+		UI_NX_ProfileClose( "nx_profileask" );
+		UI_NX_ProfileClose( "nx_profile" );
+		UI_NX_ProfileList();
+	} else {
+		return qfalse;
+	}
+	return qtrue;
+}
+
 static void UI_NX_SplitPopup( void )
 {
 	menuDef_t	*popup;
@@ -1107,6 +1495,7 @@ static void UI_NX_SplitPopup( void )
 	popup = Menus_FindByName( "nx_splitpop" );
 	if ( !popup )
 		return;
+	UI_NX_ProfileLookUp();
 	UI_NX_SplitText( popup, "nxwho", va( "Player %i", nxSplitPlayer ) );
 	item = Menu_FindItemByName( popup, "nxwho" );
 	if ( item && nxSplitPlayer >= 1 && nxSplitPlayer <= SPLIT_PLAYERS )
@@ -1162,6 +1551,233 @@ static qboolean UI_NX_SplitShowing( const char *name )
 	return menu && ( menu->window.flags & WINDOW_VISIBLE );
 }
 
+// a player's page, or what it leads to
+static qboolean UI_NX_SplitPage( void )
+{
+	static const char	*pages[] = { "nx_splitpop", "nx_splitreset", "nx_splitdisconnect",
+		"nx_profiles", "nx_profile", "nx_profilenew", "nx_profileask" };
+	int					i;
+
+	for ( i = 0; i < ARRAY_LEN( pages ); i++ ) {
+		if ( UI_NX_SplitShowing( pages[i] ) )
+			return qtrue;
+	}
+	return qfalse;
+}
+
+// the list of players, which everyone uses at once
+static menuDef_t *UI_NX_SplitList( void )
+{
+	if ( nxSplitAway || !UI_NX_SplitShowing( "split_menu" ) || !UI_NX_SplitShowing( "setup_menu" )
+		|| UI_NX_SplitPage() )
+		return NULL;
+	return Menus_FindByName( "split_menu" );
+}
+
+// whose input this is, if it's from a player with a highlight of their own
+static int UI_NX_SplitWhose( void )
+{
+	int		player;
+
+	player = trap_Cvar_VariableValue( "nx_split_player" );
+	return player > 1 && player <= SPLIT_PLAYERS ? player : 0;
+}
+
+// something they can highlight on the list: not a player without a controller
+static qboolean UI_NX_SplitCanPick( itemDef_t *item )
+{
+	if ( !item->action || !( item->window.flags & WINDOW_VISIBLE ) || ( item->window.flags & WINDOW_DECORATION ) )
+		return qfalse;
+	if ( item->window.name && !Q_stricmpn( item->window.name, "nxplayer", 8 ) )
+		return UI_NX_SplitDevice( atoi( item->window.name + 8 ) + 1 )[0] != 0;
+	return qtrue;
+}
+
+static itemDef_t *UI_NX_SplitHighlight( menuDef_t *menu, int player )
+{
+	itemDef_t	*item = nxSplitPicked[player - 1];
+
+	// each starts on their own name
+	if ( !item || item->parent != menu || !UI_NX_SplitCanPick( item ) )
+		item = Menu_FindItemByName( menu, va( "nxplayer%i", player - 1 ) );
+	nxSplitPicked[player - 1] = item;
+	return item;
+}
+
+qboolean UI_NX_SplitKeyEvent( int key, qboolean down )
+{
+	menuDef_t	*menu;
+	itemDef_t	*item, closing;
+	int			player, i, at, step;
+
+	player = UI_NX_SplitWhose();
+	if ( !player )
+		return qfalse;
+	// (the list may have closed since)
+	menu = UI_NX_SplitList();
+	if ( !menu || !down )
+		return qtrue;
+	item = UI_NX_SplitHighlight( menu, player );
+
+	switch ( key ) {
+	case K_UPARROW:
+	case K_DOWNARROW:
+		step = key == K_UPARROW ? -1 : 1;
+		at = -1;
+		for ( i = 0; i < menu->itemCount; i++ ) {
+			if ( menu->items[i] == item )
+				at = i;
+		}
+		for ( i = 0; i < menu->itemCount && at >= 0; i++ ) {
+			at = ( at + step + menu->itemCount ) % menu->itemCount;
+			if ( UI_NX_SplitCanPick( menu->items[at] ) ) {
+				nxSplitPicked[player - 1] = menu->items[at];
+				trap_S_StartLocalSound( Display_GetContext()->Assets.itemFocusSound, CHAN_LOCAL_SOUND );
+				break;
+			}
+		}
+		break;
+
+	case K_MOUSE1:
+		item = nxSplitOver[player - 1];
+		// fall through
+	case K_ENTER:
+		if ( item && item->parent == menu && UI_NX_SplitCanPick( item ) ) {
+			nxSplitPicked[player - 1] = item;
+			Item_RunScript( item, item->action );
+		}
+		break;
+
+	case K_MOUSE2:
+		memset( &closing, 0, sizeof( closing ) );
+		closing.parent = menu;
+		Item_RunScript( &closing, menu->onESC );
+		break;
+	}
+	return qtrue;
+}
+
+// a player moved their own cursor to x, y
+qboolean UI_NX_SplitMouseEvent( int x, int y )
+{
+	menuDef_t	*menu;
+	itemDef_t	*item;
+	int			player, i;
+
+	player = UI_NX_SplitWhose();
+	if ( !player )
+		return qfalse;
+
+	nxSplitOver[player - 1] = NULL;
+	menu = UI_NX_SplitList();
+	for ( i = 0; menu && i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( !UI_NX_SplitCanPick( item ) || !Rect_ContainsPoint( &item->window.rect, x, y ) )
+			continue;
+		if ( UI_NX_SplitHighlight( menu, player ) != item )
+			trap_S_StartLocalSound( Display_GetContext()->Assets.itemFocusSound, CHAN_LOCAL_SOUND );
+		nxSplitOver[player - 1] = nxSplitPicked[player - 1] = item;
+	}
+	return qtrue;
+}
+
+// a box in each player's color around what they have highlighted, one inside
+// the other where that's the same thing. Player 1's is the menu's highlight
+void UI_NX_SplitDraw( void )
+{
+	menuDef_t	*menu;
+	itemDef_t	*on[SPLIT_PLAYERS];
+	float		gap;
+	int			i, j, players = 0;
+
+	menu = UI_NX_SplitList();
+	if ( !menu )
+		return;
+
+	for ( i = 0; i < SPLIT_PLAYERS; i++ ) {
+		on[i] = NULL;
+		if ( !UI_NX_SplitDevice( i + 1 )[0] )
+			continue;
+		players++;
+		if ( i ) {
+			on[i] = UI_NX_SplitHighlight( menu, i + 1 );
+			continue;
+		}
+		for ( j = 0; j < menu->itemCount; j++ ) {
+			if ( ( menu->items[j]->window.flags & WINDOW_HASFOCUS ) && UI_NX_SplitCanPick( menu->items[j] ) )
+				on[i] = menu->items[j];
+		}
+	}
+	// alone, player 1's is already easy to tell
+	if ( players < 2 )
+		return;
+
+	for ( i = 0; i < SPLIT_PLAYERS; i++ ) {
+		if ( !on[i] )
+			continue;
+		gap = 4;
+		for ( j = 0; j < i; j++ ) {
+			if ( on[j] == on[i] )
+				gap -= 3;
+		}
+		Display_GetContext()->drawRect( on[i]->window.rect.x - gap, on[i]->window.rect.y - gap,
+			on[i]->window.rect.w + 2 * gap, on[i]->window.rect.h + 2 * gap, 2, nxSplitColors[i] );
+	}
+}
+
+/*
+=================
+UI_NX_PlayerPage
+
+Only a player's own page, for their pause menu in a match. The engine has given
+them a copy of these menus for it (cl_nxpage.c). 0 saves and closes it
+=================
+*/
+static void UI_NX_PlayerPageDone( void )
+{
+	nxSplitAlone = qfalse;
+	nxSplitAway = qfalse;
+	nxDepth = 0;
+	Menus_CloseAll();
+	trap_Key_SetCatcher( trap_Key_GetCatcher() & ~KEYCATCH_UI );
+}
+
+void UI_NX_PlayerPage( int player )
+{
+	menuDef_t	*setup;
+	itemDef_t	*item;
+	int			i;
+
+	if ( player < 1 || player > SPLIT_PLAYERS ) {
+		// back out the way they came in, which is when the screens save
+		for ( i = 0; i < 10 && ( nxSplitAway || UI_NX_SplitPage() ); i++ )
+			_UI_KeyEvent( K_ESCAPE, qtrue );
+		UI_NX_PlayerPageDone();
+		return;
+	}
+
+	// the rest of Setup isn't theirs to change
+	setup = Menus_FindByName( "setup_menu" );
+	for ( i = 0; setup && i < setup->itemCount; i++ ) {
+		item = setup->items[i];
+		if ( item->action && !( item->window.name && !Q_stricmpn( item->window.name, "back", 4 ) ) ) {
+			item->action = NULL;
+			item->window.flags = ( item->window.flags & ~( WINDOW_VISIBLE | WINDOW_HASFOCUS ) ) | WINDOW_DECORATION;
+		}
+	}
+
+	Menus_CloseAll();
+	nxDepth = 0;
+	nxSplitPlayer = player;
+	nxSplitAway = qfalse;
+	nxSplitAlone = qtrue;
+	trap_Key_SetCatcher( KEYCATCH_UI );
+	UI_NX_RefreshPlayer();
+	Menus_ActivateByName( "setup_menu" );
+	Menus_ActivateByName( "split_menu" );
+	UI_NX_SplitPopup();
+}
+
 static void UI_NX_SplitFrame( void )
 {
 	menuDef_t	*menu, *controls;
@@ -1174,10 +1790,15 @@ static void UI_NX_SplitFrame( void )
 		&& !UI_NX_SplitShowing( "player_menu" ) )
 		UI_NX_SplitEnd();
 
+	// out of a page that was opened by itself
+	if ( nxSplitAlone && !nxSplitAway && !UI_NX_SplitPage() ) {
+		UI_NX_PlayerPageDone();
+		return;
+	}
+
 	// whose screen is up, for the controllers' cursors: 0 not one of these,
 	// 1 to 4 that player's, 5 the list of players, which is everyone's
-	if ( nxSplitAway || UI_NX_SplitShowing( "nx_splitpop" ) || UI_NX_SplitShowing( "nx_splitreset" )
-		|| UI_NX_SplitShowing( "nx_splitdisconnect" ) )
+	if ( nxSplitAway || UI_NX_SplitPage() )
 		i = nxSplitPlayer;
 	else
 		i = UI_NX_SplitShowing( "split_menu" ) && UI_NX_SplitShowing( "setup_menu" ) ? 5 : 0;
@@ -1253,6 +1874,7 @@ static qboolean UI_NX_SplitScript( const char *name, char **args )
 		if ( nxSplitPlayer > 1 ) {
 			trap_Cmd_ExecuteText( EXEC_NOW, va( "splitprofile %i defaults\n", nxSplitPlayer ) );
 			UI_NX_RefreshPlayer();
+			UI_NX_ProfileLookUp();
 		}
 		if ( popup )
 			UI_NX_Back( popup );
@@ -1267,6 +1889,10 @@ static qboolean UI_NX_SplitScript( const char *name, char **args )
 		menuDef_t	*popup = Menus_FindByName( "nx_splitdisconnect" );
 
 		trap_Cmd_ExecuteText( EXEC_APPEND, va( "nx_disconnect %i\n", nxSplitPlayer ) );
+		// nobody can use their page now, so back to the list of players
+		if ( popup )
+			UI_NX_Back( popup );
+		popup = Menus_FindByName( "nx_splitpop" );
 		if ( popup )
 			UI_NX_Back( popup );
 	} else if ( !Q_stricmp( name, "nxSplitReturn" ) ) {
@@ -1274,7 +1900,7 @@ static qboolean UI_NX_SplitScript( const char *name, char **args )
 	} else if ( !Q_stricmp( name, "nxSplitEnd" ) ) {
 		UI_NX_SplitEnd();
 	} else {
-		return qfalse;
+		return UI_NX_ProfileScript( name, args );
 	}
 	return qtrue;
 }
@@ -1409,6 +2035,8 @@ static void UI_NX_AddMatchTab( menuDef_t *menu )
 
 static void UI_NX_AddUnbindMenu( void );
 
+static qboolean UI_NX_OpenKeyboard( itemDef_t *item );
+
 /*
 =================
 UI_NX_AddMenus
@@ -1424,7 +2052,9 @@ void UI_NX_AddMenus( void )
 		nxDepth = 0;
 		nxPage = 0;
 		nxHeld = NULL;
+		nxKeyboardItem = NULL;
 	}
+	menuOpenKeyboard = UI_NX_OpenKeyboard;
 
 	if ( !Menus_FindByName( "split_menu" ) )
 		nxSplitAway = qfalse;
@@ -1457,6 +2087,8 @@ void UI_NX_AddMenus( void )
 	UI_NX_AddChatScale( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "ingame_system" ) );
+	UI_NX_AddGraphics( Menus_FindByName( "system_menu" ) );
+	UI_NX_AddGraphics( Menus_FindByName( "ingame_system" ) );
 
 	UI_NX_AddServerMenus();
 	UI_NX_AddUnbindMenu();
@@ -1831,6 +2463,100 @@ static void UI_NX_PanelFrame( void )
 		panel->window.flags &= ~( WINDOW_VISIBLE | WINDOW_HASFOCUS );
 }
 
+// the console was put in its dock, or taken out
+static void UI_NX_ShowVideoMode( void )
+{
+	static int	shown;
+	int			width;
+
+	width = trap_Cvar_VariableValue( "r_customwidth" );
+	if ( width != shown && trap_Cvar_VariableValue( "r_mode" ) == -1 ) {
+		shown = width;
+		trap_Cvar_Set( "ui_videomode", va( "%ix%i", width, (int)trap_Cvar_VariableValue( "r_customheight" ) ) );
+	}
+}
+
+/*
+=================
+The Switch's on-screen keyboard
+
+The engine takes the highlighted box's text from cvars to start with, and
+leaves what was typed there (see cl_keys.c)
+=================
+*/
+static qboolean UI_NX_IsTextBox( itemDef_t *item )
+{
+	return item && item->cvar
+		&& ( item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD );
+}
+
+// how much a text box takes
+static int UI_NX_TextMax( const itemDef_t *item )
+{
+	const editFieldDef_t	*edit = (const editFieldDef_t *)item->typeData;
+
+	if ( edit && edit->maxChars > 0 && edit->maxChars < MAX_EDITFIELD )
+		return edit->maxChars;
+	return MAX_EDITFIELD - 1;
+}
+
+static void UI_NX_SetTextBox( itemDef_t *item, const char *from )
+{
+	editFieldDef_t	*edit = (editFieldDef_t *)item->typeData;
+	char			text[MAX_EDITFIELD];
+	int				max, length;
+
+	max = UI_NX_TextMax( item );
+	for ( length = 0; *from && length < max; from++ ) {
+		if ( ( *from & 255 ) < ' ' )
+			continue;
+		if ( item->type == ITEM_TYPE_NUMERICFIELD && ( *from < '0' || *from > '9' ) )
+			continue;
+		text[length++] = *from;
+	}
+	text[length] = '\0';
+	trap_Cvar_Set( item->cvar, text );
+
+	item->cursorPos = length;
+	if ( edit )
+		edit->paintOffset = edit->maxPaintChars && length > edit->maxPaintChars ? length - edit->maxPaintChars : 0;
+}
+
+// every frame, with the box that is highlighted if one is
+static void UI_NX_KeyboardFrame( itemDef_t *item )
+{
+	char	text[MAX_EDITFIELD];
+
+	if ( trap_Cvar_VariableValue( "nx_field_done" ) ) {
+		trap_Cvar_Set( "nx_field_done", "0" );
+		// it is for the one that was highlighted then
+		if ( nxKeyboardItem ) {
+			trap_Cvar_VariableStringBuffer( "nx_field", text, sizeof( text ) );
+			UI_NX_SetTextBox( nxKeyboardItem, text );
+		}
+	}
+
+	nxKeyboardItem = item;
+	trap_Cvar_SetValue( "nx_textfield", item != NULL );
+	text[0] = '\0';
+	if ( item ) {
+		trap_Cvar_VariableStringBuffer( item->cvar, text, sizeof( text ) );
+		trap_Cvar_SetValue( "nx_field_max", UI_NX_TextMax( item ) );
+		trap_Cvar_SetValue( "nx_field_numbers", item->type == ITEM_TYPE_NUMERICFIELD );
+	}
+	trap_Cvar_Set( "nx_field", text );
+}
+
+// qfalse: it isn't for that, or a real keyboard is being used
+static qboolean UI_NX_OpenKeyboard( itemDef_t *item )
+{
+	if ( !UI_NX_IsTextBox( item ) || !trap_Cvar_VariableValue( "nx_osk" ) )
+		return qfalse;
+	UI_NX_KeyboardFrame( item );
+	trap_Cmd_ExecuteText( EXEC_APPEND, "showosk\n" );
+	return qtrue;
+}
+
 /*
 =================
 UI_NX_Frame
@@ -1849,6 +2575,7 @@ void UI_NX_Frame( void )
 
 	UI_NX_PanelFrame();
 	UI_NX_SplitFrame();
+	UI_NX_ShowVideoMode();
 
 	menu = Menu_GetFocused();
 	item = UI_NX_Highlighted( menu );
@@ -1864,8 +2591,7 @@ void UI_NX_Frame( void )
 		Item_Slider_SetFromCursor( nxHeld );
 
 	// tells the engine what the buttons should do
-	trap_Cvar_SetValue( "nx_textfield", item && ( item->type == ITEM_TYPE_EDITFIELD
-		|| item->type == ITEM_TYPE_NUMERICFIELD ) );
+	UI_NX_KeyboardFrame( UI_NX_IsTextBox( item ) ? item : NULL );
 	trap_Cvar_SetValue( "ui_waitingforkey", Display_KeyBindPending() );
 	trap_Cvar_SetValue( "nx_xmenu", UI_NX_ServerListPicked( item ) || Item_Bind_HasKey( item ) );
 

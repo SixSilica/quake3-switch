@@ -374,6 +374,9 @@ void RE_RenderScene( const refdef_t *fd ) {
 	// each scene / view.
 	tr.frameSceneNum++;
 	tr.sceneCount++;
+	if ( !( tr.refdef.rdflags & RDF_NOWORLDMODEL ) ) {
+		tr.worldScenes++;
+	}
 
 	// setup view parms for the initial view
 	//

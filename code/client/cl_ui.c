@@ -786,11 +786,6 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 			Com_Printf (S_COLOR_YELLOW "turning EXEC_NOW '%.11s' into EXEC_INSERT\n", (const char*)VMA(2));
 			args[1] = EXEC_INSERT;
 		}
-#ifdef __SWITCH__	// split screen
-		if ( CL_Local_MenuCommand( VMA(2) ) ) {
-			return 0;
-		}
-#endif
 		Cbuf_ExecuteText( args[1], VMA(2) );
 		return 0;
 
@@ -841,7 +836,16 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return 0;
 
 	case UI_R_RENDERSCENE:
+#ifdef __SWITCH__	// split screen
+		{
+			refdef_t fd = *(refdef_t *)VMA(1);
+
+			CL_Local_Refdef( &fd );
+			re.RenderScene( &fd );
+		}
+#else
 		re.RenderScene( VMA(1) );
+#endif
 		return 0;
 
 	case UI_R_SETCOLOR:
@@ -851,7 +855,8 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 	case UI_R_DRAWSTRETCHPIC:
 		re.DrawStretchPic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
 #ifdef __SWITCH__	// mod menus
-		CL_NxMenu_Quad( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), args[9] );
+		if ( CL_Local_Current() == 1 )
+			CL_NxMenu_Quad( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), args[9] );
 #endif
 		return 0;
 
@@ -885,7 +890,8 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 	case UI_KEY_SETBINDING:
 		Key_SetBinding( args[1], VMA(2) );
 #ifdef __SWITCH__	// mod menus
-		CL_NxMenu_Bound();
+		if ( CL_Local_Current() == 1 )
+			CL_NxMenu_Bound();
 #endif
 		return 0;
 
@@ -1009,7 +1015,8 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 	case UI_R_REGISTERFONT:
 		re.RegisterFont( VMA(1), args[2], VMA(3));
 #ifdef __SWITCH__	// mod menus
-		CL_NxMenu_Font( VMA(3) );
+		if ( CL_Local_Current() == 1 )
+			CL_NxMenu_Font( VMA(3) );
 #endif
 		return 0;
 
@@ -1139,6 +1146,13 @@ void CL_InitUI( void ) {
 
 #ifdef __SWITCH__	// mod menus
 	CL_NxMenu_InitUI();	// before UI_INIT registers its fonts
+#endif
+
+#ifdef __SWITCH__	// on-screen keyboard
+	// a mod's menus don't say when a text box is highlighted
+	Cvar_Set( "nx_textfield", "0" );
+	Cvar_Set( "nx_field", "" );
+	Cvar_Set( "nx_field_done", "0" );
 #endif
 
 	uivm = VM_Create( "ui", CL_UISystemCalls, interpret );

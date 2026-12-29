@@ -160,6 +160,18 @@ void		GLimp_Init( qboolean fixedFunction );
 void		GLimp_Shutdown( void );
 void		GLimp_EndFrame( void );
 
+// for a renderer that draws in another thread
+qboolean	GLimp_StartRenderThread( void (*function)( void ) );
+void		GLimp_StopRenderThread( void );
+qboolean	GLimp_OnRenderThread( void );
+qboolean	GLimp_TakeContext( qboolean take );
+qboolean	GLimp_DisplayChanging( void );
+void		GLimp_PaceFrames( qboolean paced );
+void		GLimp_GiveJob( void );
+void		GLimp_WaitForDone( void );
+void		GLimp_WaitForJob( void );
+void		GLimp_JobDone( void );
+
 // glConfig keeps the size the renderer started at. If the window has changed
 // size since (docking), this scales its pixel coordinates to the window
 extern float glSurfaceScale;

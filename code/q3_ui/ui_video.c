@@ -248,6 +248,9 @@ GRAPHICS OPTIONS MENU
 #define ID_SOUND		108
 #define ID_NETWORK		109
 #define ID_RATIO		110
+#define ID_PACING		111
+#define ID_LIGHTMAPS	112
+#define ID_RESTART		113
 
 typedef struct {
 	menuframework_s	menu;
@@ -273,10 +276,15 @@ typedef struct {
 	menulist_s  	colordepth;
 	menulist_s  	geometry;
 	menulist_s  	filter;
+	menulist_s		pacing;
+	menulist_s		lightmaps;
 	menutext_s		driverinfo;
+	menutext_s		restart;
 
 	menubitmap_s	apply;
 	menubitmap_s	back;
+
+	int				width;		// the "r_customwidth" that is shown
 } graphicsoptions_t;
 
 typedef struct
@@ -789,6 +797,23 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 		s_graphicsoptions.fs.curvalue          = ivo->fullscreen;
 		break;
 
+	case ID_PACING:
+		trap_Cvar_SetValue( "cl_framePacing", s_graphicsoptions.pacing.curvalue );
+		break;
+
+	case ID_LIGHTMAPS:
+		trap_Cvar_SetValue( "r_mergeLightmaps", s_graphicsoptions.lightmaps.curvalue );
+		break;
+
+	case ID_RESTART:
+		// along with anything that was changed but not accepted yet
+		if ( s_graphicsoptions.apply.generic.flags & QMF_HIDDEN ) {
+			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
+		} else {
+			GraphicsOptions_ApplyChanges( NULL, QM_ACTIVATED );
+		}
+		break;
+
 	case ID_DRIVERINFO:
 		UI_DriverInfo_Menu();
 		break;
@@ -832,24 +857,11 @@ static void GraphicsOptions_TQEvent( void *ptr, int event ) {
 
 
 /*
-================
-GraphicsOptions_MenuDraw
-================
-*/
-void GraphicsOptions_MenuDraw (void)
-{
-//APSFIX - rework this
-	GraphicsOptions_UpdateMenuItems();
-
-	Menu_Draw( &s_graphicsoptions.menu );
-}
-
-/*
 =================
-GraphicsOptions_SetMenuItems
+GraphicsOptions_ShowResolution
 =================
 */
-static void GraphicsOptions_SetMenuItems( void )
+static void GraphicsOptions_ShowResolution( void )
 {
 	s_graphicsoptions.mode.curvalue =
 		GraphicsOptions_FindDetectedResolution( trap_Cvar_VariableValue( "r_mode" ) );
@@ -883,6 +895,37 @@ static void GraphicsOptions_SetMenuItems( void )
 	}
 	s_graphicsoptions.ratio.curvalue =
 		resToRatio[ s_graphicsoptions.mode.curvalue ];
+	s_graphicsoptions.width = trap_Cvar_VariableValue( "r_customwidth" );
+}
+
+/*
+================
+GraphicsOptions_MenuDraw
+================
+*/
+void GraphicsOptions_MenuDraw (void)
+{
+	// the console was put in its dock, or taken out
+	if ( s_graphicsoptions.width != (int)trap_Cvar_VariableValue( "r_customwidth" ) )
+	{
+		GraphicsOptions_ShowResolution();
+		s_ivo.mode = s_graphicsoptions.mode.curvalue;
+	}
+
+//APSFIX - rework this
+	GraphicsOptions_UpdateMenuItems();
+
+	Menu_Draw( &s_graphicsoptions.menu );
+}
+
+/*
+=================
+GraphicsOptions_SetMenuItems
+=================
+*/
+static void GraphicsOptions_SetMenuItems( void )
+{
+	GraphicsOptions_ShowResolution();
 	s_graphicsoptions.fs.curvalue = trap_Cvar_VariableValue("r_fullscreen");
 	s_graphicsoptions.allow_extensions.curvalue = trap_Cvar_VariableValue("r_allowExtensions");
 	s_graphicsoptions.tq.curvalue = 3-trap_Cvar_VariableValue( "r_picmip");
@@ -1018,6 +1061,13 @@ void GraphicsOptions_MenuInit( void )
 		"Low",
 		"Medium",
 		"High",
+		NULL
+	};
+	static const char *pacing_names[] =
+	{
+		"Off",
+		"Split-Screen",
+		"Always",
 		NULL
 	};
 	static const char *enabled_names[] =
@@ -1217,13 +1267,47 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.filter.generic.x	    = 400;
 	s_graphicsoptions.filter.generic.y	    = y;
 	s_graphicsoptions.filter.itemnames      = filter_names;
-	y += 2*BIGCHAR_HEIGHT;
+	y += BIGCHAR_HEIGHT+2;
+
+	// references/modifies "cl_framePacing", at once
+	s_graphicsoptions.pacing.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.pacing.generic.name     = "Frame Pacing:";
+	s_graphicsoptions.pacing.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.pacing.generic.x        = 400;
+	s_graphicsoptions.pacing.generic.y        = y;
+	s_graphicsoptions.pacing.generic.callback = GraphicsOptions_Event;
+	s_graphicsoptions.pacing.generic.id       = ID_PACING;
+	s_graphicsoptions.pacing.itemnames        = pacing_names;
+	s_graphicsoptions.pacing.curvalue         = Com_Clamp( 0, 2, trap_Cvar_VariableValue( "cl_framePacing" ) );
+	y += BIGCHAR_HEIGHT+2;
+
+	// references/modifies "r_mergeLightmaps", for the next restart or map
+	s_graphicsoptions.lightmaps.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.lightmaps.generic.name     = "Merge Lightmaps:";
+	s_graphicsoptions.lightmaps.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.lightmaps.generic.x        = 400;
+	s_graphicsoptions.lightmaps.generic.y        = y;
+	s_graphicsoptions.lightmaps.generic.callback = GraphicsOptions_Event;
+	s_graphicsoptions.lightmaps.generic.id       = ID_LIGHTMAPS;
+	s_graphicsoptions.lightmaps.itemnames        = enabled_names;
+	s_graphicsoptions.lightmaps.curvalue         = trap_Cvar_VariableValue( "r_mergeLightmaps" ) != 0;
+	y += BIGCHAR_HEIGHT+8;
+
+	s_graphicsoptions.restart.generic.type     = MTYPE_PTEXT;
+	s_graphicsoptions.restart.generic.flags    = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_graphicsoptions.restart.generic.callback = GraphicsOptions_Event;
+	s_graphicsoptions.restart.generic.id       = ID_RESTART;
+	s_graphicsoptions.restart.generic.x        = 405;
+	s_graphicsoptions.restart.generic.y        = y;
+	s_graphicsoptions.restart.string           = "Restart Video";
+	s_graphicsoptions.restart.style            = UI_CENTER|UI_SMALLFONT;
+	s_graphicsoptions.restart.color            = color_red;
 
 	s_graphicsoptions.driverinfo.generic.type     = MTYPE_PTEXT;
 	s_graphicsoptions.driverinfo.generic.flags    = QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
 	s_graphicsoptions.driverinfo.generic.callback = GraphicsOptions_Event;
 	s_graphicsoptions.driverinfo.generic.id       = ID_DRIVERINFO;
-	s_graphicsoptions.driverinfo.generic.x        = 320;
+	s_graphicsoptions.driverinfo.generic.x        = 218;
 	s_graphicsoptions.driverinfo.generic.y        = y;
 	s_graphicsoptions.driverinfo.string           = "Driver Info";
 	s_graphicsoptions.driverinfo.style            = UI_CENTER|UI_SMALLFONT;
@@ -1271,7 +1355,10 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.tq );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.texturebits );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.filter );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.pacing );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.lightmaps );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.driverinfo );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.restart );
 
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.back );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.apply );

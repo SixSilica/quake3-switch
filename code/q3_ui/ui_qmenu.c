@@ -1474,6 +1474,45 @@ void Menu_SetCursorToItem( menuframework_s *m, void* ptr )
 }
 
 /*
+=================
+Menu_PassCursor
+
+An item that was used hands the highlight on to another one. Pointing at the
+first doesn't take it back until the cursor has been off it
+=================
+*/
+static menucommon_s	*passedFrom;
+
+void Menu_PassCursor( menuframework_s *m, void *from, void *to )
+{
+	menucommon_s	*item = (menucommon_s *)from;
+
+	passedFrom = NULL;
+	if (uis.cursorx >= item->left && uis.cursorx <= item->right &&
+		uis.cursory >= item->top && uis.cursory <= item->bottom)
+	{
+		passedFrom = item;
+	}
+	item->flags &= ~QMF_HASMOUSEFOCUS;
+	Menu_SetCursorToItem( m, to );
+}
+
+qboolean Menu_CursorPassed( void )
+{
+	if (!passedFrom)
+		return qfalse;
+
+	if (passedFrom->parent != uis.activemenu ||
+		uis.cursorx < passedFrom->left || uis.cursorx > passedFrom->right ||
+		uis.cursory < passedFrom->top || uis.cursory > passedFrom->bottom)
+	{
+		passedFrom = NULL;
+		return qfalse;
+	}
+	return qtrue;
+}
+
+/*
 ** Menu_AdjustCursor
 **
 ** This function takes the given menu, the direction, and attempts

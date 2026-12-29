@@ -91,7 +91,7 @@ static qboolean VoteMenu_Fraglimit_Allowed( int value ) {
 // brings up the on-screen keyboard
 static void VoteMenu_Fraglimit_Type( void ) {
     s_votemenu_fraglmit.fresh = qtrue;
-    trap_Cmd_ExecuteText( EXEC_APPEND, "showosk\n" );
+    MenuField_OpenKeyboard( &s_votemenu_fraglmit.limit );
 }
 
 /*

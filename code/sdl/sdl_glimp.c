@@ -52,6 +52,7 @@ SDL_Window *SDL_window = NULL;
 static SDL_GLContext SDL_glContext = NULL;
 
 float glSurfaceScale = 1.0f;
+static qboolean framesPaced;	// see GLimp_PaceFrames
 #ifdef __SWITCH__
 static int surfaceHeight;	// what the window was last asked to be
 #endif
@@ -70,6 +71,8 @@ void (APIENTRYP qglMultiTexCoord2fARB) (GLenum target, GLfloat s, GLfloat t);
 
 void (APIENTRYP qglLockArraysEXT) (GLint first, GLsizei count);
 void (APIENTRYP qglUnlockArraysEXT) (void);
+
+void (APIENTRYP qglDrawRangeElements) (GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices);
 
 #define GLE(ret, name, ...) name##proc * qgl##name;
 QGL_1_1_PROCS;
@@ -367,8 +370,20 @@ static void GLimp_ClearProcAddresses( void ) {
 	qglLockArraysEXT = NULL;
 	qglUnlockArraysEXT = NULL;
 
+	qglDrawRangeElements = NULL;
+
 #undef GLE
 }
+
+#ifdef __SWITCH__
+// the console decides the size, so the menus should show what it is now
+static void GLimp_ShowSize( int width, int height )
+{
+	ri.Cvar_Set( "r_mode", "-1" );
+	ri.Cvar_Set( "r_customwidth", va( "%d", width ) );
+	ri.Cvar_Set( "r_customheight", va( "%d", height ) );
+}
+#endif
 
 /*
 ===============
@@ -450,6 +465,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 	glConfig.windowAspect = (float)glConfig.vidWidth / (float)glConfig.vidHeight;
 	surfaceHeight = glConfig.vidHeight;
 	glSurfaceScale = 1.0f;
+	GLimp_ShowSize( glConfig.vidWidth, glConfig.vidHeight );
 #else
 	if (mode == -2)
 	{
@@ -749,6 +765,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		qglClear( GL_COLOR_BUFFER_BIT );
 		SDL_GL_SwapWindow( SDL_window );
 
+		framesPaced = qfalse;
 		if( SDL_GL_SetSwapInterval( r_swapInterval->integer ) == -1 )
 		{
 			ri.Printf( PRINT_DEVELOPER, "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError( ) );
@@ -953,8 +970,20 @@ static void GLimp_InitExtensions( qboolean fixedFunction )
 			ri.Printf( PRINT_ALL, "...GL_ARB_multitexture not found\n" );
 		}
 
+#ifdef __SWITCH__
+		// Told which vertices a draw uses, the driver doesn't have to read all of
+		// its indexes to find out. Locking the arrays as well only gives it more
+		// to check.
+		qglDrawRangeElements = ( void ( APIENTRY * )( GLenum, GLuint, GLuint, GLsizei, GLenum, const void * ) )
+			SDL_GL_GetProcAddress( "glDrawRangeElements" );
+#endif
+
 		// GL_EXT_compiled_vertex_array
-		if ( SDL_GL_ExtensionSupported( "GL_EXT_compiled_vertex_array" ) )
+		if ( qglDrawRangeElements )
+		{
+			ri.Printf( PRINT_ALL, "...using glDrawRangeElements\n" );
+		}
+		else if ( SDL_GL_ExtensionSupported( "GL_EXT_compiled_vertex_array" ) )
 		{
 			if ( r_ext_compiled_vertex_array->value )
 			{
@@ -1153,16 +1182,177 @@ static void GLimp_CheckDock( void )
 	SDL_SetWindowSize( SDL_window, mode.w, mode.h );
 
 	// a new surface goes back to waiting for the screen
-	SDL_GL_SetSwapInterval( r_swapInterval->integer );
+	SDL_GL_SetSwapInterval( framesPaced ? 1 : r_swapInterval->integer );
 
 	surfaceHeight = height;
 	// go by the size it really is, in case it did not change
 	if( R_SUCCEEDED( nwindowGetDimensions( nwindowGetDefault(), &width, &actual ) ) && actual > 0 )
+	{
 		glSurfaceScale = (float)actual / glConfig.vidHeight;
+		GLimp_ShowSize( width, actual );
+	}
 
 	ri.Printf( PRINT_ALL, "Display changed: now %ux%u\n", width, actual );
 }
 #endif
+
+/*
+=============================================================================
+
+RENDER THREAD
+
+=============================================================================
+*/
+
+static void (*renderFunction)( void );
+static SDL_sem *renderJob, *renderDone;
+static volatile qboolean renderThreadUp;
+
+#ifdef __SWITCH__
+static Thread renderThread;
+static Handle renderThreadHandle;
+
+static void GLimp_RenderThreadMain( void *arg )
+{
+	renderThreadHandle = threadGetCurHandle( );
+	renderThreadUp = qtrue;
+	renderFunction( );
+}
+
+qboolean GLimp_OnRenderThread( void )
+{
+	return renderThreadUp && threadGetCurHandle( ) == renderThreadHandle;
+}
+
+// on a core to itself: neither the game's nor the first, where sound is mixed
+static qboolean GLimp_SpawnRenderThread( void )
+{
+	const int here = svcGetCurrentProcessorNumber( );
+	int core;
+
+	for( core = 2; core > 0; core-- )
+	{
+		if( core == here || R_FAILED( threadCreate( &renderThread, GLimp_RenderThreadMain, NULL, NULL, 0x400000, 0x2C, core ) ) )
+			continue;
+		if( R_SUCCEEDED( threadStart( &renderThread ) ) )
+			return qtrue;
+		threadClose( &renderThread );
+	}
+	return qfalse;
+}
+
+static void GLimp_JoinRenderThread( void )
+{
+	threadWaitForExit( &renderThread );
+	threadClose( &renderThread );
+}
+#else
+static SDL_Thread *renderThread;
+static SDL_threadID renderThreadID;
+
+static int GLimp_RenderThreadMain( void *arg )
+{
+	renderThreadID = SDL_ThreadID( );
+	renderThreadUp = qtrue;
+	renderFunction( );
+	return 0;
+}
+
+qboolean GLimp_OnRenderThread( void )
+{
+	return renderThreadUp && SDL_ThreadID( ) == renderThreadID;
+}
+
+static qboolean GLimp_SpawnRenderThread( void )
+{
+	renderThread = SDL_CreateThread( GLimp_RenderThreadMain, "render", NULL );
+	return renderThread != NULL;
+}
+
+static void GLimp_JoinRenderThread( void )
+{
+	SDL_WaitThread( renderThread, NULL );
+}
+#endif
+
+qboolean GLimp_StartRenderThread( void (*function)( void ) )
+{
+	renderFunction = function;
+	renderJob = SDL_CreateSemaphore( 0 );
+	renderDone = SDL_CreateSemaphore( 0 );
+	if( renderJob && renderDone && GLimp_SpawnRenderThread( ) )
+		return qtrue;
+
+	SDL_DestroySemaphore( renderJob );
+	SDL_DestroySemaphore( renderDone );
+	renderJob = renderDone = NULL;
+	return qfalse;
+}
+
+// after its function has been told to return
+void GLimp_StopRenderThread( void )
+{
+	GLimp_JoinRenderThread( );
+	renderThreadUp = qfalse;
+	SDL_DestroySemaphore( renderJob );
+	SDL_DestroySemaphore( renderDone );
+	renderJob = renderDone = NULL;
+}
+
+// OpenGL can only be used by one thread, which has to let go of it for another
+qboolean GLimp_TakeContext( qboolean take )
+{
+	return SDL_GL_MakeCurrent( SDL_window, take ? SDL_glContext : NULL ) == 0;
+}
+
+void GLimp_GiveJob( void )
+{
+	SDL_SemPost( renderJob );
+}
+
+void GLimp_WaitForJob( void )
+{
+	SDL_SemWait( renderJob );
+}
+
+void GLimp_JobDone( void )
+{
+	SDL_SemPost( renderDone );
+}
+
+void GLimp_WaitForDone( void )
+{
+	SDL_SemWait( renderDone );
+}
+
+// whether GLimp_EndFrame has something to do to the window
+qboolean GLimp_DisplayChanging( void )
+{
+#ifdef __SWITCH__
+	const int height = appletGetOperationMode() == AppletOperationMode_Handheld ? 720 : 1080;
+
+	if( height != surfaceHeight )
+		return qtrue;
+#endif
+	return r_fullscreen->modified;
+}
+
+/*
+===============
+GLimp_PaceFrames
+
+Frames that start with the screen are all shown, for as long as each other.
+There are enough buffers that a late one doesn't make the next one wait
+===============
+*/
+void GLimp_PaceFrames( qboolean paced )
+{
+	if( paced != framesPaced )
+	{
+		framesPaced = paced;
+		SDL_GL_SetSwapInterval( paced ? 1 : r_swapInterval->integer );
+	}
+}
 
 /*
 ===============
@@ -1178,6 +1368,10 @@ void GLimp_EndFrame( void )
 	{
 		SDL_GL_SwapWindow( SDL_window );
 	}
+
+	// the rest is for the main thread (see GLimp_DisplayChanging)
+	if( GLimp_OnRenderThread() )
+		return;
 
 	if( r_fullscreen->modified )
 	{

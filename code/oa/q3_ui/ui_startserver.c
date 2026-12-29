@@ -301,6 +301,9 @@ static void StartServer_Update( void ) {
 	}
 	
 	Q_strupr( s_startserver.mapname.string );
+	// between the get maps and next buttons
+	s_startserver.mapname.style = UI_CENTER|( UI_ProportionalStringWidth( s_startserver.mapname.string ) > 250
+		? UI_SMALLFONT : UI_BIGFONT );
 }
 
 
@@ -316,6 +319,7 @@ static void StartServer_MapEvent( void* ptr, int event ) {
 
 	s_startserver.currentmap = (s_startserver.page*MAX_MAPSPERPAGE) + (((menucommon_s*)ptr)->id - ID_PICTURES);
 	StartServer_Update();
+	Menu_PassCursor( &s_startserver.menu, ptr, &s_startserver.next );
 }
 
 
@@ -600,7 +604,7 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.getmaps.generic.callback	= StartServer_MenuEvent;
 	s_startserver.getmaps.generic.id		= ID_GETMAPS;
 	s_startserver.getmaps.generic.x			= 194;
-	s_startserver.getmaps.generic.y			= 428;
+	s_startserver.getmaps.generic.y			= 447;
 	s_startserver.getmaps.string			= "GET MAPS";
 	s_startserver.getmaps.color				= color_red;
 	s_startserver.getmaps.style				= UI_CENTER|UI_SMALLFONT;
@@ -609,7 +613,7 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.arrows.generic.name  = GAMESERVER_ARROWS;
 	s_startserver.arrows.generic.flags = QMF_INACTIVE;
 	s_startserver.arrows.generic.x	   = 130;
-	s_startserver.arrows.generic.y	   = 398;
+	s_startserver.arrows.generic.y	   = 411;
 	s_startserver.arrows.width  	   = 128;
 	s_startserver.arrows.height  	   = 32;
 
@@ -618,7 +622,7 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.prevpage.generic.callback = StartServer_MenuEvent;
 	s_startserver.prevpage.generic.id	    = ID_PREVPAGE;
 	s_startserver.prevpage.generic.x		= 130;
-	s_startserver.prevpage.generic.y		= 398;
+	s_startserver.prevpage.generic.y		= 411;
 	s_startserver.prevpage.width  		    = 64;
 	s_startserver.prevpage.height  		    = 32;
 	s_startserver.prevpage.focuspic         = GAMESERVER_ARROWSL;
@@ -628,14 +632,14 @@ static void StartServer_MenuInit( void ) {
 	s_startserver.nextpage.generic.callback = StartServer_MenuEvent;
 	s_startserver.nextpage.generic.id	    = ID_NEXTPAGE;
 	s_startserver.nextpage.generic.x		= 191;
-	s_startserver.nextpage.generic.y		= 398;
+	s_startserver.nextpage.generic.y		= 411;
 	s_startserver.nextpage.width  		    = 64;
 	s_startserver.nextpage.height  		    = 32;
 	s_startserver.nextpage.focuspic         = GAMESERVER_ARROWSR;
 
 	s_startserver.mapname.generic.type  = MTYPE_PTEXT;
 	s_startserver.mapname.generic.flags = QMF_CENTER_JUSTIFY|QMF_INACTIVE;
-	s_startserver.mapname.generic.x	    = 320;
+	s_startserver.mapname.generic.x	    = 384;
 	s_startserver.mapname.generic.y	    = 450;
 	s_startserver.mapname.string        = mapnamebuffer;
 	s_startserver.mapname.style         = UI_CENTER|UI_BIGFONT;
@@ -1606,6 +1610,22 @@ static void PlayerName_Draw( void *item ) {
 
 /*
 =================
+ServerOptions_MenuKey
+=================
+*/
+static sfxHandle_t ServerOptions_MenuKey( int key ) {
+	// A on the bot skill is done with it, and goes on to the fight button
+	if( ( key == K_ENTER || key == K_KP_ENTER )
+		&& Menu_ItemAtCursor( &s_serveroptions.menu ) == &s_serveroptions.botSkill ) {
+		Menu_PassCursor( &s_serveroptions.menu, &s_serveroptions.botSkill, &s_serveroptions.go );
+		return menu_move_sound;
+	}
+	return Menu_DefaultKey( &s_serveroptions.menu, key );
+}
+
+
+/*
+=================
 ServerOptions_MenuInit
 =================
 */
@@ -1624,6 +1644,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 
 	s_serveroptions.menu.wrapAround = qtrue;
 	s_serveroptions.menu.fullscreen = qtrue;
+	s_serveroptions.menu.key = ServerOptions_MenuKey;
 
 	s_serveroptions.banner.generic.type			= MTYPE_BTEXT;
 	s_serveroptions.banner.generic.x			= 320;
@@ -2464,7 +2485,7 @@ typedef struct {
 	menubitmap_s	frame;
 	menutext_s		title;
 	menulist_s		gametype;
-	menulist_s		map;
+	menutext_s		map;
 	menubitmap_s	levelshot;
 	menuslider_s	maxclients;
 	menuslider_s	fraglimit;
@@ -2486,6 +2507,8 @@ typedef struct {
 	char			picname[MAX_QPATH];
 	char			mapnames[MAX_ARENAS][MAX_NAMELENGTH];
 	const char		*mapitems[MAX_ARENAS + 1];
+	int				nummaps;
+	int				picked;		// which of them
 } serversettings_t;
 
 static serversettings_t	s_serverset;
@@ -2520,7 +2543,7 @@ static void ServerSettings_Update( void ) {
 	}
 
 	Com_sprintf( s_serverset.picname, sizeof( s_serverset.picname ), "levelshots/%s",
-		s_serverset.mapitems[s_serverset.map.curvalue] );
+		s_serverset.mapitems[s_serverset.picked] );
 	s_serverset.levelshot.shader = 0;
 }
 
@@ -2574,14 +2597,14 @@ static void ServerSettings_BuildMaps( const char *want ) {
 		s_serverset.mapitems[i] = s_serverset.mapnames[i];
 	}
 	s_serverset.mapitems[n] = NULL;
-	s_serverset.map.numitems = n;
-	s_serverset.map.curvalue = wanted >= 0 ? wanted : ( current >= 0 ? current : 0 );
+	s_serverset.nummaps = n;
+	s_serverset.picked = wanted >= 0 ? wanted : ( current >= 0 ? current : 0 );
 }
 
 static qboolean ServerSettings_NeedsReload( void ) {
 	return ServerSettings_Gametype() != s_serverset.oldGametype
 		|| ServerSettings_Value( &s_serverset.maxclients ) != s_serverset.oldMaxclients
-		|| Q_stricmp( s_serverset.mapitems[s_serverset.map.curvalue], s_serverset.oldMap );
+		|| Q_stricmp( s_serverset.mapitems[s_serverset.picked], s_serverset.oldMap );
 }
 
 // only what was changed, so that values the sliders can't show are left alone
@@ -2610,7 +2633,7 @@ static void ServerSettings_Reload( qboolean result ) {
 	}
 
 	gametype = ServerSettings_Gametype();
-	Q_strncpyz( map, s_serverset.mapitems[s_serverset.map.curvalue], sizeof( map ) );
+	Q_strncpyz( map, s_serverset.mapitems[s_serverset.picked], sizeof( map ) );
 	ServerSettings_SetRules();
 	UI_ForceMenuOff();
 
@@ -2632,6 +2655,11 @@ static void ServerSettings_Reload( qboolean result ) {
 	}
 }
 
+static void ServerSettings_PickMap( int map ) {
+	s_serverset.picked = map;
+	ServerSettings_Update();
+}
+
 static void ServerSettings_Event( void *ptr, int event ) {
 	char	map[MAX_NAMELENGTH];
 
@@ -2641,13 +2669,13 @@ static void ServerSettings_Event( void *ptr, int event ) {
 
 	switch( ((menucommon_s*)ptr)->id ) {
 	case ID_SS_GAMETYPE:
-		Q_strncpyz( map, s_serverset.mapitems[s_serverset.map.curvalue], sizeof( map ) );
+		Q_strncpyz( map, s_serverset.mapitems[s_serverset.picked], sizeof( map ) );
 		ServerSettings_BuildMaps( map );
 		ServerSettings_Update();
 		break;
 
 	case ID_SS_MAP:
-		ServerSettings_Update();
+		UI_PickMap( s_serverset.nummaps, s_serverset.mapitems, s_serverset.picked, ServerSettings_PickMap );
 		break;
 
 	case ID_SS_APPLY:
@@ -2664,6 +2692,14 @@ static void ServerSettings_Event( void *ptr, int event ) {
 		UI_PopMenu();
 		break;
 	}
+}
+
+static void ServerSettings_Draw( void ) {
+	static vec4_t	dark = { 0, 0, 0, 0.75f };
+
+	Menu_Draw( &s_serverset.menu );
+	UI_FillRect( 260, 234, 120, SMALLCHAR_HEIGHT, dark );
+	UI_DrawString( 320, 234, s_serverset.mapitems[s_serverset.picked], UI_CENTER|UI_SMALLFONT, color_orange );
 }
 
 static void ServerSettings_StatusBar( void *self ) {
@@ -2706,6 +2742,7 @@ static void ServerSettings_MenuInit( void ) {
 
 	s_serverset.menu.wrapAround = qtrue;
 	s_serverset.menu.fullscreen = qfalse;
+	s_serverset.menu.draw = ServerSettings_Draw;
 
 	s_serverset.oldGametype = Com_Clamp( GT_FFA, GT_MAX_GAME_TYPE - 1, trap_Cvar_VariableValue( "g_gametype" ) );
 	s_serverset.oldMaxclients = trap_Cvar_VariableValue( "sv_maxclients" );
@@ -2746,14 +2783,7 @@ static void ServerSettings_MenuInit( void ) {
 	s_serverset.gametype.itemnames			= gametype_items;
 	s_serverset.gametype.curvalue			= gametype_remap2[s_serverset.oldGametype];
 
-	s_serverset.map.generic.type		= MTYPE_SPINCONTROL;
-	s_serverset.map.generic.flags		= QMF_SMALLFONT;
-	s_serverset.map.generic.name		= "map";
-	s_serverset.map.generic.id			= ID_SS_MAP;
-	s_serverset.map.generic.callback	= ServerSettings_Event;
-	s_serverset.map.generic.x			= 320;
-	s_serverset.map.generic.y			= 140;
-	s_serverset.map.itemnames			= s_serverset.mapitems;
+	ServerSettings_InitText( &s_serverset.map, "SELECT MAP", ID_SS_MAP, 138 );
 	ServerSettings_BuildMaps( s_serverset.oldMap );
 
 	s_serverset.levelshot.generic.type	= MTYPE_BITMAP;
@@ -2802,9 +2832,6 @@ static void ServerSettings_MenuInit( void ) {
 	Menu_AddItem( &s_serverset.menu, &s_serverset.friendlyfire );
 	Menu_AddItem( &s_serverset.menu, &s_serverset.apply );
 	Menu_AddItem( &s_serverset.menu, &s_serverset.back );
-
-	// the map names change with the game type, so allow for a long one
-	s_serverset.map.generic.right = s_serverset.map.generic.x + MAX_NAMELENGTH * SMALLCHAR_WIDTH;
 }
 
 /*

@@ -1005,12 +1005,6 @@ static qboolean SV_CheckPaused( void ) {
 	count = 0;
 	for (i=0,cl=svs.clients ; i < sv_maxclients->integer ; i++,cl++) {
 		if ( cl->state >= CS_CONNECTED && cl->netchan.remoteAddress.type != NA_BOT ) {
-#ifdef __SWITCH__	// split screen
-			// the other players on this console pause with player 1
-			if ( cl->netchan.remoteAddress.type == NA_LOOPBACK && cl->netchan.remoteAddress.port ) {
-				continue;
-			}
-#endif
 			count++;
 		}
 	}

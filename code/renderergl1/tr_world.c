@@ -296,7 +296,6 @@ static void R_AddWorldSurface( msurface_t *surf, int dlightBits ) {
 	// check for dlighting
 	if ( dlightBits ) {
 		dlightBits = R_DlightSurface( surf, dlightBits );
-		dlightBits = ( dlightBits != 0 );
 	}
 
 	R_AddDrawSurf( surf->data, surf->shader, surf->fogIndex, dlightBits );
@@ -359,56 +358,35 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 		unsigned int newDlights[2];
 
 		// if the node wasn't marked as potentially visible, exit
-		if (node->visframe != tr.visCount) {
+		if (node->visCounts[tr.visIndex] != tr.visCounts[tr.visIndex]) {
 			return;
 		}
 
 		// if the bounding volume is outside the frustum, nothing
 		// inside can be visible OPTIMIZE: don't do this all the way to leafs?
 
-		if ( !r_nocull->integer ) {
-			int		r;
+		if ( !r_nocull->integer && planeBits ) {
+			int		i;
 
-			if ( planeBits & 1 ) {
-				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[0]);
-				if (r == 2) {
+			for ( i = 0; i < 4; i++ ) {
+				const cplane_t	*plane = &tr.viewParms.frustum[i];
+				const float		*n = plane->normal;
+				const float		*mins = node->mins, *maxs = node->maxs;
+
+				if ( !( planeBits & ( 1 << i ) ) ) {
+					continue;
+				}
+				// the corner furthest in front is behind it
+				if ( n[0] * ( n[0] < 0 ? mins : maxs )[0] + n[1] * ( n[1] < 0 ? mins : maxs )[1]
+					+ n[2] * ( n[2] < 0 ? mins : maxs )[2] < plane->dist ) {
 					return;						// culled
 				}
-				if ( r == 1 ) {
-					planeBits &= ~1;			// all descendants will also be in front
+				// all of it is in front
+				if ( n[0] * ( n[0] < 0 ? maxs : mins )[0] + n[1] * ( n[1] < 0 ? maxs : mins )[1]
+					+ n[2] * ( n[2] < 0 ? maxs : mins )[2] >= plane->dist ) {
+					planeBits &= ~( 1 << i );	// all descendants will also be in front
 				}
 			}
-
-			if ( planeBits & 2 ) {
-				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[1]);
-				if (r == 2) {
-					return;						// culled
-				}
-				if ( r == 1 ) {
-					planeBits &= ~2;			// all descendants will also be in front
-				}
-			}
-
-			if ( planeBits & 4 ) {
-				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[2]);
-				if (r == 2) {
-					return;						// culled
-				}
-				if ( r == 1 ) {
-					planeBits &= ~4;			// all descendants will also be in front
-				}
-			}
-
-			if ( planeBits & 8 ) {
-				r = BoxOnPlaneSide(node->mins, node->maxs, &tr.viewParms.frustum[3]);
-				if (r == 2) {
-					return;						// culled
-				}
-				if ( r == 1 ) {
-					planeBits &= ~8;			// all descendants will also be in front
-				}
-			}
-
 		}
 
 		if ( node->contents != -1 ) {
@@ -556,6 +534,15 @@ qboolean R_inPVS( const vec3_t p1, const vec3_t p2 ) {
 	return qtrue;
 }
 
+// the world or what is shown of it changed: mark everything again
+void R_ForgetLeaves( void ) {
+	int		i;
+
+	for ( i = 0; i < MAX_VISCOUNTS; i++ ) {
+		tr.visClusters[i] = -2;
+	}
+}
+
 /*
 ===============
 R_MarkLeaves
@@ -569,6 +556,7 @@ static void R_MarkLeaves (void) {
 	mnode_t	*leaf, *parent;
 	int		i;
 	int		cluster;
+	int		visCount;
 
 	// lockpvs lets designers walk around to determine the
 	// extent of the current pvs
@@ -584,9 +572,17 @@ static void R_MarkLeaves (void) {
 	// hasn't changed, we don't need to mark everything again
 
 	// if r_showcluster was just turned on, remark everything 
-	if ( tr.viewCluster == cluster && !tr.refdef.areamaskModified 
-		&& !r_showcluster->modified ) {
-		return;
+	// (by the mask itself, as split-screen players each have their own)
+	if ( r_showcluster->modified ) {
+		R_ForgetLeaves();
+	}
+	for ( i = 0; i < MAX_VISCOUNTS; i++ ) {
+		if ( tr.visClusters[i] == cluster
+			&& !memcmp( tr.visAreas[i], tr.refdef.areamask, sizeof( tr.visAreas[i] ) ) ) {
+			tr.visIndex = i;
+			tr.viewCluster = cluster;
+			return;
+		}
 	}
 
 	if ( r_showcluster->modified || r_showcluster->integer ) {
@@ -596,13 +592,16 @@ static void R_MarkLeaves (void) {
 		}
 	}
 
-	tr.visCount++;
+	tr.visIndex = ( tr.visIndex + 1 ) % MAX_VISCOUNTS;
+	visCount = ++tr.visCounts[tr.visIndex];
+	tr.visClusters[tr.visIndex] = cluster;
+	Com_Memcpy( tr.visAreas[tr.visIndex], tr.refdef.areamask, sizeof( tr.visAreas[0] ) );
 	tr.viewCluster = cluster;
 
 	if ( r_novis->integer || tr.viewCluster == -1 ) {
 		for (i=0 ; i<tr.world->numnodes ; i++) {
 			if (tr.world->nodes[i].contents != CONTENTS_SOLID) {
-				tr.world->nodes[i].visframe = tr.visCount;
+				tr.world->nodes[i].visCounts[tr.visIndex] = visCount;
 			}
 		}
 		return;
@@ -628,9 +627,9 @@ static void R_MarkLeaves (void) {
 
 		parent = leaf;
 		do {
-			if (parent->visframe == tr.visCount)
+			if (parent->visCounts[tr.visIndex] == visCount)
 				break;
-			parent->visframe = tr.visCount;
+			parent->visCounts[tr.visIndex] = visCount;
 			parent = parent->parent;
 		} while (parent);
 	}

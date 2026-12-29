@@ -385,6 +385,84 @@ void MenuField_Draw( menufield_s *f )
 }
 
 /*
+=================
+The Switch's on-screen keyboard
+
+The engine takes the highlighted box's text from cvars to start with, and
+leaves what was typed there (see cl_keys.c)
+=================
+*/
+static menufield_s	*keyboardField;
+
+// what the box takes of a character, or 0 for nothing
+static int MenuField_Filter( const menufield_s *m, int c )
+{
+	if ( ( m->generic.flags & QMF_UPPERCASE ) && Q_islower( c ) )
+		return c - ( 'a' - 'A' );
+	if ( ( m->generic.flags & QMF_LOWERCASE ) && Q_isupper( c ) )
+		return c + ( 'a' - 'A' );
+	if ( ( m->generic.flags & QMF_NUMBERSONLY ) && Q_isalpha( c ) )
+		return 0;
+	return ( c & 255 ) >= ' ' ? c : 0;
+}
+
+static void MenuField_SetText( menufield_s *m, const char *text )
+{
+	int		max, length, c;
+
+	max = m->field.maxchars;
+	if ( max <= 0 || max > MAX_EDIT_LINE - 1 )
+		max = MAX_EDIT_LINE - 1;
+	MField_Clear( &m->field );
+	for ( length = 0; *text && length < max; text++ )
+	{
+		c = MenuField_Filter( m, *text );
+		if ( c )
+			m->field.buffer[length++] = c;
+	}
+	m->field.buffer[length] = '\0';
+	m->field.cursor = length;
+	if ( length > m->field.widthInChars )
+		m->field.scroll = length - m->field.widthInChars;
+}
+
+// every frame, with the box that is highlighted if one is
+void MenuField_KeyboardFrame( menufield_s *m )
+{
+	char	text[MAX_EDIT_LINE];
+
+	if ( trap_Cvar_VariableValue( "nx_field_done" ) )
+	{
+		trap_Cvar_Set( "nx_field_done", "0" );
+		// it is for the one that was highlighted then
+		if ( keyboardField && keyboardField->generic.parent == uis.activemenu )
+		{
+			trap_Cvar_VariableStringBuffer( "nx_field", text, sizeof( text ) );
+			MenuField_SetText( keyboardField, text );
+		}
+	}
+
+	keyboardField = m;
+	trap_Cvar_SetValue( "nx_textfield", m != NULL );
+	trap_Cvar_Set( "nx_field", m ? m->field.buffer : "" );
+	if ( m )
+	{
+		trap_Cvar_SetValue( "nx_field_max", m->field.maxchars );
+		trap_Cvar_SetValue( "nx_field_numbers", ( m->generic.flags & QMF_NUMBERSONLY ) != 0 );
+	}
+}
+
+// qfalse: a real keyboard is being used, so the box only has to be highlighted
+qboolean MenuField_OpenKeyboard( menufield_s *m )
+{
+	if ( !trap_Cvar_VariableValue( "nx_osk" ) )
+		return qfalse;
+	MenuField_KeyboardFrame( m );
+	trap_Cmd_ExecuteText( EXEC_APPEND, "showosk\n" );
+	return qtrue;
+}
+
+/*
 ==================
 MenuField_Key
 ==================
@@ -403,8 +481,21 @@ sfxHandle_t MenuField_Key( menufield_s* m, int* key )
 		case K_JOY2:
 		case K_JOY3:
 		case K_JOY4:
+			if ( MenuField_OpenKeyboard( m ) )
+			{
+				*key = 0;
+				return (menu_in_sound);
+			}
 			// have enter go to next cursor point
 			*key = K_TAB;
+			break;
+
+		case K_MOUSE1:
+			if ( ( m->generic.flags & QMF_HASMOUSEFOCUS ) && MenuField_OpenKeyboard( m ) )
+			{
+				*key = 0;
+				return (menu_in_sound);
+			}
 			break;
 
 		case K_TAB:

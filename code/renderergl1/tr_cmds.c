@@ -20,6 +20,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 ===========================================================================
 */
 #include "tr_local.h"
+#include <setjmp.h>
 
 /*
 =====================
@@ -71,6 +72,189 @@ void R_PerformanceCounters( void ) {
 
 
 /*
+=============================================================================
+
+THE RENDER THREAD
+
+With r_smp a frame is drawn by another thread, on another CPU core, while this
+one works on the next. What it draws from is the frame's own backEndData, and
+things that only change here after waiting for it with R_WaitRenderThread. As
+OpenGL answers to one thread at a time, anything here that uses it calls
+R_SyncRenderThread first, which also takes OpenGL back.
+
+=============================================================================
+*/
+
+typedef enum {
+	JOB_DRAW,
+	JOB_LETGO,		// give OpenGL up
+	JOB_QUIT
+} renderJob_t;
+
+static struct {
+	qboolean	running;		// there is a thread
+	qboolean	broken;			// it can't be used here
+	qboolean	busy;			// with a job
+	qboolean	hasGL;			// OpenGL is the thread's at the moment
+	renderJob_t	job;
+	const void	*cmds;
+	qboolean	failed;			// it couldn't get OpenGL
+	int			waited;			// ms spent waiting for it this frame
+
+	// an error is raised, and text printed, by the main thread
+	jmp_buf		bail;
+	int			errorCode;
+	qboolean	error;
+	char		errorText[MAXPRINTMSG];
+	char		printText[MAXPRINTMSG];
+} smp;
+
+static refimport_t	real;		// ri without the two below
+
+static void QDECL R_Error( int code, const char *fmt, ... ) __attribute__ ((noreturn, format (printf, 2, 3)));
+static void QDECL R_Error( int code, const char *fmt, ... ) {
+	char	text[MAXPRINTMSG];
+	va_list	args;
+
+	va_start( args, fmt );
+	Q_vsnprintf( text, sizeof( text ), fmt, args );
+	va_end( args );
+
+	if ( GLimp_OnRenderThread() ) {
+		Q_strncpyz( smp.errorText, text, sizeof( smp.errorText ) );
+		smp.errorCode = code;
+		smp.error = qtrue;
+		longjmp( smp.bail, 1 );
+	}
+	real.Error( code, "%s", text );
+}
+
+static void QDECL R_Printf( int level, const char *fmt, ... ) __attribute__ ((format (printf, 2, 3)));
+static void QDECL R_Printf( int level, const char *fmt, ... ) {
+	char	text[MAXPRINTMSG];
+	va_list	args;
+
+	va_start( args, fmt );
+	Q_vsnprintf( text, sizeof( text ), fmt, args );
+	va_end( args );
+
+	if ( GLimp_OnRenderThread() ) {
+		if ( level != PRINT_DEVELOPER ) {
+			Q_strcat( smp.printText, sizeof( smp.printText ), text );
+		}
+		return;
+	}
+	real.Printf( level, "%s", text );
+}
+
+void R_HookImports( void ) {
+	real = ri;
+	ri.Error = R_Error;
+	ri.Printf = R_Printf;
+}
+
+// runs in the thread
+static void R_RenderThread( void ) {
+	while ( 1 ) {
+		GLimp_WaitForJob();
+
+		if ( smp.job == JOB_DRAW ) {
+			if ( !smp.hasGL ) {
+				smp.hasGL = GLimp_TakeContext( qtrue );
+			}
+			if ( !smp.hasGL ) {
+				smp.failed = qtrue;
+			} else if ( !setjmp( smp.bail ) ) {
+				RB_ExecuteRenderCommands( smp.cmds );
+			}
+		} else if ( smp.hasGL ) {
+			GLimp_TakeContext( qfalse );
+			smp.hasGL = qfalse;
+		}
+
+		if ( smp.job == JOB_QUIT ) {
+			return;
+		}
+		GLimp_JobDone();
+	}
+}
+
+static void R_GiveJob( renderJob_t job ) {
+	smp.job = job;
+	smp.busy = job != JOB_QUIT;
+	GLimp_GiveJob();
+}
+
+// until it has drawn what it was given
+void R_WaitRenderThread( void ) {
+	int		start;
+
+	if ( !smp.busy ) {
+		return;
+	}
+	start = ri.Milliseconds();
+	GLimp_WaitForDone();
+	smp.busy = qfalse;
+	smp.waited += ri.Milliseconds() - start;
+
+	if ( smp.printText[0] ) {
+		ri.Printf( PRINT_ALL, "%s", smp.printText );
+		smp.printText[0] = '\0';
+	}
+	if ( smp.error ) {
+		smp.error = qfalse;
+		ri.Error( smp.errorCode, "%s", smp.errorText );
+	}
+}
+
+// ...and OpenGL is this thread's again
+void R_SyncRenderThread( void ) {
+	R_WaitRenderThread();
+
+	if ( smp.hasGL ) {
+		R_GiveJob( JOB_LETGO );
+		R_WaitRenderThread();
+		GLimp_TakeContext( qtrue );
+	}
+}
+
+void R_StopRenderThread( void ) {
+	smp.error = qfalse;
+	R_SyncRenderThread();
+	if ( smp.running ) {
+		R_GiveJob( JOB_QUIT );
+		GLimp_StopRenderThread();
+		smp.running = qfalse;
+	}
+	smp.broken = qfalse;
+}
+
+// whether the frame that is ready can be drawn by the thread
+static qboolean R_UseRenderThread( void ) {
+	if ( !r_smp->integer || smp.broken || r_skipBackEnd->integer ) {
+		return qfalse;
+	}
+	// it is for frames with a lot in them, unless it's asked for
+	if ( tr.worldScenes < ( r_smp->integer > 1 ? 1 : 2 ) ) {
+		return qfalse;
+	}
+	// these need the rest of the game while drawing
+	if ( tr.mainThreadFrame || r_showImages->integer || r_measureOverdraw->integer
+		|| r_logFile->integer || r_anaglyphMode->integer || glConfig.stereoEnabled || GLimp_DisplayChanging() ) {
+		return qfalse;
+	}
+	if ( !smp.running ) {
+		if ( !GLimp_StartRenderThread( R_RenderThread ) ) {
+			ri.Printf( PRINT_ALL, "No thread for drawing: going on without\n" );
+			smp.broken = qtrue;
+			return qfalse;
+		}
+		smp.running = qtrue;
+	}
+	return qtrue;
+}
+
+/*
 ====================
 R_IssueRenderCommands
 ====================
@@ -109,6 +293,7 @@ void R_IssuePendingRenderCommands( void ) {
 	if ( !tr.registered ) {
 		return;
 	}
+	R_SyncRenderThread();
 	R_IssueRenderCommands( qfalse );
 }
 
@@ -120,6 +305,7 @@ make sure there is enough command space
 ============
 */
 void *R_GetCommandBufferReserved( int bytes, int reservedBytes ) {
+	static int			lastWarning = -5000;
 	renderCommandList_t	*cmdList;
 
 	cmdList = &backEndData->commands;
@@ -131,7 +317,11 @@ void *R_GetCommandBufferReserved( int bytes, int reservedBytes ) {
 			ri.Error( ERR_FATAL, "R_GetCommandBuffer: bad size %i", bytes );
 		}
 		// if we run out of room, just start dropping commands
-		ri.Printf( PRINT_WARNING, "Failed to allocate render command of size %d\n", bytes );
+		// (saying so for each of them would take longer than drawing them)
+		if ( ri.Milliseconds() - lastWarning > 5000 ) {
+			lastWarning = ri.Milliseconds();
+			ri.Printf( PRINT_WARNING, "Too much to draw in one frame\n" );
+		}
 		return NULL;
 	}
 
@@ -224,6 +414,9 @@ void RE_StretchPic ( float x, float y, float w, float h,
 	}
 	cmd->commandId = RC_STRETCH_PIC;
 	cmd->shader = R_GetShaderByHandle( hShader );
+	if ( cmd->shader->playsVideo ) {
+		tr.mainThreadFrame = qtrue;
+	}
 	cmd->x = x;
 	cmd->y = y;
 	cmd->w = w;
@@ -293,8 +486,6 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	if ( !tr.registered ) {
 		return;
 	}
-	glState.finishCalled = qfalse;
-
 	tr.frameCount++;
 	tr.frameSceneNum = 0;
 
@@ -462,6 +653,7 @@ Returns the number of msec spent in the back end
 */
 void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	swapBuffersCommand_t	*cmd;
+	int						backEndTime;
 
 	if ( !tr.registered ) {
 		return;
@@ -471,19 +663,51 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 		return;
 	}
 	cmd->commandId = RC_SWAP_BUFFERS;
+	cmd->paced = ri.CL_FramesPaced();
 
-	R_IssueRenderCommands( qtrue );
+	if ( R_UseRenderThread() ) {
+		renderCommandList_t	*cmdList = &backEndData->commands;
 
+		// it may still be on the last frame
+		R_WaitRenderThread();
+		if ( smp.failed ) {
+			ri.Printf( PRINT_ALL, "The thread for drawing couldn't use OpenGL: going on without\n" );
+			smp.failed = qfalse;
+			smp.broken = qtrue;
+			GLimp_TakeContext( qtrue );
+		}
+		backEndTime = backEnd.pc.msec;
+		R_PerformanceCounters();
+
+		if ( !smp.broken ) {
+			if ( !smp.hasGL ) {
+				GLimp_TakeContext( qfalse );
+			}
+			*(int *)(cmdList->cmds + cmdList->used) = RC_END_OF_LIST;
+			smp.cmds = cmdList->cmds;
+			R_GiveJob( JOB_DRAW );
+		} else {
+			R_IssueRenderCommands( qfalse );
+		}
+	} else {
+		R_SyncRenderThread();
+		R_IssueRenderCommands( qtrue );
+		backEndTime = backEnd.pc.msec;
+		backEnd.pc.msec = 0;
+	}
+
+	backEndData = backEndBuffers[ backEndData == backEndBuffers[0] ];
 	R_InitNextFrame();
+	tr.worldScenes = 0;
+	tr.mainThreadFrame = qfalse;
 
 	if ( frontEndMsec ) {
 		*frontEndMsec = tr.frontEndMsec;
 	}
 	tr.frontEndMsec = 0;
 	if ( backEndMsec ) {
-		*backEndMsec = backEnd.pc.msec;
+		*backEndMsec = backEndTime;
 	}
-	backEnd.pc.msec = 0;
 }
 
 /*
@@ -506,6 +730,7 @@ void RE_TakeVideoFrame( int width, int height,
 	}
 
 	cmd->commandId = RC_VIDEOFRAME;
+	tr.mainThreadFrame = qtrue;
 
 	cmd->width = width;
 	cmd->height = height;

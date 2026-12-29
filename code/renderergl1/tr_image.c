@@ -617,8 +617,6 @@ static void Upload32( unsigned *data,
 		scaled_height >>= 1;
 	}
 
-	scaledBuffer = ri.Hunk_AllocateTempMemory( sizeof( unsigned ) * scaled_width * scaled_height );
-
 	//
 	// scan the texture for each channel's max values
 	// and verify if the alpha channel is being used or not
@@ -750,6 +748,7 @@ static void Upload32( unsigned *data,
 
 			goto done;
 		}
+		scaledBuffer = ri.Hunk_AllocateTempMemory( sizeof( unsigned ) * scaled_width * scaled_height );
 		Com_Memcpy (scaledBuffer, data, width*height*4);
 	}
 	else
@@ -766,6 +765,7 @@ static void Upload32( unsigned *data,
 				height = 1;
 			}
 		}
+		scaledBuffer = ri.Hunk_AllocateTempMemory( sizeof( unsigned ) * scaled_width * scaled_height );
 		Com_Memcpy( scaledBuffer, data, width * height * 4 );
 	}
 
@@ -853,6 +853,8 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height,
 	if ( tr.numImages == MAX_DRAWIMAGES ) {
 		ri.Error( ERR_DROP, "R_CreateImage: MAX_DRAWIMAGES hit");
 	}
+
+	R_SyncRenderThread();
 
 	image = tr.images[tr.numImages] = ri.Hunk_Alloc( sizeof( image_t ), h_low );
 	qglGenTextures(1, &image->texnum);
@@ -1064,6 +1066,19 @@ image_t	*R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags )
 }
 
 
+/*
+==================
+RE_RegisterPicture
+==================
+*/
+qhandle_t RE_RegisterPicture( const char *name, byte *pic, int width, int height )
+{
+	R_IssuePendingRenderCommands();
+	R_CreateImage( name, pic, width, height, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
+	return RE_RegisterShaderNoMip( name );
+}
+
+
 #ifdef __SWITCH__	// split screen cursors
 /*
 ==================
@@ -1079,8 +1094,8 @@ qhandle_t RE_RegisterTintedShader( const char *image, const char *name, const by
 	byte		*pic;
 	int			width, height, size, i, j, level, brightest = 1;
 	qboolean	solid = qtrue;
+	qhandle_t	shader;
 
-	R_IssuePendingRenderCommands();
 	R_LoadImage( image, &pic, &width, &height );
 	if ( !pic ) {
 		return 0;
@@ -1107,9 +1122,9 @@ qhandle_t RE_RegisterTintedShader( const char *image, const char *name, const by
 		}
 	}
 
-	R_CreateImage( name, pic, width, height, IMGTYPE_COLORALPHA, IMGFLAG_CLAMPTOEDGE, 0 );
+	shader = RE_RegisterPicture( name, pic, width, height );
 	ri.Free( pic );
-	return RE_RegisterShaderNoMip( name );
+	return shader;
 }
 #endif
 

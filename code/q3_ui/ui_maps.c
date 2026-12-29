@@ -55,6 +55,7 @@ what both sets of menus have.
 #define ID_CELL			20		// to 31
 #define ID_PREVPIC		32
 #define ID_NEXTPIC		33
+#define ID_TYPE			34
 
 #define SEARCH_DELAY	800
 #define MAX_PICTURES	900		// the renderer only holds so many images
@@ -69,11 +70,15 @@ static vec4_t	mapWhiteColor	= { 1.0f, 1.0f, 1.0f, 1.0f };
 static vec4_t	mapBlackColor	= { 0.0f, 0.0f, 0.0f, 1.0f };
 
 static const char *sort_items[] = { "Date added", "Rating", "Featured", NULL };
+// in the order of TYPES in misc/switch/map-index/build_map_index.py
+static const char *type_items[] = { "All", "Free For All", "Tournament", "Team Deathmatch", "Capture the Flag",
+	"Team Arena", "CPMA", "Rocket Arena 3", NULL };
 static const char *order_items[] = { "Descending", "Ascending", NULL };
 
 typedef struct {
 	menuframework_s	menu;
 	menutext_s		banner;
+	menulist_s		type;
 	menulist_s		sort;
 	menulist_s		order;
 	menufield_s		search;
@@ -729,16 +734,19 @@ static void Maps_Request( void ) {
 	if( s_maps.installedView ) {
 		trap_Cmd_ExecuteText( EXEC_APPEND, va( "maps_installed %d\n", s_maps.page ) );
 	} else if( s_maps.sent[0] ) {
-		trap_Cmd_ExecuteText( EXEC_APPEND, va( "maps_search \"%s\" %d\n", s_maps.sent, s_maps.page ) );
+		trap_Cmd_ExecuteText( EXEC_APPEND, va( "maps_search \"%s\" %d %d\n", s_maps.sent, s_maps.page,
+			s_maps.type.curvalue ) );
 	} else {
-		trap_Cmd_ExecuteText( EXEC_APPEND, va( "maps_list %d %d %d\n",
-			s_maps.sort.curvalue, s_maps.order.curvalue, s_maps.page ) );
+		trap_Cmd_ExecuteText( EXEC_APPEND, va( "maps_list %d %d %d %d\n",
+			s_maps.sort.curvalue, s_maps.order.curvalue, s_maps.page, s_maps.type.curvalue ) );
 	}
 }
 
 static void Maps_Close( void ) {
 	trap_Cmd_ExecuteText( EXEC_APPEND, "maps_close\n" );
 	UI_PopMenu();
+	// leave "get maps" highlighted, wherever the pointer happens to rest
+	uis.firstdraw = qfalse;
 	if( installed ) {
 		installed = qfalse;
 		StartServer_Rescan();
@@ -758,13 +766,14 @@ static void Maps_Search( void ) {
 
 // between LvL's maps and the ones on the SD card
 static void Maps_ShowInstalled( qboolean on ) {
-	menucommon_s	*hide[3];
+	menucommon_s	*hide[4];
 	int				i;
 
 	hide[0] = &s_maps.sort.generic;
 	hide[1] = &s_maps.order.generic;
 	hide[2] = &s_maps.search.generic;
-	for( i = 0; i < 3; i++ ) {
+	hide[3] = &s_maps.type.generic;
+	for( i = 0; i < 4; i++ ) {
 		if( on ) {
 			hide[i]->flags |= QMF_HIDDEN|QMF_INACTIVE;
 		} else {
@@ -829,6 +838,13 @@ static void Maps_Event( void *ptr, int event ) {
 		MField_Clear( &s_maps.search.field );
 		s_maps.typed[0] = s_maps.sent[0] = 0;
 		s_maps.typedTime = 0;
+		s_maps.page = 0;
+		s_maps.total = 0;
+		Maps_Request();
+		break;
+
+	case ID_TYPE:
+		// within the search too, if there is one
 		s_maps.page = 0;
 		s_maps.total = 0;
 		Maps_Request();
@@ -949,7 +965,7 @@ static void Maps_Draw( void ) {
 	}
 	if( s_maps.focusGrid && s_maps.slots[0][0] ) {
 		s_maps.focusGrid = qfalse;
-		if( Menu_ItemAtCursor( &s_maps.menu ) == &s_maps.sort
+		if( Menu_ItemAtCursor( &s_maps.menu ) == &s_maps.type
 			|| Menu_ItemAtCursor( &s_maps.menu ) == &s_maps.toggle ) {
 			Menu_SetCursorToItem( &s_maps.menu, &s_maps.cells[0] );
 		}
@@ -978,15 +994,12 @@ static sfxHandle_t Maps_Key( int key ) {
 		return menu_out_sound;
 	}
 
-	// A or a tap on the search box: search what is typed, or else type
+	// A or a tap on the search box types, or searches at once with a real keyboard
 	if( onSearch && ( key == K_ENTER || key == K_KP_ENTER || ( key == K_MOUSE1
 		&& uis.cursorx >= s_maps.search.generic.left && uis.cursorx <= s_maps.search.generic.right
 		&& uis.cursory >= s_maps.search.generic.top && uis.cursory <= s_maps.search.generic.bottom ) ) ) {
-		if( Q_stricmp( s_maps.typed, s_maps.sent ) ) {
+		if( !MenuField_OpenKeyboard( &s_maps.search ) && Q_stricmp( s_maps.typed, s_maps.sent ) ) {
 			Maps_Search();
-		} else {
-			MField_Clear( &s_maps.search.field );
-			trap_Cmd_ExecuteText( EXEC_APPEND, "maps_keyboard\n" );
 		}
 		return menu_move_sound;
 	}
@@ -1044,6 +1057,15 @@ static void Maps_MenuInit( void ) {
 	s_maps.banner.color			= color_white;
 	s_maps.banner.style			= UI_CENTER;
 
+	s_maps.type.generic.type		= MTYPE_SPINCONTROL;
+	s_maps.type.generic.name		= "Game Type:";
+	s_maps.type.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_maps.type.generic.id			= ID_TYPE;
+	s_maps.type.generic.callback	= Maps_Event;
+	s_maps.type.generic.x			= 96;
+	s_maps.type.generic.y			= 24;
+	s_maps.type.itemnames			= type_items;
+
 	s_maps.sort.generic.type		= MTYPE_SPINCONTROL;
 	s_maps.sort.generic.name		= "Sort:";
 	s_maps.sort.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -1071,6 +1093,7 @@ static void Maps_MenuInit( void ) {
 	s_maps.search.field.maxchars	= 28;
 
 	Menu_AddItem( &s_maps.menu, &s_maps.banner );
+	Menu_AddItem( &s_maps.menu, &s_maps.type );
 	Menu_AddItem( &s_maps.menu, &s_maps.sort );
 	Menu_AddItem( &s_maps.menu, &s_maps.order );
 	Menu_AddItem( &s_maps.menu, &s_maps.search );

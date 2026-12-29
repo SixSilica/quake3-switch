@@ -228,7 +228,7 @@ static void RB_SurfaceTriangles( srfTriangles_t *srf ) {
 	int			dlightBits;
 	qboolean	needsNormal;
 
-	dlightBits = srf->dlightBits;
+	dlightBits = backEnd.dlightBits;
 	tess.dlightBits |= dlightBits;
 
 	RB_CHECKOVERFLOW( srf->numVerts, srf->numIndexes );
@@ -785,7 +785,7 @@ static void RB_SurfaceFace( srfSurfaceFace_t *surf ) {
 
 	RB_CHECKOVERFLOW( surf->numPoints, surf->numIndices );
 
-	dlightBits = surf->dlightBits;
+	dlightBits = backEnd.dlightBits;
 	tess.dlightBits |= dlightBits;
 
 	indices = ( unsigned * ) ( ( ( char  * ) surf ) + surf->ofsIndices );
@@ -849,7 +849,7 @@ static float	LodErrorForVolume( vec3_t local, float radius ) {
 		d = 1;
 	}
 
-	return r_lodCurveError->value / d;
+	return r_lodCurveError->value / ( d * R_DetailScale( &backEnd.viewParms, backEnd.refdef.rdflags ) );
 }
 
 /*
@@ -877,7 +877,7 @@ static void RB_SurfaceGrid( srfGridMesh_t *cv ) {
 	int		*vDlightBits;
 	qboolean	needsNormal;
 
-	dlightBits = cv->dlightBits;
+	dlightBits = backEnd.dlightBits;
 	tess.dlightBits |= dlightBits;
 
 	// determine the allowable discrepance

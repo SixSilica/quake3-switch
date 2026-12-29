@@ -71,6 +71,8 @@ void R_RemapShader(const char *shaderName, const char *newShaderName, const char
 	shader_t	*sh, *sh2;
 	qhandle_t	h;
 
+	R_WaitRenderThread();
+
 	sh = R_FindShaderByName( shaderName );
 	if (sh == NULL || sh == tr.defaultShader) {
 		h = RE_RegisterShaderLightMap(shaderName, 0);
@@ -100,6 +102,7 @@ void R_RemapShader(const char *shaderName, const char *newShaderName, const char
 		if (Q_stricmp(sh->name, strippedName) == 0) {
 			if (sh != sh2) {
 				sh->remappedShader = sh2;
+				sh->playsVideo |= sh2->playsVideo;
 			} else {
 				sh->remappedShader = NULL;
 			}
@@ -742,6 +745,7 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 			stage->bundle[0].videoMapHandle = ri.CIN_PlayCinematic( token, 0, 0, 256, 256, (CIN_loop | CIN_silent | CIN_shader));
 			if (stage->bundle[0].videoMapHandle != -1) {
 				stage->bundle[0].isVideoMap = qtrue;
+				shader.playsVideo = qtrue;
 				stage->bundle[0].image[0] = tr.scratchImage[stage->bundle[0].videoMapHandle];
 			} else {
 				ri.Printf( PRINT_WARNING, "WARNING: could not load '%s' for 'videoMap' keyword in shader '%s'\n", token, shader.name );
@@ -2180,12 +2184,16 @@ InitShader
 static void InitShader( const char *name, int lightmapIndex ) {
 	int i;
 
+	// making one moves the others about in the list the render thread uses
+	R_WaitRenderThread();
+
 	// clear the global shader
 	Com_Memset( &shader, 0, sizeof( shader ) );
 	Com_Memset( &stages, 0, sizeof( stages ) );
 
 	Q_strncpyz( shader.name, name, sizeof( shader.name ) );
 	shader.lightmapIndex = lightmapIndex;
+	shader.lightmapWanted = lightmapIndex;
 
 	for ( i = 0 ; i < MAX_SHADER_STAGES ; i++ ) {
 		stages[i].bundle[0].texMods = texMods[i];
@@ -2278,6 +2286,11 @@ static shader_t *FinishShader( void ) {
 			if ( pStage->bundle[0].tcGen == TCGEN_BAD ) {
 				pStage->bundle[0].tcGen = TCGEN_TEXTURE;
 			}
+		}
+		// a sheet of lightmaps only works for plain lighting
+		if ( pStage->bundle[0].isLightmap != ( pStage->bundle[0].tcGen == TCGEN_LIGHTMAP )
+			|| ( pStage->bundle[0].isLightmap && pStage->bundle[0].numTexMods ) ) {
+			shader.ownLightmap = qtrue;
 		}
 
 
@@ -2542,7 +2555,7 @@ shader_t *R_FindShader( const char *name, int lightmapIndex, qboolean mipRawImag
 		// then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
 		// have to check all default shaders otherwise for every call to R_FindShader
 		// with that same strippedName a new default shader is created.
-		if ( (sh->lightmapIndex == lightmapIndex || sh->defaultShader) &&
+		if ( (sh->lightmapWanted == lightmapIndex || sh->defaultShader) &&
 		     !Q_stricmp(sh->name, strippedName)) {
 			// match found
 			return sh;
@@ -2679,7 +2692,7 @@ qhandle_t RE_RegisterShaderFromImage(const char *name, int lightmapIndex, image_
 		// then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
 		// have to check all default shaders otherwise for every call to R_FindShader
 		// with that same strippedName a new default shader is created.
-		if ( (sh->lightmapIndex == lightmapIndex || sh->defaultShader) &&
+		if ( (sh->lightmapWanted == lightmapIndex || sh->defaultShader) &&
 			// index by name
 			!Q_stricmp(sh->name, name)) {
 			// match found

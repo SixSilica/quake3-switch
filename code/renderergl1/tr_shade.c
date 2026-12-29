@@ -167,13 +167,21 @@ void R_DrawElements( int numIndexes, const glIndex_t *indexes ) {
 
 	// default is to use triangles if compiled vertex arrays are present
 	if ( primitives == 0 ) {
-		if ( qglLockArraysEXT ) {
+		if ( qglLockArraysEXT || qglDrawRangeElements ) {
 			primitives = 2;
 		} else {
 			primitives = 1;
 		}
 	}
 
+
+	if ( primitives == 2 && qglDrawRangeElements && tess.numVertexes ) {
+		qglDrawRangeElements( GL_TRIANGLES, 0, tess.numVertexes - 1,
+						numIndexes,
+						GL_INDEX_TYPE,
+						indexes );
+		return;
+	}
 
 	if ( primitives == 2 ) {
 		qglDrawElements( GL_TRIANGLES, 

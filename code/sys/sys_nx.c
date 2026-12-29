@@ -23,6 +23,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../qcommon/q_shared.h"
 #include "../qcommon/qcommon.h"
 #include "sys_local.h"
+#include "../qcommon/vm_local.h"
 
 #include <switch.h>
 #include <signal.h>
@@ -111,7 +112,6 @@ unsigned long sys_timeBase = 0;
      0x7fffffff ms - ~24 days
    although timeval:tv_usec is an int, I'm not sure wether it is actually used as an unsigned int
      (which would affect the wrap period) */
-int curtime;
 int Sys_Milliseconds (void)
 {
 	struct timeval tp;
@@ -124,9 +124,8 @@ int Sys_Milliseconds (void)
 		return tp.tv_usec/1000;
 	}
 
-	curtime = (tp.tv_sec - sys_timeBase)*1000 + tp.tv_usec/1000;
-
-	return curtime;
+	// (the render thread asks too)
+	return (tp.tv_sec - sys_timeBase)*1000 + tp.tv_usec/1000;
 }
 
 /*
@@ -600,6 +599,94 @@ void Sys_SetFloatEnv(void)
 
 /*
 ==============
+Sys_MoveToOwnCore, Sys_MoveBack
+
+New threads, such as the one mixing sound, start on the same CPU core as this
+one while two others do nothing. Moving the game to one of those leaves this
+core to them.
+==============
+*/
+static int firstCore = -1;
+static u64 firstCores;
+
+static void Sys_MoveToOwnCore( void )
+{
+	u64 allowed = 0;
+	s32 ideal;
+	int core;
+	const int now = svcGetCurrentProcessorNumber( );
+
+	if ( R_FAILED( svcGetThreadCoreMask( &ideal, &firstCores, CUR_THREAD_HANDLE ) )
+		|| R_FAILED( svcGetInfo( &allowed, InfoType_CoreMask, CUR_PROCESS_HANDLE, 0 ) ) ) {
+		return;
+	}
+
+	// core 3 is the system's
+	for ( core = 0; core < 3; core++ ) {
+		if ( core != now && ( allowed & BIT( core ) )
+			&& R_SUCCEEDED( svcSetThreadCoreMask( CUR_THREAD_HANDLE, core, BIT( core ) ) ) ) {
+			firstCore = now;
+			return;
+		}
+	}
+}
+
+// the homebrew menu carries on in this thread
+static void Sys_MoveBack( void )
+{
+	if ( firstCore >= 0 ) {
+		svcSetThreadCoreMask( CUR_THREAD_HANDLE, firstCore, firstCores );
+		firstCore = -1;
+	}
+}
+
+/*
+==============
+Sys_WaitForScreen
+
+Waits for the screen to be updated. If it already was since the last time, as
+after a slow frame, this doesn't wait at all
+==============
+*/
+static ViDisplay screen;
+static Event screenUpdated;
+static int screenState = 0;		// 1 = there to wait for, -1 = not
+
+void Sys_WaitForScreen( void )
+{
+	static u64 last = 0;
+	static int missed = 0;
+	const u64 frame = 1000000000ull / 60;
+	u64 now;
+
+	if ( !screenState ) {
+		screenState = ( R_SUCCEEDED( viOpenDefaultDisplay( &screen ) )
+			&& R_SUCCEEDED( viGetDisplayVsyncEvent( &screen, &screenUpdated ) ) ) ? 1 : -1;
+	}
+	if ( screenState > 0 ) {
+		if ( R_SUCCEEDED( eventWait( &screenUpdated, 3 * frame ) ) ) {
+			missed = 0;
+			return;
+		}
+		// (one can be missed when the Switch goes to sleep)
+		if ( ++missed > 3 ) {
+			eventClose( &screenUpdated );
+			screenState = -1;
+		}
+	}
+
+	// 60 a second by the clock is the next best
+	now = armTicksToNs( armGetSystemTick( ) );
+	if ( now - last < frame ) {
+		svcSleepThread( last + frame - now );
+		last += frame;
+	} else {
+		last = now;
+	}
+}
+
+/*
+==============
 Sys_PlatformInit
 
 Unix specific initialisation
@@ -607,6 +694,7 @@ Unix specific initialisation
 */
 void Sys_PlatformInit( void )
 {
+	Sys_MoveToOwnCore( );
 	appletLockExit( );
 	socketInitializeDefault();
 #ifdef USE_CURL
@@ -634,8 +722,16 @@ void Sys_PlatformExit( void )
 	// leaving that open crashes the Switch on exit
 	curl_global_cleanup();
 #endif
+#ifndef NO_VM_COMPILED
+	VM_FreeAllCode( );
+#endif
+	if ( screenState > 0 ) {
+		eventClose( &screenUpdated );
+		screenState = 0;
+	}
 	socketExit();
 	appletUnlockExit( );
+	Sys_MoveBack( );
 }
 
 /*

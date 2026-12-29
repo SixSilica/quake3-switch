@@ -332,6 +332,7 @@ typedef struct {
 	int			frametime;			// msec since last frame
 
 	int			realtime;			// ignores pause
+	int			pacedTime;			// how long this frame waited for the screen (CL_PaceFrame)
 	int			realFrametime;		// ignoring pause, so console always works
 
 	int			numlocalservers;
@@ -501,6 +502,8 @@ qboolean CL_CheckPaused(void);
 //
 // cl_input
 //
+#define		LOCAL_PLAYERS	4		// who can play on one screen
+
 // cl_nxsplit.c
 #ifdef __SWITCH__	// split screen
 void		CL_Split_Init( void );
@@ -530,6 +533,9 @@ void		CL_Cursor_Stick( int player, int dx, int dy );
 void		CL_Cursor_Centre( int player );
 void		CL_Cursor_Press( int player, qboolean click );
 void		CL_Cursor_Navigated( int player );
+qboolean	CL_Cursor_OwnHighlight( int player );
+void		CL_Cursor_PlayerKey( int player, int key );
+void		CL_Cursor_Show( int player, qboolean show );
 void		CL_Cursor_KeyEvent( int key, qboolean down );
 void		CL_Cursor_MouseEvent( void );
 qhandle_t	CL_Cursor_AimShader( int player );
@@ -537,7 +543,6 @@ qhandle_t	CL_Cursor_AimShader( int player );
 //
 // cl_nxlocal.c: players 2 to 4 in a match
 //
-#define		LOCAL_PLAYERS	4
 typedef struct { void *data; int size; } clState_t;	// one variable of a player's
 
 void		CL_Local_Init( void );
@@ -560,13 +565,24 @@ void		CL_Local_KeepCvar( int player, const char *name, const char *value );
 qboolean	CL_Local_DrawViews( stereoFrame_t stereo );
 void		CL_Local_Refdef( refdef_t *fd );
 float		CL_Local_ViewScale( void );
+// with player 1 in the menu the game still goes on for the others
+#define		CL_IsPaused()	( cl_paused->integer && CL_Local_Current() == 1 )
 void		CL_Local_ScreenPic( float x, float y, float w, float h, qhandle_t shader );
 void		CL_Local_Unmap( float *x, float *y );
 void		CL_Local_Listener( int entityNum, const vec3_t origin, vec3_t axis[3] );
 void		CL_Local_ConsoleCommand( const char *text );
 void		CL_Local_ConfigChanged( void );
 qboolean	CL_Local_Heard( const vec_t *origin, int entityNum, int sfx );
-qboolean	CL_Local_MenuCommand( const char *text );
+qboolean	CL_Local_Shared( void );
+void		CL_Local_KeepSettings( int player );
+void		CL_Local_Touched( int player );
+void		CL_Local_SwapBinds( int player );
+qboolean	CL_Local_Allowed( const char *command );
+void		CL_Local_BeginMenu( void );
+void		CL_Local_EndMenu( void );
+int			Key_SwapCatcher( int catcher );
+void		Key_SwapBindings( char **bindings );
+intptr_t	CL_UISystemCalls( intptr_t *args );
 void		CL_Local_Scores( void );
 
 // for the other players' turns
@@ -578,7 +594,6 @@ extern	cvar_t	*cl_timeout;
 void		SCR_DrawPlayerOverlays( void );
 void		SCR_ShowToastInfo( const char *text );
 float		SCR_DrawToastString( const char *s, float x, float y, float w, float h, const vec4_t color );
-int			CL_Local_MenuOwner( void );
 
 // cl_nxsplit.c: the settings that are a player's own
 int			CL_Split_NumCvars( void );
@@ -587,10 +602,10 @@ cvar_t		*CL_Split_Cvar( int i );
 void		CL_Split_Load( int player, char **values, char **binds );
 void		CL_Split_Save( int player, char **values, char **binds );
 int			CL_Split_Editing( void );
+void		CL_Split_ListPlayers( void );
 
 // the parts of the client that are a player's own
 const clState_t	*CL_Input_State( int *count );
-const clState_t	*CL_CGame_State( int *count );
 const clState_t	*IN_Gyro_State( int *count );	// sdl_input_nx.c
 void		CL_Input_ExtraCommand( void );
 int			CL_Input_FrameMsec( void );
@@ -605,8 +620,48 @@ typedef struct {
 } inPad_t;
 
 qboolean	IN_LocalPad( int pad, inPad_t *out );
+
+//
+// cl_nxpause.c: a pause menu for each of players 2 to 4
+//
+qboolean	CL_Pause_IsOpen( int player );
+void		CL_Pause_Open( int player, const inPad_t *in );
+void		CL_Pause_Close( int player );
+void		CL_Pause_Reset( int player );
+void		CL_Pause_Input( int player, const inPad_t *in );
+void		CL_Pause_AfterTurn( int player );
+void		CL_Pause_Move( int player, int dx, int dy );
+void		CL_Pause_Draw( int player, float x, float y, float w, float h );
+
+//
+// cl_nxpage.c: their Split-Screen page, from there
+//
+qboolean	CL_Page_Open( int player );
+qboolean	CL_Page_IsOpen( int player );
+qboolean	CL_Page_AnyOpen( void );
+qboolean	CL_Page_Running( void );
+void		CL_Page_Forget( int player );
+void		CL_Page_Shutdown( void );
+void		CL_Page_Leave( void );
+qboolean	CL_Page_Input( int player, const inPad_t *in, qboolean *togglePointer );
+void		CL_Page_Move( int player, int dx, int dy );
+void		CL_Page_Draw( int player );
+
+// cl_nxmenu.c
+int			CL_NxMenu_NumPages( void );
+const char	*CL_NxMenu_PageName( int page );
+int			CL_NxMenu_NumRows( int page );
+qboolean	CL_NxMenu_IsSlider( int page, int n );
+void		CL_NxMenu_Change( int page, int n, int dir );
+void		CL_NxMenu_Activate( int page, int n );
+void		CL_NxMenu_Reset( int page, int n );
+void		CL_NxMenu_SetFraction( int page, int n, float f );
+void		CL_NxMenu_RowInfo( int page, int n, const char **label, const char **value, float *fraction );
 void		IN_LocalGyro( int pad );
 qboolean	IN_BindAxis( const char *bind, int *axis, int *sign );
+#endif
+#ifndef CL_IsPaused
+#define		CL_IsPaused()	( cl_paused->integer )
 #endif
 
 #ifdef __SWITCH__	// mod menus
@@ -758,6 +813,7 @@ void CL_SaveConsoleHistory( void );
 // cl_scrn.c
 //
 void	SCR_Init (void);
+void	SCR_MakeCircles( void );
 void	SCR_UpdateScreen (void);
 
 void	SCR_DebugGraph (float value);
@@ -767,6 +823,7 @@ int		SCR_GetBigStringWidth( const char *str );	// returns in virtual 640x480 coo
 void	SCR_AdjustFrom640( float *x, float *y, float *w, float *h );
 const char	*CL_AimAssistInfo( void );				// what aim assist is doing, for its test readout
 void	SCR_ShowToastState( const char *label, qboolean enabled );	// big text at the top of the screen: "<label> Enabled" or "<label> Disabled"
+void	SCR_DrawToast( int player, float left, float top, float width, float height );
 void	SCR_ShowToastError( const char *text );					// the same, all in red
 void	SCR_FillRect( float x, float y, float width, float height, 
 					 const float *color );

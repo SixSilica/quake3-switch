@@ -43,8 +43,15 @@ int		vm_debugLevel;
 // used by Com_Error to get rid of running vm's before longjmp
 static int forced_unload;
 
+#ifdef __aarch64__
+// compiled code masks an address, then can add a small offset to it
+#define	VM_DATA_GUARD	1024
+#else
+#define	VM_DATA_GUARD	4
+#endif
+
 #ifdef __SWITCH__	// split screen
-#define	MAX_VM		6		// and a cgame for each extra player
+#define	MAX_VM		9		// and a cgame and a ui for each extra player
 #else
 #define	MAX_VM		3
 #endif
@@ -466,14 +473,14 @@ vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc, qboolean unpure)
 	{
 		// allocate zero filled space for initialized and uninitialized data
 		// leave some space beyond data mask so we can secure all mask operations
-		vm->dataAlloc = dataLength + 4;
+		vm->dataAlloc = dataLength + VM_DATA_GUARD;
 		vm->dataBase = Hunk_Alloc(vm->dataAlloc, h_high);
 		vm->dataMask = dataLength - 1;
 	}
 	else
 	{
 		// clear the data, but make sure we're not clearing more than allocated
-		if(vm->dataAlloc != dataLength + 4)
+		if(vm->dataAlloc != dataLength + VM_DATA_GUARD)
 		{
 			VM_Free(vm);
 			FS_FreeFile(header.v);
@@ -684,6 +691,10 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 
 	// allocate space for the jump targets, which will be filled in by the compile/prep functions
 	vm->instructionCount = header->instructionCount;
+#if defined(__aarch64__) && !defined(NO_VM_COMPILED)
+	// compiled code brings its own
+	if(interpret == VMI_BYTECODE)
+#endif
 	vm->instructionPointers = Hunk_Alloc(vm->instructionCount * sizeof(*vm->instructionPointers), h_high);
 
 	// copy or compile the instructions
@@ -706,6 +717,10 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 	// VM_Compile may have reset vm->compiled if compilation failed
 	if (!vm->compiled)
 	{
+#if defined(__aarch64__) && !defined(NO_VM_COMPILED)
+		if(!vm->instructionPointers)
+			vm->instructionPointers = Hunk_Alloc(vm->instructionCount * sizeof(*vm->instructionPointers), h_high);
+#endif
 		VM_PrepareInterpreter( vm, header );
 	}
 

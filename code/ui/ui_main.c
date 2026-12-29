@@ -5271,6 +5271,10 @@ UI_KeyEvent
 */
 void _UI_KeyEvent( int key, qboolean down ) {
 
+	if (UI_NX_SplitKeyEvent( key, down )) {
+		return;
+	}
+
   if (Menu_Count() > 0) {
     menuDef_t *menu = Menu_GetFocused();
 		if (menu) {
@@ -5307,6 +5311,10 @@ UI_MouseEvent
 void _UI_MouseEvent( int dx, int dy )
 {
 	int bias;
+
+	if (UI_NX_SplitMouseEvent( uiInfo.uiDC.cursorx + dx, uiInfo.uiDC.cursory + dy )) {
+		return;
+	}
 
 	// convert X bias to 640 coords
 	bias = uiInfo.uiDC.bias / uiInfo.uiDC.xscale;

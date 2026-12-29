@@ -32,9 +32,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 // ui_nx.c: the Switch settings screens and controller handling
 void UI_NX_AddMenus( void );
+void UI_NX_PlayerPage( int player );
+void _UI_KeyEvent( int key, qboolean down );
 qboolean UI_NX_MenuScript( const char *name, char **args );
 qboolean UI_NX_KeyEvent( menuDef_t *menu, int *key );
 void UI_NX_KeyDone( void );
+qboolean UI_NX_SplitKeyEvent( int key, qboolean down );
+qboolean UI_NX_SplitMouseEvent( int x, int y );
 void UI_NX_Frame( void );
 void UI_NX_LoadSliders( void );
 void UI_NX_Draw( void );

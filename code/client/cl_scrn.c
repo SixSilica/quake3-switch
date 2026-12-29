@@ -30,6 +30,7 @@ cvar_t		*cl_debuggraph;
 cvar_t		*cl_graphheight;
 cvar_t		*cl_graphscale;
 cvar_t		*cl_graphshift;
+static cvar_t	*cl_showTimes;
 
 /*
 ================
@@ -343,18 +344,33 @@ characters are 20 pixels high at 720p and always square.
 #define TOAST_MS		2000
 #define TOAST_FADE_MS	500
 
-static struct {
+typedef struct {
 	char	text[2][64];
 	vec4_t	color[2];
 	int		endTime;
-} scr_toast;
+} toast_t;
 
-static void SCR_SetToast( const char *text1, const vec4_t color1, const char *text2, const vec4_t color2 ) {
-	Q_strncpyz( scr_toast.text[0], text1, sizeof( scr_toast.text[0] ) );
-	Vector4Copy( color1, scr_toast.color[0] );
-	Q_strncpyz( scr_toast.text[1], text2, sizeof( scr_toast.text[1] ) );
-	Vector4Copy( color2, scr_toast.color[1] );
-	scr_toast.endTime = cls.realtime + TOAST_MS;
+// [0] is for the whole screen. In split screen the others are a player's own
+static toast_t	scr_toast[LOCAL_PLAYERS + 1];
+
+static void SCR_SetToast( int player, const char *text1, const vec4_t color1, const char *text2, const vec4_t color2 ) {
+	toast_t	*toast = &scr_toast[player];
+
+	Q_strncpyz( toast->text[0], text1, sizeof( toast->text[0] ) );
+	Vector4Copy( color1, toast->color[0] );
+	Q_strncpyz( toast->text[1], text2, sizeof( toast->text[1] ) );
+	Vector4Copy( color2, toast->color[1] );
+	toast->endTime = cls.realtime + TOAST_MS;
+}
+
+// whose turn it is, or the whole screen if nobody shares it
+static int SCR_ToastPlayer( void ) {
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Count() ) {
+		return CL_Local_Current();
+	}
+#endif
+	return 0;
 }
 
 void SCR_ShowToastState( const char *label, qboolean enabled ) {
@@ -362,31 +378,22 @@ void SCR_ShowToastState( const char *label, qboolean enabled ) {
 	static const vec4_t green = { 0.2f, 1.0f, 0.2f, 1.0f };
 	static const vec4_t orange = { 1.0f, 0.6f, 0.1f, 1.0f };
 
-#ifdef __SWITCH__	// split screen
-	// say whose it was
-	if ( CL_Local_Current() > 1 ) {
-		label = va( "P%i %s", CL_Local_Current(), label );
-	}
-#endif
-	SCR_SetToast( va( "%s ", label ), white, enabled ? "Enabled" : "Disabled", enabled ? green : orange );
+	SCR_SetToast( SCR_ToastPlayer(), va( "%s ", label ), white,
+		enabled ? "Enabled" : "Disabled", enabled ? green : orange );
 }
 
 void SCR_ShowToastError( const char *text ) {
 	static const vec4_t red = { 1.0f, 0.2f, 0.2f, 1.0f };
 
-#ifdef __SWITCH__	// split screen
-	if ( CL_Local_Current() > 1 ) {
-		text = va( "P%i %s", CL_Local_Current(), text );
-	}
-#endif
-	SCR_SetToast( text, red, "", red );
+	SCR_SetToast( SCR_ToastPlayer(), text, red, "", red );
 }
 
 #ifdef __SWITCH__	// split screen
+// for everyone
 void SCR_ShowToastInfo( const char *text ) {
 	static const vec4_t white = { 1.0f, 1.0f, 1.0f, 1.0f };
 
-	SCR_SetToast( text, white, "", white );
+	SCR_SetToast( 0, text, white, "", white );
 }
 #endif
 
@@ -408,9 +415,11 @@ float SCR_DrawToastString( const char *s, float x, float y, float w, float h, co
 	return x;
 }
 
-static void SCR_DrawToast( void ) {
-	const int remaining = scr_toast.endTime - cls.realtime;
-	const int len = (int)( strlen( scr_toast.text[0] ) + strlen( scr_toast.text[1] ) );
+// at the top of a part of the screen, given in real pixels
+void SCR_DrawToast( int player, float left, float top, float width, float height ) {
+	const toast_t *toast = &scr_toast[player];
+	const int remaining = toast->endTime - cls.realtime;
+	const int len = (int)( strlen( toast->text[0] ) + strlen( toast->text[1] ) );
 	float h, w, x, y, alpha;
 	vec4_t shadow, color;
 	int i;
@@ -420,24 +429,28 @@ static void SCR_DrawToast( void ) {
 	}
 
 	h = cls.glconfig.vidHeight * 20.0f / 720.0f;
+	// a little smaller in a player's part of the screen
+	if ( player ) {
+		h *= 0.8f;
+	}
 	w = h;
 	// long messages get narrower letters so that they still fit on the screen
-	if ( w * len > cls.glconfig.vidWidth * 0.94f ) {
-		w = cls.glconfig.vidWidth * 0.94f / len;
+	if ( w * len > width * 0.94f ) {
+		w = width * 0.94f / len;
 	}
-	x = ( cls.glconfig.vidWidth - w * len ) * 0.5f;
-	y = cls.glconfig.vidHeight * 0.05f;
+	x = left + ( width - w * len ) * 0.5f;
+	y = top + height * 0.05f;
 	alpha = remaining < TOAST_FADE_MS ? (float)remaining / TOAST_FADE_MS : 1.0f;
 
 	// a dark copy underneath keeps it readable on any background
 	shadow[0] = shadow[1] = shadow[2] = 0.0f;
 	shadow[3] = 0.8f * alpha;
-	SCR_DrawToastString( scr_toast.text[1], SCR_DrawToastString( scr_toast.text[0], x + h * 0.05f, y + h * 0.05f, w, h, shadow ), y + h * 0.05f, w, h, shadow );
+	SCR_DrawToastString( toast->text[1], SCR_DrawToastString( toast->text[0], x + h * 0.05f, y + h * 0.05f, w, h, shadow ), y + h * 0.05f, w, h, shadow );
 
 	for ( i = 0; i < 2; i++ ) {
-		Vector4Copy( scr_toast.color[i], color );
+		Vector4Copy( toast->color[i], color );
 		color[3] *= alpha;
-		x = SCR_DrawToastString( scr_toast.text[i], x, y, w, h, color );
+		x = SCR_DrawToastString( toast->text[i], x, y, w, h, color );
 	}
 }
 
@@ -485,56 +498,138 @@ static void SCR_DrawAimAssistInfo( void ) {
 
 /*
 =================
-SCR_DrawDot
+SCR_MakeCircles
 
-A filled circle, or a ring when inner is above 0, in screen pixels. Drawn a row
-at a time, with part-covered pixels at the ends of a row faded to smooth it
+The turn dots and the weapon wheel are drawn from pictures of circles, made for
+the size of the screen. Drawn a row of pixels at a time, as they used to be,
+they came to thousands of pieces a frame for each player
 =================
 */
-static void SCR_DrawSpan( float x1, float x2, float y, const vec4_t color ) {
-	vec4_t	edge;
-	float	left = ceil( x1 ), right = floor( x2 );
+#define TURN_DOT_SMALL	2.0f	// radius, at 720p
+#define TURN_DOT_BIG	14.5f
+#define TURN_DOT_RING	2.5f	// a dot smaller than this stays solid
+#define TURN_DOT_EDGE	1.75f	// how wide the black edge is
+#define TURN_DOT_DARK	1.8f	// and how much more opaque than the white
+#define TURN_DOT_SIZES	16		// pictures, 4 by 4
 
-	Vector4Copy( color, edge );
-	if ( right < left ) {	// inside a single pixel
-		edge[3] = color[3] * ( x2 - x1 );
-		re.SetColor( edge );
-		re.DrawStretchPic( floor( x1 ), y, 1, 1, 0, 0, 1, 1, cls.whiteShader );
-		return;
-	}
-	if ( left - x1 > 0.0f ) {
-		edge[3] = color[3] * ( left - x1 );
-		re.SetColor( edge );
-		re.DrawStretchPic( left - 1, y, 1, 1, 0, 0, 1, 1, cls.whiteShader );
-	}
-	if ( x2 - right > 0.0f ) {
-		edge[3] = color[3] * ( x2 - right );
-		re.SetColor( edge );
-		re.DrawStretchPic( right, y, 1, 1, 0, 0, 1, 1, cls.whiteShader );
-	}
-	if ( right > left ) {
-		re.SetColor( color );
-		re.DrawStretchPic( left, y, right - left, 1, 0, 0, 1, 1, cls.whiteShader );
-	}
+typedef enum {
+	CIRCLE_WHEEL,	// the band the weapons are on
+	CIRCLE_DISC,
+	CIRCLE_RING		// around the weapon in hand
+} circle_t;
+
+static const struct {
+	int		x, size;			// where it is in the picture
+	float	radius, inner;
+} scr_circles[] = {
+	{ 0, 256, 126.0f, 126.0f * 145.0f / 285.0f },
+	{ 256, 128, 62.0f, 0.0f },
+	{ 384, 128, 62.0f, 62.0f * 48.0f / 54.0f }
+};
+#define CIRCLES_W	512
+#define CIRCLES_H	256
+
+static qhandle_t	circleShader, dotShader;
+static int			dotCell, dotPicture;	// pixels across
+
+// how much of a pixel this far from the middle is inside a circle
+static float SCR_Inside( float distance, float radius ) {
+	return radius <= 0.0f ? 0.0f : Com_Clamp( 0.0f, 1.0f, radius - distance + 0.5f );
 }
 
-static void SCR_DrawDot( float cx, float cy, float outer, float inner, const vec4_t color ) {
-	float	y, dy, xo, xi;
+static float SCR_DotRadius( int size ) {
+	return ( TURN_DOT_SMALL + ( TURN_DOT_BIG - TURN_DOT_SMALL ) * size / ( TURN_DOT_SIZES - 1 ) )
+		* cls.glconfig.vidHeight / 720.0f;
+}
 
-	for ( y = floor( cy - outer ); y < cy + outer; y += 1.0f ) {
-		dy = y + 0.5f - cy;
-		if ( fabs( dy ) >= outer ) {
-			continue;
-		}
-		xo = sqrt( outer * outer - dy * dy );
-		if ( fabs( dy ) < inner ) {
-			xi = sqrt( inner * inner - dy * dy );
-			SCR_DrawSpan( cx - xo, cx - xi, y, color );
-			SCR_DrawSpan( cx + xi, cx + xo, y, color );
-		} else {
-			SCR_DrawSpan( cx - xo, cx + xo, y, color );
+void SCR_MakeCircles( void ) {
+	const float	unit = cls.glconfig.vidHeight / 720.0f;
+	const float	edge = TURN_DOT_EDGE * unit;
+	byte		*pic, *out;
+	int			i, x, y;
+
+	circleShader = dotShader = 0;
+	if ( !re.RegisterPicture ) {
+		return;
+	}
+
+	// plain ones, for the wheel
+	pic = Z_Malloc( CIRCLES_W * CIRCLES_H * 4 );
+	Com_Memset( pic, 255, CIRCLES_W * CIRCLES_H * 4 );
+	for ( out = pic; out < pic + CIRCLES_W * CIRCLES_H * 4; out += 4 ) {
+		out[3] = 0;
+	}
+	for ( i = 0; i < ARRAY_LEN( scr_circles ); i++ ) {
+		const float	middle = scr_circles[i].size * 0.5f;
+
+		for ( y = 0; y < scr_circles[i].size; y++ ) {
+			out = pic + ( y * CIRCLES_W + scr_circles[i].x ) * 4;
+			for ( x = 0; x < scr_circles[i].size; x++, out += 4 ) {
+				const float	d = sqrt( Square( x + 0.5f - middle ) + Square( y + 0.5f - middle ) );
+
+				out[3] = 255 * ( SCR_Inside( d, scr_circles[i].radius ) - SCR_Inside( d, scr_circles[i].inner ) ) + 0.5f;
+			}
 		}
 	}
+	circleShader = re.RegisterPicture( "*circles", pic, CIRCLES_W, CIRCLES_H );
+	Z_Free( pic );
+
+	// the turn dots, white with the black beside the white rather than under it, to
+	// leave it as white as it was: outside, and inside a bubble too
+	dotCell = ceil( 2.0f * ( TURN_DOT_BIG * unit + edge ) ) + 2;
+	for ( dotPicture = 64; dotPicture < dotCell * 4; dotPicture *= 2 )
+		;
+	pic = Z_Malloc( dotPicture * dotPicture * 4 );
+	Com_Memset( pic, 0, dotPicture * dotPicture * 4 );
+	for ( i = 0; i < TURN_DOT_SIZES; i++ ) {
+		const float	radius = SCR_DotRadius( i );
+		const float	hole = Com_Clamp( 0.0f, radius, radius - TURN_DOT_RING * unit );
+
+		for ( y = 0; y < dotCell; y++ ) {
+			out = pic + ( ( ( i >> 2 ) * dotCell + y ) * dotPicture + ( i & 3 ) * dotCell ) * 4;
+			for ( x = 0; x < dotCell; x++, out += 4 ) {
+				const float	d = sqrt( Square( x + 0.5f - dotCell * 0.5f ) + Square( y + 0.5f - dotCell * 0.5f ) );
+				const float	white = ( SCR_Inside( d, radius ) - SCR_Inside( d, hole ) ) / TURN_DOT_DARK;
+				const float	black = SCR_Inside( d, radius + edge ) - SCR_Inside( d, radius )
+					+ SCR_Inside( d, hole ) - SCR_Inside( d, hole - edge );
+
+				if ( white + black > 0.0f ) {
+					out[0] = out[1] = out[2] = 255 * white / ( white + black );
+					out[3] = 255 * Com_Clamp( 0.0f, 1.0f, white + black ) + 0.5f;
+				}
+			}
+		}
+	}
+	dotShader = re.RegisterPicture( "*turndots", pic, dotPicture, dotPicture );
+	Z_Free( pic );
+}
+
+static void SCR_DrawCircle( circle_t circle, float cx, float cy, float radius, const vec4_t color ) {
+	const float	half = radius * scr_circles[circle].size * 0.5f / scr_circles[circle].radius;
+
+	re.SetColor( color );
+	re.DrawStretchPic( cx - half, cy - half, half * 2, half * 2, (float)scr_circles[circle].x / CIRCLES_W, 0,
+		(float)( scr_circles[circle].x + scr_circles[circle].size ) / CIRCLES_W,
+		(float)scr_circles[circle].size / CIRCLES_H, circleShader );
+}
+
+// alpha is the white's
+static void SCR_DrawTurnDot( float cx, float cy, float radius, float alpha ) {
+	vec4_t	color = { 1.0f, 1.0f, 1.0f, 1.0f };
+	float	half, s, t;
+	int		size;
+
+	// the next bigger picture, made a little smaller
+	for ( size = 0; size < TURN_DOT_SIZES - 1 && SCR_DotRadius( size ) < radius; size++ )
+		;
+	half = dotCell * 0.5f * radius / SCR_DotRadius( size );
+	s = (float)( ( size & 3 ) * dotCell ) / dotPicture;
+	t = (float)( ( size >> 2 ) * dotCell ) / dotPicture;
+
+	color[3] = Com_Clamp( 0.0f, 1.0f, alpha * TURN_DOT_DARK );
+	re.SetColor( color );
+	re.DrawStretchPic( cx - half, cy - half, half * 2, half * 2, s, t,
+		s + (float)dotCell / dotPicture, t + (float)dotCell / dotPicture, dotShader );
 }
 
 /*
@@ -554,16 +649,11 @@ Each is white edged with black, so one of the two shows on any background
 #define TURN_DOT_ALPHA	0.425f	// the most opaque they get
 #define TURN_DOT_START	0.6f	// first seen this far through the dead zone
 #define TURN_DOT_CURVE	2.0f	// how steeply they fade in, higher is later
-#define TURN_DOT_EDGE	1.75f	// how wide the black edge is, at 720p
-#define TURN_DOT_DARK	1.8f	// and how much more opaque than the white
 
 static void SCR_DrawTurnDots( void ) {
 	const playerState_t	*ps = &cl.snap.ps;
 	float	x, y, r, a, b, inner, innerYaw, innerPitch, alpha, unit, halfW, halfH;
-	float	f, d, t, radius, ring, cx, cy;
-	vec4_t	color = { 1.0f, 1.0f, 1.0f, 1.0f };
-	vec4_t	dark = { 0.0f, 0.0f, 0.0f, 1.0f };
-	float	edge, hole;
+	float	f, d, t;
 	int		i;
 
 	if ( !Cvar_VariableIntegerValue( "in_gyromouse_turndots" )
@@ -572,7 +662,7 @@ static void SCR_DrawTurnDots( void ) {
 		|| Cvar_VariableIntegerValue( "in_gyromouse_freeaim" ) ) {
 		return;
 	}
-	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying || cl_paused->integer
+	if ( clc.state != CA_ACTIVE || !cl.snap.valid || clc.demoplaying || CL_IsPaused()
 		|| ( Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
 		return;
 	}
@@ -607,31 +697,17 @@ static void SCR_DrawTurnDots( void ) {
 	unit = cls.glconfig.vidHeight / 720.0f;
 	halfW = cls.glconfig.vidWidth * 0.5f;
 	halfH = cls.glconfig.vidHeight * 0.5f;
-	ring = 2.5f * unit;		// a dot smaller than this stays solid
-	edge = TURN_DOT_EDGE * unit;
 
 	for ( i = 1; i <= TURN_DOTS; i++ ) {
 		f = (float)i / TURN_DOTS;
 		d = Com_Clamp( 0.0f, 1.0f, r * f );
 		t = Com_Clamp( 0.0f, 1.0f, ( d - inner ) / ( 1.0f - inner ) );
-		radius = ( 2.0f + 1.5f * d + 11.0f * t ) * unit;
-		cx = halfW + x * f * TURN_DOT_REACH * halfW;
-		cy = halfH + y * f * TURN_DOT_REACH * halfH;
-
 		// each dot fades on its own: the one by the crosshair is all but unseen
-		color[3] = alpha * f * f;
-		if ( color[3] < 0.01f ) {
+		if ( alpha * f * f < 0.01f ) {
 			continue;
 		}
-		// The black goes beside the white, not under it, to leave it as white
-		// as it was: outside, and inside a bubble too
-		dark[3] = Com_Clamp( 0.0f, 1.0f, color[3] * TURN_DOT_DARK );
-		hole = Com_Clamp( 0.0f, radius, radius - ring );
-		SCR_DrawDot( cx, cy, radius + edge, radius, dark );
-		SCR_DrawDot( cx, cy, radius, hole, color );
-		if ( hole > 0.0f ) {
-			SCR_DrawDot( cx, cy, hole, Com_Clamp( 0.0f, hole, hole - edge ), dark );
-		}
+		SCR_DrawTurnDot( halfW + x * f * TURN_DOT_REACH * halfW, halfH + y * f * TURN_DOT_REACH * halfH,
+			( TURN_DOT_SMALL + 1.5f * d + 11.0f * t ) * unit, alpha * f * f );
 	}
 	re.SetColor( NULL );
 }
@@ -650,28 +726,6 @@ static void SCR_DrawWheelText( const char *s, float cx, float y, float h, const 
 
 	SCR_DrawToastString( s, x + h * 0.08f, y + h * 0.08f, h, h, shadow );
 	SCR_DrawToastString( s, x, y, h, h, color );
-}
-
-// a disc, or a ring, drawn in rows 2 pixels deep: there are too many of these
-// on the wheel to smooth their edges the way SCR_DrawDot does
-static void SCR_DrawWheelDisc( float cx, float cy, float outer, float inner, const vec4_t color ) {
-	float	y, dy, xo, xi;
-
-	re.SetColor( color );
-	for ( y = floor( cy - outer ); y < cy + outer; y += 2.0f ) {
-		dy = y + 1.0f - cy;
-		if ( fabs( dy ) >= outer ) {
-			continue;
-		}
-		xo = sqrt( outer * outer - dy * dy );
-		if ( fabs( dy ) < inner ) {
-			xi = sqrt( inner * inner - dy * dy );
-			re.DrawStretchPic( cx - xo, y, xo - xi, 2, 0, 0, 1, 1, cls.whiteShader );
-			re.DrawStretchPic( cx + xi, y, xo - xi, 2, 0, 0, 1, 1, cls.whiteShader );
-		} else {
-			re.DrawStretchPic( cx - xo, y, xo * 2, 2, 0, 0, 1, 1, cls.whiteShader );
-		}
-	}
 }
 
 static void SCR_DrawWeaponWheel( void ) {
@@ -708,7 +762,7 @@ static void SCR_DrawWeaponWheel( void ) {
 	fit = count > 12 ? 12.0f / count : 1.0f;
 	shown = choice ? choice : held;
 
-	SCR_DrawWheelDisc( midX, midY, ring + 70.0f * unit, ring - 70.0f * unit, back );
+	SCR_DrawCircle( CIRCLE_WHEEL, midX, midY, ring + 70.0f * unit, back );
 
 	for ( i = 0; i < count; i++ ) {
 		weapon = weapons[i]->number;
@@ -720,11 +774,11 @@ static void SCR_DrawWeaponWheel( void ) {
 			name = weapons[i]->name;
 		}
 		if ( choice == weapon ) {
-			SCR_DrawWheelDisc( x, y, 54.0f * unit * fit, 0, picked );
+			SCR_DrawCircle( CIRCLE_DISC, x, y, 54.0f * unit * fit, picked );
 		} else if ( held == weapon ) {
-			SCR_DrawWheelDisc( x, y, 54.0f * unit * fit, 48.0f * unit * fit, inHand );
+			SCR_DrawCircle( CIRCLE_RING, x, y, 54.0f * unit * fit, inHand );
 		}
-		SCR_DrawWheelDisc( x, y, 48.0f * unit * fit, 0, slot );
+		SCR_DrawCircle( CIRCLE_DISC, x, y, 48.0f * unit * fit, slot );
 
 		tint[0] = tint[1] = tint[2] = tint[3] = 1.0f;
 		if ( urt ) {
@@ -775,8 +829,8 @@ static void SCR_DrawWeaponWheel( void ) {
 
 	// where the gyro has moved to
 	if ( CL_WeaponWheelCursor( &x, &y ) ) {
-		SCR_DrawWheelDisc( midX + x * ( ring - 70.0f * unit ), midY + y * ( ring - 70.0f * unit ),
-			7.0f * unit, 0, white );
+		SCR_DrawCircle( CIRCLE_DISC, midX + x * ( ring - 70.0f * unit ), midY + y * ( ring - 70.0f * unit ),
+			7.0f * unit, white );
 	}
 
 	// the name of what letting go will give you, in the middle
@@ -926,6 +980,7 @@ void SCR_Init( void ) {
 	cl_graphheight = Cvar_Get ("graphheight", "32", CVAR_CHEAT);
 	cl_graphscale = Cvar_Get ("graphscale", "1", CVAR_CHEAT);
 	cl_graphshift = Cvar_Get ("graphshift", "0", CVAR_CHEAT);
+	cl_showTimes = Cvar_Get ("cl_showTimes", "0", CVAR_ARCHIVE);
 
 	scr_initialized = qtrue;
 }
@@ -957,6 +1012,12 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 #endif
 
 	uiFullscreen = (uivm && VM_Call( uivm, UI_IS_FULLSCREEN ));
+#ifdef __SWITCH__	// split screen
+	// the others are still playing
+	if ( CL_Local_Shared() ) {
+		uiFullscreen = qfalse;
+	}
+#endif
 
 	// wide aspect ratio screens need to have the sides cleared
 	// unless they are displaying game renderings
@@ -1016,12 +1077,15 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 #ifdef USE_VOIP
 			SCR_DrawVoipMeter();
 #endif
-			SCR_DrawToast();
+			SCR_DrawToast( 0, 0, 0, cls.glconfig.vidWidth, cls.glconfig.vidHeight );
 			break;
 		}
 	}
 
 	// the menu draws next
+#ifdef __SWITCH__	// split screen
+	CL_Local_BeginMenu();
+#endif
 	if ( Key_GetCatcher( ) & KEYCATCH_UI && uivm ) {
 		VM_Call( uivm, UI_REFRESH, cls.realtime );
 	}
@@ -1032,6 +1096,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 #ifdef __SWITCH__	// split screen
 	CL_Split_Draw();
 	CL_Cursor_Draw();
+	CL_Local_EndMenu();
 #endif
 
 	// console draws next
@@ -1040,6 +1105,56 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	// debug graph can be drawn on top of anything
 	if ( cl_debuggraph->integer || cl_timegraph->integer || cl_debugMove->integer ) {
 		SCR_DrawDebugGraph ();
+	}
+}
+
+/*
+==================
+SCR_DrawTimes
+
+Where the time of a frame goes, in ms, averaged over half a second
+(cl_showTimes), and the frame rate of the slowest one. "draw" is the graphics
+driver's, which with r_smp is at the same time as the rest. "wait" is for it to
+catch up.
+==================
+*/
+static struct {
+	int		game, views, wait, draw;	// added up
+	int		frames, start, lastEnd;
+	int		longest;					// frame
+	char	text[96];
+} scr_times;
+
+static void SCR_DrawTimes( void ) {
+	static const vec4_t	shadow = { 0.0f, 0.0f, 0.0f, 0.8f };
+	static const vec4_t	white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	const float			h = cls.glconfig.vidHeight * 14.0f / 720.0f;
+	const float			x = h, y = cls.glconfig.vidHeight * 0.5f - h * 2;
+
+	SCR_DrawToastString( scr_times.text, x + h * 0.08f, y + h * 0.08f, h * 0.8f, h, shadow );
+	SCR_DrawToastString( scr_times.text, x, y, h * 0.8f, h, white );
+}
+
+static void SCR_AddTimes( int begun, int drawn, int draw ) {
+	const int	now = Sys_Milliseconds();
+
+	scr_times.longest = MAX( scr_times.longest, now - scr_times.lastEnd );
+	scr_times.game += begun - scr_times.lastEnd - cls.pacedTime;
+	cls.pacedTime = 0;
+	scr_times.views += drawn - begun;
+	scr_times.wait += now - drawn;
+	scr_times.draw += draw;
+	scr_times.lastEnd = now;
+	scr_times.frames++;
+	if ( now - scr_times.start >= 500 ) {
+		const float	f = 1.0f / scr_times.frames;
+
+		Com_sprintf( scr_times.text, sizeof( scr_times.text ), "%i fps (low %i)  game %.1f  views %.1f  wait %.1f  draw %.1f",
+			(int)( 1000.0f * scr_times.frames / ( now - scr_times.start ) + 0.5f ),
+			1000 / MAX( scr_times.longest, 1 ),
+			scr_times.game * f, scr_times.views * f, scr_times.wait * f, scr_times.draw * f );
+		scr_times.game = scr_times.views = scr_times.wait = scr_times.draw = scr_times.frames = scr_times.longest = 0;
+		scr_times.start = now;
 	}
 }
 
@@ -1069,6 +1184,7 @@ void SCR_UpdateScreen( void ) {
 	{
 		// XXX
 		int in_anaglyphMode = Cvar_VariableIntegerValue("r_anaglyphMode");
+		const int begun = Sys_Milliseconds();
 		// if running in stereo, we need to draw the frame twice
 		if ( cls.glconfig.stereoEnabled || in_anaglyphMode) {
 			SCR_DrawScreenField( STEREO_LEFT );
@@ -1077,7 +1193,14 @@ void SCR_UpdateScreen( void ) {
 			SCR_DrawScreenField( STEREO_CENTER );
 		}
 
-		if ( com_speeds->integer ) {
+		if ( cl_showTimes->integer ) {
+			const int	drawn = Sys_Milliseconds();
+			int			draw = 0;
+
+			SCR_DrawTimes();
+			re.EndFrame( NULL, &draw );
+			SCR_AddTimes( begun, drawn, draw );
+		} else if ( com_speeds->integer ) {
 			re.EndFrame( &time_frontend, &time_backend );
 		} else {
 			re.EndFrame( NULL, NULL );

@@ -38,10 +38,9 @@ commands. It opens from the in-game menu.
 
 #define VOTE_LIMIT_MAX		999
 
-// the maps, four pictures to a page
-#define VOTE_PICS			4
-#define VOTE_PIC_W			112
-#define VOTE_PIC_H			84
+// the most pictures of maps to a page
+#define VOTE_MAXPICS		20
+#define VOTE_PIC_LOADS		2		// in one frame, so that it doesn't stop for all of them
 
 #define ART_MAP_SELECT		"menu/art/maps_select"
 #define ART_MAP_UNKNOWN		"menu/art/unknownmap"
@@ -51,7 +50,7 @@ commands. It opens from the in-game menu.
 
 #define ID_VOTE_PREV		22
 #define ID_VOTE_NEXT		23
-#define ID_VOTE_PIC			60		// and the three after it
+#define ID_VOTE_PIC			60		// and the others after it
 
 static const int	limitSteps[] = { 10, 5, 1, -1, -5, -10 };
 
@@ -76,8 +75,8 @@ typedef struct {
 	menuframework_s	menu;
 	menubitmap_s	frame;
 	menutext_s		title;
-	menubitmap_s	pics[VOTE_PICS];
-	menubitmap_s	buttons[VOTE_PICS];
+	menubitmap_s	pics[VOTE_MAXPICS];
+	menubitmap_s	buttons[VOTE_MAXPICS];
 	menubitmap_s	arrows;
 	menubitmap_s	prev;
 	menubitmap_s	next;
@@ -85,8 +84,11 @@ typedef struct {
 } voteMaps_t;
 
 static voteMaps_t	s_votemaps;
+static int			gridCols;			// of pictures
+static int			gridPics;			// to a page
+static void			(*mapPicked)( int map );	// what to do with one, or NULL to call a vote
 static char			mapsTitle[VOTE_TEXT];
-static char			picNames[VOTE_PICS][VOTE_TEXT + 16];
+static char			picNames[VOTE_MAXPICS][VOTE_TEXT + 16];
 
 static char	voteString[MAX_STRING_CHARS];
 static char	voteCount[VOTE_TEXT];
@@ -101,7 +103,7 @@ static int	listPage;
 static void VoteList_Show( void );
 static void Vote_Ask( const char *command, const char *what );
 static void VoteLimit_Show( const char *title, const char *name, const char *unit );
-static void VoteMaps_Show( void );
+static void VoteMaps_Show( int map );
 static void Vote_StepLimit( int step );
 
 // tells the server, and gets out of the way so that its answer can be read
@@ -226,7 +228,8 @@ static void Vote_OpenList( int id ) {
 		Q_strncpyz( listTitle, "CHANGE MAP", sizeof( listTitle ) );
 		Vote_ListMaps();
 		if( listCount ) {
-			VoteMaps_Show();
+			mapPicked = NULL;
+			VoteMaps_Show( 0 );
 			return;
 		}
 		break;
@@ -402,7 +405,7 @@ static void Vote_StepLimit( int step ) {
 // brings up the on-screen keyboard
 static void Vote_TypeLimit( void ) {
 	limitFresh = qtrue;
-	trap_Cmd_ExecuteText( EXEC_APPEND, "showosk\n" );
+	MenuField_OpenKeyboard( &s_limitfield );
 }
 
 static void Vote_LimitFieldEvent( void *ptr, int notification ) {
@@ -502,13 +505,13 @@ static void VoteLimit_Show( const char *title, const char *name, const char *uni
 	Menu_SetCursorToItem( &s_votelimit.menu, &s_limitfield );
 }
 
-// puts the maps of the page that is showing into the four places
+// puts the maps of the page that is showing into their places
 static void VoteMaps_Update( void ) {
 	int		i;
 	int		n;
 
-	for( i = 0; i < VOTE_PICS; i++ ) {
-		n = listPage * VOTE_PICS + i;
+	for( i = 0; i < gridPics; i++ ) {
+		n = listPage * gridPics + i;
 		if( n < listCount ) {
 			Com_sprintf( picNames[i], sizeof( picNames[i] ), "levelshots/%s", listNames[n] );
 			s_votemaps.pics[i].generic.name = picNames[i];
@@ -521,30 +524,45 @@ static void VoteMaps_Update( void ) {
 		}
 	}
 
-	if( listCount > VOTE_PICS ) {
-		Com_sprintf( mapsTitle, sizeof( mapsTitle ), "CHANGE MAP  %i/%i", listPage + 1,
-			( listCount + VOTE_PICS - 1 ) / VOTE_PICS );
+	if( listCount > gridPics ) {
+		Com_sprintf( mapsTitle, sizeof( mapsTitle ), "%s  %i/%i", listTitle, listPage + 1,
+			( listCount + gridPics - 1 ) / gridPics );
 	} else {
-		Q_strncpyz( mapsTitle, "CHANGE MAP", sizeof( mapsTitle ) );
+		Q_strncpyz( mapsTitle, listTitle, sizeof( mapsTitle ) );
 	}
+}
+
+static void VoteMaps_DrawFrame( void *self ) {
+	static vec4_t	dark = { 0, 0, 0, 0.8f };
+	menubitmap_s	*b = (menubitmap_s *)self;
+
+	UI_FillRect( b->generic.x, b->generic.y, b->width, b->height, dark );
 }
 
 // a map's picture with its name under it
 static void VoteMaps_DrawPic( void *self ) {
+	static int		loadTime, loads;
 	menubitmap_s	*b = (menubitmap_s *)self;
 	int				slot = b->generic.id - ID_VOTE_PIC;
-	char			name[15];
+	char			name[13];
 
-	if( !b->shader ) {
+	if( loadTime != uis.realtime ) {
+		loadTime = uis.realtime;
+		loads = 0;
+	}
+	if( !b->shader && loads < VOTE_PIC_LOADS ) {
+		loads++;
 		b->shader = trap_R_RegisterShaderNoMip( b->generic.name );
 		if( !b->shader ) {
 			b->shader = trap_R_RegisterShaderNoMip( ART_MAP_UNKNOWN );
 		}
 	}
-	UI_DrawHandlePic( b->generic.x, b->generic.y, b->width, b->height, b->shader );
+	if( b->shader ) {
+		UI_DrawHandlePic( b->generic.x, b->generic.y, b->width, b->height, b->shader );
+	}
 	UI_FillRect( b->generic.x, b->generic.y + b->height, b->width, SMALLCHAR_HEIGHT + 2, colorBlack );
 
-	Q_strncpyz( name, listNames[listPage * VOTE_PICS + slot], sizeof( name ) );
+	Q_strncpyz( name, listNames[listPage * gridPics + slot], sizeof( name ) );
 	UI_DrawString( b->generic.x + b->width / 2, b->generic.y + b->height + 1, name, UI_CENTER | UI_SMALLFONT,
 		Menu_ItemAtCursor( b->generic.parent ) == &s_votemaps.buttons[slot] ? text_color_highlight : color_orange );
 }
@@ -566,7 +584,7 @@ static void VoteMaps_Event( void *ptr, int notification ) {
 		break;
 
 	case ID_VOTE_NEXT:
-		if( ( listPage + 1 ) * VOTE_PICS < listCount ) {
+		if( ( listPage + 1 ) * gridPics < listCount ) {
 			listPage++;
 			VoteMaps_Update();
 		}
@@ -577,7 +595,12 @@ static void VoteMaps_Event( void *ptr, int notification ) {
 		break;
 
 	default:
-		id = listPage * VOTE_PICS + id - ID_VOTE_PIC;
+		id = listPage * gridPics + id - ID_VOTE_PIC;
+		if( mapPicked ) {
+			UI_PopMenu();
+			mapPicked( id );
+			break;
+		}
 		Vote_Ask( listCommands[id], va( "CHANGE MAP: %s", listNames[id] ) );
 		break;
 	}
@@ -593,7 +616,7 @@ static sfxHandle_t VoteMaps_Key( int key ) {
 		Menu_SetCursorToItem( &s_votemaps.menu, &s_votemaps.back );
 		return menu_move_sound;
 	}
-	sound = Menu_PageKey( &s_votemaps.menu, key, s_votemaps.buttons, 2, VOTE_PICS, listCount,
+	sound = Menu_PageKey( &s_votemaps.menu, key, s_votemaps.buttons, gridCols, gridPics, listCount,
 		&listPage, NULL, NULL, VoteMaps_Update );
 	if( sound ) {
 		return sound;
@@ -607,22 +630,43 @@ static void VoteMaps_Arrow( menubitmap_s *b, int id, int x, const char *focuspic
 	b->generic.id		= id;
 	b->generic.callback	= VoteMaps_Event;
 	b->generic.x		= x;
-	b->generic.y		= 336;
+	b->generic.y		= 420;
 	b->width			= 64;
 	b->height			= 32;
 	b->focuspic			= (char *)focuspic;
-	if( listCount <= VOTE_PICS ) {
+	if( listCount <= gridPics ) {
 		b->generic.flags |= QMF_HIDDEN | QMF_INACTIVE;
 	}
 }
 
-static void VoteMaps_Show( void ) {
+// starts on a map from the list
+static void VoteMaps_Show( int map ) {
+	const int		players = trap_Cvar_VariableValue( "nx_local_players" );
 	int				i;
 	int				x, y;
+	int				rows, width, height;
 	menubitmap_s	*b;
 
 	memset( &s_votemaps, 0, sizeof( s_votemaps ) );
-	trap_R_RegisterShaderNoMip( VOTE_FRAME );
+
+	// bigger pictures, the smaller player 1's part of the screen is
+	if( players > 2 ) {
+		gridCols = 3;
+		rows = 2;
+		width = 176;
+	} else if( players == 2 ) {
+		gridCols = 4;
+		rows = 3;
+		width = 132;
+	} else {
+		gridCols = 5;
+		rows = 4;
+		width = 100;
+	}
+	gridPics = gridCols * rows;
+	height = width * 3 / 4;
+	listPage = map / gridPics;
+
 	trap_R_RegisterShaderNoMip( ART_MAP_SELECT );
 	trap_R_RegisterShaderNoMip( ART_MAP_ARROWS );
 	trap_R_RegisterShaderNoMip( ART_MAP_ARROWSL );
@@ -634,25 +678,25 @@ static void VoteMaps_Show( void ) {
 
 	s_votemaps.frame.generic.type	= MTYPE_BITMAP;
 	s_votemaps.frame.generic.flags	= QMF_INACTIVE;
-	s_votemaps.frame.generic.name	= VOTE_FRAME;
-	s_votemaps.frame.generic.x		= 320 - 233;
-	s_votemaps.frame.generic.y		= 240 - 166;
-	s_votemaps.frame.width			= 466;
-	s_votemaps.frame.height			= 332;
+	s_votemaps.frame.generic.ownerdraw = VoteMaps_DrawFrame;
+	s_votemaps.frame.generic.x		= 40;
+	s_votemaps.frame.generic.y		= 4;
+	s_votemaps.frame.width			= 560;
+	s_votemaps.frame.height			= 472;
 	Menu_AddItem( &s_votemaps.menu, &s_votemaps.frame );
 
 	s_votemaps.title.generic.type	= MTYPE_PTEXT;
 	s_votemaps.title.generic.flags	= QMF_CENTER_JUSTIFY | QMF_INACTIVE;
 	s_votemaps.title.generic.x		= 320;
-	s_votemaps.title.generic.y		= 96;
+	s_votemaps.title.generic.y		= 10;
 	s_votemaps.title.string			= mapsTitle;
 	s_votemaps.title.color			= color_white;
 	s_votemaps.title.style			= UI_CENTER | UI_SMALLFONT;
 	Menu_AddItem( &s_votemaps.menu, &s_votemaps.title );
 
-	for( i = 0; i < VOTE_PICS; i++ ) {
-		x = 320 - VOTE_PIC_W - 5 + ( i % 2 ) * ( VOTE_PIC_W + 10 );
-		y = 120 + ( i / 2 ) * 108;
+	for( i = 0; i < gridPics; i++ ) {
+		x = 324 - gridCols * ( width + 8 ) / 2 + ( i % gridCols ) * ( width + 8 );
+		y = 226 - rows * ( height + 20 ) / 2 + ( i / gridCols ) * ( height + 20 );
 
 		b = &s_votemaps.pics[i];
 		b->generic.type			= MTYPE_BITMAP;
@@ -661,8 +705,8 @@ static void VoteMaps_Show( void ) {
 		b->generic.x			= x;
 		b->generic.y			= y;
 		b->generic.ownerdraw	= VoteMaps_DrawPic;
-		b->width				= VOTE_PIC_W;
-		b->height				= VOTE_PIC_H;
+		b->width				= width;
+		b->height				= height;
 		Menu_AddItem( &s_votemaps.menu, b );
 
 		// the frame that lights up around the picture, sized to fit it
@@ -671,15 +715,15 @@ static void VoteMaps_Show( void ) {
 		b->generic.flags		= QMF_LEFT_JUSTIFY | QMF_PULSEIFFOCUS | QMF_NODEFAULTINIT;
 		b->generic.id			= ID_VOTE_PIC + i;
 		b->generic.callback		= VoteMaps_Event;
-		b->generic.x			= x - 26;
-		b->generic.y			= y - 28;
-		b->width				= 224;
-		b->height				= 217;
+		b->generic.x			= x - width * 23 / 100;
+		b->generic.y			= y - width / 4;
+		b->width				= width * 2;
+		b->height				= width * 192 / 100;
 		b->focuspic				= ART_MAP_SELECT;
 		b->generic.left			= x;
 		b->generic.top			= y;
-		b->generic.right		= x + VOTE_PIC_W;
-		b->generic.bottom		= y + VOTE_PIC_H + SMALLCHAR_HEIGHT;
+		b->generic.right		= x + width;
+		b->generic.bottom		= y + height + SMALLCHAR_HEIGHT;
 		Menu_AddItem( &s_votemaps.menu, b );
 	}
 
@@ -687,10 +731,10 @@ static void VoteMaps_Show( void ) {
 	s_votemaps.arrows.generic.flags	= QMF_LEFT_JUSTIFY | QMF_INACTIVE;
 	s_votemaps.arrows.generic.name	= ART_MAP_ARROWS;
 	s_votemaps.arrows.generic.x		= 320 - 64;
-	s_votemaps.arrows.generic.y		= 336;
+	s_votemaps.arrows.generic.y		= 420;
 	s_votemaps.arrows.width			= 128;
 	s_votemaps.arrows.height		= 32;
-	if( listCount <= VOTE_PICS ) {
+	if( listCount <= gridPics ) {
 		s_votemaps.arrows.generic.flags |= QMF_HIDDEN;
 	}
 	Menu_AddItem( &s_votemaps.menu, &s_votemaps.arrows );
@@ -705,7 +749,7 @@ static void VoteMaps_Show( void ) {
 	s_votemaps.back.generic.id			= ID_VOTE_BACK;
 	s_votemaps.back.generic.callback	= VoteMaps_Event;
 	s_votemaps.back.generic.x			= 320;
-	s_votemaps.back.generic.y			= 372;
+	s_votemaps.back.generic.y			= 452;
 	s_votemaps.back.string				= "BACK";
 	s_votemaps.back.color				= color_red;
 	s_votemaps.back.style				= UI_CENTER | UI_SMALLFONT;
@@ -713,7 +757,27 @@ static void VoteMaps_Show( void ) {
 
 	VoteMaps_Update();
 	UI_PushMenu( &s_votemaps.menu );
-	Menu_SetCursorToItem( &s_votemaps.menu, &s_votemaps.buttons[0] );
+	Menu_SetCursorToItem( &s_votemaps.menu, &s_votemaps.buttons[map % gridPics] );
+	uis.firstdraw = qfalse;		// not what happens to be under the pointer
+}
+
+/*
+=================
+UI_PickMap
+
+The same screen, to pick one for something else
+=================
+*/
+void UI_PickMap( int count, const char **names, int current, void (*picked)( int map ) ) {
+	int		i;
+
+	Q_strncpyz( listTitle, "SELECT MAP", sizeof( listTitle ) );
+	listCount = 0;
+	for( i = 0; i < count; i++ ) {
+		Vote_AddChoice( names[i], "" );
+	}
+	mapPicked = picked;
+	VoteMaps_Show( current );
 }
 
 /*

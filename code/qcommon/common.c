@@ -3339,7 +3339,11 @@ void Com_Frame( void ) {
 		else
 			NET_Sleep(timeVal - 1);
 	} while(Com_TimeVal(minMsec));
-	
+
+#ifdef __SWITCH__	// split screen
+	CL_PaceFrame();
+#endif
+
 	IN_Frame();
 
 	lastTime = com_frameTime;

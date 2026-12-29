@@ -7,6 +7,10 @@ the menu's one is moved (unseen) to whichever player is using theirs, which is
 what makes it highlight and click for them. Player 1 is red, then yellow,
 green and blue, made from the menu's own cursor picture.
 
+On the list of players everyone has a highlight of their own as well: the menu
+is told whose input it is getting (nx_split_player) and the menu's own cursor
+stays with player 1.
+
 The UI says which picture that is (nx_cursorImage), where its cursor is
 (nx_cursorx, nx_cursory) and whose screen is up (nx_split_menu). A UI that
 says nothing, such as a mod's, keeps its own cursor as it was.
@@ -25,7 +29,7 @@ version.
 #define CURSOR_PLAYERS	4
 #define CURSOR_SIZE		32.0f	// as the menus draw theirs, in 640x480 units
 #define CURSOR_FAINT	0.6f	// a player who can't use this screen
-#define CURSOR_STICK	3000	// ms the stick keeps one showing without the pointer
+#define CURSOR_SHOWN	3000	// ms without moving before one is hidden
 #define CURSOR_BUSY		250		// ms a moving cursor keeps the highlight
 #define CURSOR_NUDGE	4		// this much travel is moving, not a shaky hand
 #define MENU_ALL		5		// nx_split_menu: everyone's screen
@@ -41,7 +45,7 @@ typedef struct {
 	int			travelStart;
 	int			moved;		// when it last moved on purpose
 	qboolean	keys;		// last got around with the D-pad
-	int			stickUntil;	// showing because the left stick moved it
+	int			shownUntil;	// hidden from then, unless it moves
 } playerCursor_t;
 
 typedef struct {
@@ -74,8 +78,14 @@ qhandle_t CL_Cursor_AimShader( int player ) {
 
 // the renderer was restarted, and took its shaders with it
 void CL_Cursor_Reset( void ) {
+	int		player;
+
 	Com_Memset( menuShaders, 0, sizeof( menuShaders ) );
 	Com_Memset( aimShaders, 0, sizeof( aimShaders ) );
+	// now, rather than in the middle of a match
+	for ( player = 1; player <= CURSOR_PLAYERS; player++ ) {
+		CL_Cursor_AimShader( player );
+	}
 }
 
 // the menus are being unloaded
@@ -102,17 +112,36 @@ qboolean CL_Cursor_CanAct( int player ) {
 	return player == 1 || menu == MENU_ALL || menu == player;
 }
 
-// whether a player's cursor shows at all
-static qboolean CL_Cursor_Visible( int player ) {
+// the list of players is everyone's at once: players 2 to 4 don't share the
+// menu's own highlight there, but have one each
+qboolean CL_Cursor_OwnHighlight( int player ) {
+	return player > 1 && CL_Cursor_Handles() && Cvar_VariableIntegerValue( "nx_split_menu" ) == MENU_ALL;
+}
+
+// whether a player's cursor is out, although it may be hidden until it moves
+static qboolean CL_Cursor_Out( int player ) {
 	int		pad;
 
 	// a mouse or keyboard brings player 1's out
 	if ( player == 1 && ( Cvar_VariableIntegerValue( "in_splitKeyboard" ) || IN_MouseInUse() ) ) {
 		return qtrue;
 	}
+	// in a match the others are playing, and have menus of their own
+	if ( player > 1 && CL_Local_Shared() ) {
+		return qfalse;
+	}
 	pad = CL_Split_PlayerPad( player );
 	return pad >= 0 && IN_SplitPadName( pad )[0]
-		&& ( CL_Split_Pointer( player ) || cursors[player].stickUntil > Sys_Milliseconds() );
+		&& ( CL_Split_Pointer( player ) || cursors[player].shownUntil > Sys_Milliseconds() );
+}
+
+static qboolean CL_Cursor_Visible( int player ) {
+	return CL_Cursor_Out( player ) && ( player == 1 || cursors[player].shownUntil > Sys_Milliseconds() );
+}
+
+// brings a cursor out for a while, or puts it away
+void CL_Cursor_Show( int player, qboolean show ) {
+	cursors[player].shownUntil = show ? Sys_Milliseconds() + CURSOR_SHOWN : 0;
 }
 
 // how far a cursor can go past each side of the 4:3 screen on a wide one
@@ -162,6 +191,37 @@ static void CL_Cursor_Give( int player ) {
 	CL_Cursor_Warp( player );
 }
 
+// passes on what a player with their own highlight did
+static void CL_Cursor_Tell( int player, int event, int a, int b ) {
+	CL_Cursor_Give( 1 );
+	Cvar_SetValue( "nx_split_player", player );
+	VM_Call( uivm, event, a, b );
+	Cvar_Set( "nx_split_player", "0" );
+}
+
+static void CL_Cursor_PointAt( int player ) {
+	float	x, y;
+
+	CL_Cursor_Give( 1 );
+	CL_Cursor_MenuPosition( &x, &y );
+	CL_Cursor_Tell( player, UI_MOUSE_EVENT, (int)floor( cursors[player].x + 0.5f ) - (int)x,
+		(int)floor( cursors[player].y + 0.5f ) - (int)y );
+}
+
+// a button pressed by a player with their own highlight
+void CL_Cursor_PlayerKey( int player, int key ) {
+	if ( key == K_MOUSE1 ) {
+		// a click is for what they are pointing at
+		if ( !CL_Cursor_Out( player ) ) {
+			return;
+		}
+		CL_Cursor_Show( player, qtrue );
+		CL_Cursor_Place( player );
+		CL_Cursor_PointAt( player );
+	}
+	CL_Cursor_Tell( player, UI_KEY_EVENT, key, qtrue );
+}
+
 // a controller has moved its player's cursor
 void CL_Cursor_Move( int player, int dx, int dy ) {
 	playerCursor_t	*c = &cursors[player];
@@ -181,15 +241,23 @@ void CL_Cursor_Move( int player, int dx, int dy ) {
 	if ( c->travel >= CURSOR_NUDGE ) {
 		c->moved = now;
 		c->keys = qfalse;
+		c->shownUntil = now + CURSOR_SHOWN;
 	}
 
-	if ( player == owner ) {
+	if ( player == owner && !CL_Cursor_OwnHighlight( player ) ) {
 		VM_Call( uivm, UI_MOUSE_EVENT, dx, dy );
 		return;
 	}
 
 	c->x = Com_Clamp( -bias, 640 + bias, c->x + dx );
 	c->y = Com_Clamp( 0, 480, c->y + dy );
+
+	if ( CL_Cursor_OwnHighlight( player ) ) {
+		if ( c->moved == now ) {
+			CL_Cursor_PointAt( player );
+		}
+		return;
+	}
 
 	// take the highlight, unless someone else is busy with it
 	if ( c->moved == now && CL_Cursor_CanAct( player ) && !holder && !Key_IsDown( K_MOUSE1 )
@@ -200,7 +268,7 @@ void CL_Cursor_Move( int player, int dx, int dy ) {
 
 // the left stick moves one too, and shows it for a while if the pointer is off
 void CL_Cursor_Stick( int player, int dx, int dy ) {
-	cursors[player].stickUntil = Sys_Milliseconds() + CURSOR_STICK;
+	CL_Cursor_Show( player, qtrue );
 	CL_Cursor_Move( player, dx, dy );
 }
 
@@ -211,14 +279,17 @@ void CL_Cursor_Centre( int player ) {
 	cursors[player].x = 320;
 	cursors[player].y = 240;
 	cursors[player].placed = qtrue;
-	if ( player == owner ) {
+	CL_Cursor_Show( player, qtrue );
+	if ( CL_Cursor_OwnHighlight( player ) ) {
+		CL_Cursor_PointAt( player );
+	} else if ( player == owner ) {
 		CL_Cursor_Warp( player );
 	}
 }
 
 // a player pressed select, or fire for a click: the key itself follows
 void CL_Cursor_Press( int player, qboolean click ) {
-	if ( !CL_Cursor_Handles() || !CL_Cursor_CanAct( player ) || !CL_Cursor_Visible( player ) ) {
+	if ( !CL_Cursor_Handles() || !CL_Cursor_CanAct( player ) || !CL_Cursor_Out( player ) ) {
 		return;
 	}
 	// select after the D-pad is for what the D-pad highlighted
@@ -227,6 +298,7 @@ void CL_Cursor_Press( int player, qboolean click ) {
 	}
 	clicker = player;
 	clickerTime = Sys_Milliseconds();
+	CL_Cursor_Show( player, qtrue );
 }
 
 void CL_Cursor_Navigated( int player ) {
@@ -282,7 +354,8 @@ void CL_Cursor_Frame( void ) {
 		clicker = 0;
 	}
 	// whoever can't use the menu's cursor any more gives it back to player 1
-	if ( owner != 1 && ( !CL_Cursor_CanAct( owner ) || !CL_Cursor_Visible( owner ) ) ) {
+	if ( owner != 1 && ( !CL_Cursor_CanAct( owner ) || CL_Cursor_OwnHighlight( owner ) || CL_Local_Shared()
+		|| CL_Split_PlayerPad( owner ) < 0 || !IN_SplitPadName( CL_Split_PlayerPad( owner ) )[0] ) ) {
 		holder = 0;
 		CL_Cursor_Give( 1 );
 	}

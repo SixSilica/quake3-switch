@@ -159,6 +159,24 @@ static int R_CullModel( md3Header_t *header, trRefEntity_t *ent ) {
 
 /*
 =================
+R_DetailScale
+
+How much of the usual detail a view needs. With split screen each player's is
+half as tall, so things in it are as small as they'd be from twice as far.
+=================
+*/
+float R_DetailScale( const viewParms_t *view, int rdflags ) {
+#ifdef __SWITCH__	// split screen
+	// (small scenes on the HUD, like heads, stay as they were)
+	if ( !( rdflags & RDF_NOWORLDMODEL ) && view->viewportHeight * 2 <= glConfig.vidHeight + 2 ) {
+		return 0.5f;
+	}
+#endif
+	return 1.0f;
+}
+
+/*
+=================
 R_ComputeLOD
 
 =================
@@ -205,7 +223,7 @@ int R_ComputeLOD( trRefEntity_t *ent ) {
 		{
 			lodscale = r_lodscale->value;
 			if (lodscale > 20) lodscale = 20;
-			flod = 1.0f - projectedRadius * lodscale;
+			flod = 1.0f - projectedRadius * lodscale * R_DetailScale( &tr.viewParms, tr.refdef.rdflags );
 		}
 		else
 		{

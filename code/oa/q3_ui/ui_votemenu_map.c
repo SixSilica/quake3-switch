@@ -24,7 +24,6 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #define ART_BACK0			"menu/art_blueish/back_0"
 #define ART_BACK1			"menu/art_blueish/back_1"
-#define ART_BACKGROUND		"menu/art_blueish/addbotframe"
 #define ART_SELECT			"menu/art_blueish/maps_select"
 #define ART_UNKNOWNMAP		"menu/art/unknownmap"
 #define ART_ARROWS			"menu/art_blueish/gs_arrows_0"
@@ -34,29 +33,30 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_BACK				10
 #define ID_PREV				11
 #define ID_NEXT				12
-#define ID_PIC				20		// and the three after it
+#define ID_PIC				20		// and the others after it
 
-#define MAP_PICS			4		// to a page
-#define MAP_PIC_W			104
-#define MAP_PIC_H			78
+#define MAX_PICS			20		// to a page
+#define MAP_PIC_LOADS		2		// in one frame, so that it doesn't stop for all of them
 #define MAPS_PER_ASK		10		// the server sends the names this many at a time
 #define MAX_VOTE_MAPS		500
 #define ASK_AGAIN			1500	// ms. A server ignores commands sent too close together
 
 typedef struct {
     menuframework_s	menu;
-    menutext_s		banner;
-    menubitmap_s	pics[MAP_PICS];
-    menubitmap_s	buttons[MAP_PICS];
+    menubitmap_s	pics[MAX_PICS];
+    menubitmap_s	buttons[MAX_PICS];
     menubitmap_s	arrows;
     menubitmap_s	prev;
     menubitmap_s	next;
     menubitmap_s	back;
 
-    char			picNames[MAP_PICS][MAX_MAPNAME_LENGTH + 16];
+    char			picNames[MAX_PICS][MAX_MAPNAME_LENGTH + 16];
     char			names[MAX_VOTE_MAPS][MAX_MAPNAME_LENGTH];
     int				count;
     int				page;		// of pictures
+    int				cols;
+    int				perPage;
+    void			(*picked)( int map );	// what to do with one, or NULL to call a vote
     int				asked;		// server pages that have arrived
     int				askedAt;
     int				tries;
@@ -79,19 +79,19 @@ static void VoteMap_Ask( void ) {
 // asks for more names once the page showing needs them
 static void VoteMap_WantMore( void ) {
     if( !s_votemenu_map.complete && !s_votemenu_map.waiting
-        && s_votemenu_map.count <= ( s_votemenu_map.page + 1 ) * MAP_PICS
+        && s_votemenu_map.count <= ( s_votemenu_map.page + 1 ) * s_votemenu_map.perPage
         && s_votemenu_map.count + MAPS_PER_ASK <= MAX_VOTE_MAPS ) {
         s_votemenu_map.tries = 0;
         VoteMap_Ask();
     }
 }
 
-// puts the maps of the page that is showing into the four places
+// puts the maps of the page that is showing into their places
 static void VoteMap_Update( void ) {
     int i, n;
 
-    for( i = 0; i < MAP_PICS; i++ ) {
-        n = s_votemenu_map.page * MAP_PICS + i;
+    for( i = 0; i < s_votemenu_map.perPage; i++ ) {
+        n = s_votemenu_map.page * s_votemenu_map.perPage + i;
         if( n < s_votemenu_map.count ) {
             Com_sprintf( s_votemenu_map.picNames[i], sizeof( s_votemenu_map.picNames[i] ),
                 "levelshots/%s", s_votemenu_map.names[n] );
@@ -105,7 +105,7 @@ static void VoteMap_Update( void ) {
         }
     }
 
-    if( s_votemenu_map.count > MAP_PICS ) {
+    if( s_votemenu_map.count > s_votemenu_map.perPage ) {
         s_votemenu_map.arrows.generic.flags &= ~QMF_HIDDEN;
         s_votemenu_map.prev.generic.flags &= ~( QMF_HIDDEN|QMF_INACTIVE );
         s_votemenu_map.next.generic.flags &= ~( QMF_HIDDEN|QMF_INACTIVE );
@@ -155,20 +155,28 @@ void UI_VoteMapMenuInternal( void )
 }
 
 static void VoteMap_DrawPic( void *self ) {
+    static int		loadTime, loads;
     menubitmap_s	*b = (menubitmap_s *)self;
     int				slot = b->generic.id - ID_PIC;
-    char			name[14];
+    char			name[13];
 
-    if( !b->shader ) {
+    if( loadTime != uis.realtime ) {
+        loadTime = uis.realtime;
+        loads = 0;
+    }
+    if( !b->shader && loads < MAP_PIC_LOADS ) {
+        loads++;
         b->shader = trap_R_RegisterShaderNoMip( b->generic.name );
         if( !b->shader ) {
             b->shader = trap_R_RegisterShaderNoMip( ART_UNKNOWNMAP );
         }
     }
-    UI_DrawHandlePic( b->generic.x, b->generic.y, b->width, b->height, b->shader );
+    if( b->shader ) {
+        UI_DrawHandlePic( b->generic.x, b->generic.y, b->width, b->height, b->shader );
+    }
     UI_FillRect( b->generic.x, b->generic.y + b->height, b->width, SMALLCHAR_HEIGHT + 2, colorBlack );
 
-    Q_strncpyz( name, s_votemenu_map.names[s_votemenu_map.page * MAP_PICS + slot], sizeof( name ) );
+    Q_strncpyz( name, s_votemenu_map.names[s_votemenu_map.page * s_votemenu_map.perPage + slot], sizeof( name ) );
     Q_strupr( name );
     UI_DrawString( b->generic.x + b->width / 2, b->generic.y + b->height + 1, name, UI_CENTER|UI_SMALLFONT,
         Menu_ItemAtCursor( b->generic.parent ) == &s_votemenu_map.buttons[slot] ? color_white : color_orange );
@@ -193,13 +201,18 @@ static void VoteMapMenu_Event( void* ptr, int event )
         }
         break;
     case ID_NEXT:
-        if( ( s_votemenu_map.page + 1 ) * MAP_PICS < s_votemenu_map.count ) {
+        if( ( s_votemenu_map.page + 1 ) * s_votemenu_map.perPage < s_votemenu_map.count ) {
             s_votemenu_map.page++;
             VoteMap_Update();
         }
         break;
     default:
-        id = s_votemenu_map.page * MAP_PICS + id - ID_PIC;
+        id = s_votemenu_map.page * s_votemenu_map.perPage + id - ID_PIC;
+        if( s_votemenu_map.picked ) {
+            UI_PopMenu();
+            s_votemenu_map.picked( id );
+            break;
+        }
         UI_VoteAsk( va( "callvote map %s", s_votemenu_map.names[id] ),
             va( "CHANGE MAP: %s", s_votemenu_map.names[id] ), 2 );
         break;
@@ -216,7 +229,7 @@ static sfxHandle_t VoteMapMenu_Key( int key ) {
         Menu_SetCursorToItem( &s_votemenu_map.menu, &s_votemenu_map.back );
         return menu_move_sound;
     }
-    sound = Menu_PageKey( &s_votemenu_map.menu, key, s_votemenu_map.buttons, 2, MAP_PICS, s_votemenu_map.count,
+    sound = Menu_PageKey( &s_votemenu_map.menu, key, s_votemenu_map.buttons, s_votemenu_map.cols, s_votemenu_map.perPage, s_votemenu_map.count,
         &s_votemenu_map.page, NULL, NULL, VoteMap_Update );
     if( sound ) {
         return sound;
@@ -225,7 +238,10 @@ static sfxHandle_t VoteMapMenu_Key( int key ) {
 }
 
 static void UI_VoteMapMenu_Draw( void ) {
-    int pages = ( s_votemenu_map.count + MAP_PICS - 1 ) / MAP_PICS;
+    static vec4_t dark = { 0, 0, 0, 0.8f };
+    const char *name = s_votemenu_map.picked ? "SELECT MAP" : "CALL VOTE MAP";
+    const char *title = name;
+    int pages = ( s_votemenu_map.count + s_votemenu_map.perPage - 1 ) / s_votemenu_map.perPage;
 
     // a request can be lost, so ask again for a while
     if( s_votemenu_map.waiting && uis.realtime - s_votemenu_map.askedAt > ASK_AGAIN ) {
@@ -245,8 +261,13 @@ static void UI_VoteMapMenu_Draw( void ) {
         }
     }
 
-    UI_DrawBannerString( 320, 16, "CALL VOTE MAP", UI_CENTER, color_white );
-    UI_DrawNamedPic( 320-233, 240-166, 466, 332, ART_BACKGROUND );
+    // the total is only known once every name has arrived
+    if( pages > 1 ) {
+        title = s_votemenu_map.complete ? va( "%s  %i/%i", name, s_votemenu_map.page + 1, pages )
+            : va( "%s  %i", name, s_votemenu_map.page + 1 );
+    }
+    UI_FillRect( 40, 4, 560, 472, dark );
+    UI_DrawProportionalString( 320, 10, title, UI_CENTER|UI_SMALLFONT, color_white );
 
     // standard menu drawing
     Menu_Draw( &s_votemenu_map.menu );
@@ -254,11 +275,6 @@ static void UI_VoteMapMenu_Draw( void ) {
     if( !s_votemenu_map.count ) {
         UI_DrawString( 320, 200, s_votemenu_map.complete ? "NOTHING TO VOTE FOR" : "LOADING...",
             UI_CENTER|UI_SMALLFONT, color_white );
-    } else if( pages > 1 ) {
-        // the total is only known once every name has arrived
-        UI_DrawString( 320, 54, s_votemenu_map.complete
-            ? va( "PAGE %i/%i", s_votemenu_map.page + 1, pages )
-            : va( "PAGE %i", s_votemenu_map.page + 1 ), UI_CENTER|UI_SMALLFONT, color_white );
     }
 }
 
@@ -268,28 +284,40 @@ static void VoteMap_Arrow( menubitmap_s *b, int id, int x, char *focuspic ) {
     b->generic.id		= id;
     b->generic.callback	= VoteMapMenu_Event;
     b->generic.x		= x;
-    b->generic.y		= 308;
+    b->generic.y		= 424;
     b->width			= 64;
     b->height			= 32;
     b->focuspic			= focuspic;
     Menu_AddItem( &s_votemenu_map.menu, b );
 }
 
-/*
-=================
-UI_VoteMapMenu
- *Called from outside
-=================
-*/
-void UI_VoteMapMenu( void ) {
+static void VoteMap_Init( void ) {
+    const int		players = trap_Cvar_VariableValue( "nx_local_players" );
     int				i, x, y;
+    int				rows, width, height;
     menubitmap_s	*b;
 
     memset( &s_votemenu_map, 0 ,sizeof(votemenu_map_t) );
 
+    // bigger pictures, the smaller player 1's part of the screen is
+    if( players > 2 ) {
+        s_votemenu_map.cols = 3;
+        rows = 2;
+        width = 176;
+    } else if( players == 2 ) {
+        s_votemenu_map.cols = 4;
+        rows = 3;
+        width = 132;
+    } else {
+        s_votemenu_map.cols = 5;
+        rows = 4;
+        width = 100;
+    }
+    s_votemenu_map.perPage = s_votemenu_map.cols * rows;
+    height = width * 3 / 4;
+
     trap_R_RegisterShaderNoMip( ART_BACK0 );
     trap_R_RegisterShaderNoMip( ART_BACK1 );
-    trap_R_RegisterShaderNoMip( ART_BACKGROUND );
     trap_R_RegisterShaderNoMip( ART_SELECT );
     trap_R_RegisterShaderNoMip( ART_ARROWS );
     trap_R_RegisterShaderNoMip( ART_ARROWSL );
@@ -300,17 +328,9 @@ void UI_VoteMapMenu( void ) {
     s_votemenu_map.menu.draw = UI_VoteMapMenu_Draw;
     s_votemenu_map.menu.key = VoteMapMenu_Key;
 
-    s_votemenu_map.banner.generic.type	= MTYPE_BTEXT;
-    s_votemenu_map.banner.generic.x		= 320;
-    s_votemenu_map.banner.generic.y		= 16;
-    s_votemenu_map.banner.string		= "CALL VOTE MAP";
-    s_votemenu_map.banner.color			= color_white;
-    s_votemenu_map.banner.style			= UI_CENTER;
-    Menu_AddItem( &s_votemenu_map.menu, &s_votemenu_map.banner );
-
-    for( i = 0; i < MAP_PICS; i++ ) {
-        x = 320 - MAP_PIC_W - 5 + ( i % 2 ) * ( MAP_PIC_W + 10 );
-        y = 114 + ( i / 2 ) * 98;
+    for( i = 0; i < s_votemenu_map.perPage; i++ ) {
+        x = 324 - s_votemenu_map.cols * ( width + 8 ) / 2 + ( i % s_votemenu_map.cols ) * ( width + 8 );
+        y = 226 - rows * ( height + 20 ) / 2 + ( i / s_votemenu_map.cols ) * ( height + 20 );
 
         b = &s_votemenu_map.pics[i];
         b->generic.type			= MTYPE_BITMAP;
@@ -319,8 +339,8 @@ void UI_VoteMapMenu( void ) {
         b->generic.x			= x;
         b->generic.y			= y;
         b->generic.ownerdraw	= VoteMap_DrawPic;
-        b->width				= MAP_PIC_W;
-        b->height				= MAP_PIC_H;
+        b->width				= width;
+        b->height				= height;
         Menu_AddItem( &s_votemenu_map.menu, b );
 
         // the frame that lights up around the picture, sized to fit it
@@ -329,15 +349,15 @@ void UI_VoteMapMenu( void ) {
         b->generic.flags		= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS|QMF_NODEFAULTINIT;
         b->generic.id			= ID_PIC + i;
         b->generic.callback		= VoteMapMenu_Event;
-        b->generic.x			= x - 24;
-        b->generic.y			= y - 26;
-        b->width				= 208;
-        b->height				= 201;
+        b->generic.x			= x - width * 23 / 100;
+        b->generic.y			= y - width / 4;
+        b->width				= width * 2;
+        b->height				= width * 192 / 100;
         b->focuspic				= ART_SELECT;
         b->generic.left			= x;
         b->generic.top			= y;
-        b->generic.right		= x + MAP_PIC_W;
-        b->generic.bottom		= y + MAP_PIC_H + SMALLCHAR_HEIGHT;
+        b->generic.right		= x + width;
+        b->generic.bottom		= y + height + SMALLCHAR_HEIGHT;
         Menu_AddItem( &s_votemenu_map.menu, b );
     }
 
@@ -345,7 +365,7 @@ void UI_VoteMapMenu( void ) {
     s_votemenu_map.arrows.generic.flags	= QMF_LEFT_JUSTIFY|QMF_INACTIVE;
     s_votemenu_map.arrows.generic.name	= ART_ARROWS;
     s_votemenu_map.arrows.generic.x		= 320 - 64;
-    s_votemenu_map.arrows.generic.y		= 308;
+    s_votemenu_map.arrows.generic.y		= 424;
     s_votemenu_map.arrows.width			= 128;
     s_votemenu_map.arrows.height		= 32;
     Menu_AddItem( &s_votemenu_map.menu, &s_votemenu_map.arrows );
@@ -358,15 +378,50 @@ void UI_VoteMapMenu( void ) {
     s_votemenu_map.back.generic.flags		= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
     s_votemenu_map.back.generic.id			= ID_BACK;
     s_votemenu_map.back.generic.callback	= VoteMapMenu_Event;
-    s_votemenu_map.back.generic.x			= 320-64;
-    s_votemenu_map.back.generic.y			= 328;
+    s_votemenu_map.back.generic.x			= 0;
+    s_votemenu_map.back.generic.y			= 480-64;
     s_votemenu_map.back.width				= 128;
     s_votemenu_map.back.height				= 64;
     s_votemenu_map.back.focuspic			= ART_BACK1;
     Menu_AddItem( &s_votemenu_map.menu, &s_votemenu_map.back );
 
+}
+
+/*
+=================
+UI_VoteMapMenu
+ *Called from outside
+=================
+*/
+void UI_VoteMapMenu( void ) {
+    VoteMap_Init();
     trap_Cvar_Set( "cl_paused", "0" ); //We cannot send server commands while paused!
     VoteMap_Update();		// which also asks for the first names
 
     UI_PushMenu( &s_votemenu_map.menu );
+}
+
+/*
+=================
+UI_PickMap
+
+The same screen, to pick one of these for something else
+=================
+*/
+void UI_PickMap( int count, const char **names, int current, void (*picked)( int map ) ) {
+    int i;
+
+    VoteMap_Init();
+    s_votemenu_map.picked = picked;
+    s_votemenu_map.complete = qtrue;
+    for( i = 0; i < count && i < MAX_VOTE_MAPS; i++ ) {
+        Q_strncpyz( s_votemenu_map.names[i], names[i], MAX_MAPNAME_LENGTH );
+    }
+    s_votemenu_map.count = i;
+    s_votemenu_map.page = current / s_votemenu_map.perPage;
+    VoteMap_Update();
+
+    UI_PushMenu( &s_votemenu_map.menu );
+    Menu_SetCursorToItem( &s_votemenu_map.menu, &s_votemenu_map.buttons[current % s_votemenu_map.perPage] );
+    uis.firstdraw = qfalse;		// not what happens to be under the pointer
 }

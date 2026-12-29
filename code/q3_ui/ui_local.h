@@ -270,6 +270,8 @@ extern void			*Menu_ItemAtCursor( menuframework_s *m );
 extern sfxHandle_t	Menu_ActivateItem( menuframework_s *s, menucommon_s* item );
 extern void			Menu_SetCursor( menuframework_s *s, int cursor );
 extern void			Menu_SetCursorToItem( menuframework_s *m, void* ptr );
+extern void			Menu_PassCursor( menuframework_s *m, void *from, void *to );
+extern qboolean		Menu_CursorPassed( void );
 extern sfxHandle_t	Menu_DefaultKey( menuframework_s *s, int key );
 extern void			Bitmap_Init( menubitmap_s *b );
 extern void			Bitmap_Draw( menubitmap_s *b );
@@ -316,6 +318,8 @@ extern void			MField_Draw( mfield_t *edit, int x, int y, int style, vec4_t color
 extern void			MenuField_Init( menufield_s* m );
 extern void			MenuField_Draw( menufield_s *f );
 extern sfxHandle_t	MenuField_Key( menufield_s* m, int* key );
+extern qboolean		MenuField_OpenKeyboard( menufield_s *m );
+extern void			MenuField_KeyboardFrame( menufield_s *m );
 
 //
 // ui_menu.c
@@ -351,6 +355,9 @@ extern void UI_SetupMenu_Cache( void );
 extern void UI_SetupMenu(void);
 void UI_SplitScreenMenu( void );		// ui_splitscreen.c
 int UI_SplitScreen_Cursors( void );
+extern void UI_SplitScreen_PlayerPage( int player );
+qboolean UI_SplitScreen_KeyEvent( int key );
+qboolean UI_SplitScreen_MouseEvent( int x, int y );
 
 //
 // ui_team.c
@@ -462,6 +469,8 @@ extern void StartServer_Rescan( void );
 //
 extern void UI_MapsMenu( void );
 extern void UI_ServerSettingsMenu( void );
+// a grid of maps to pick from (ui_votemenu.c)
+extern void UI_PickMap( int count, const char **names, int current, void (*picked)( int map ) );
 extern void StartServer_Cache( void );
 extern void ServerOptions_Cache( void );
 extern void UI_BotSelectMenu( char *bot );

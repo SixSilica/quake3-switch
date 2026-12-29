@@ -322,7 +322,10 @@ typedef struct {
 
 typedef struct shader_s {
 	char		name[MAX_QPATH];		// game path, including extension
-	int			lightmapIndex;			// for a shader to match, both name and lightmapIndex must match
+	int			lightmapIndex;
+	int			lightmapWanted;			// for a shader to match, both name and this must match.
+										// lightmapIndex is changed if there is no lightmap stage
+	qboolean	ownLightmap;			// can't use a sheet of lightmaps (tr_bsp.c)
 
 	int			index;					// this shader == tr.shaders[index]
 	int			sortedIndex;			// this shader == tr.sortedShaders[sortedIndex]
@@ -335,6 +338,7 @@ typedef struct shader_s {
 										// something calls RE_RegisterShader again with
 										// the same name, we don't try looking for it again
 
+	qboolean	playsVideo;				// needs the client while it is drawn
 	qboolean	explicitlyDefined;		// found in a .shader file
 
 	int			surfaceFlags;			// if explicitlyDefined, this will have SURF_* flags
@@ -498,6 +502,7 @@ typedef enum {
 
 typedef struct drawSurf_s {
 	unsigned			sort;			// bit combination for fast compares
+	int					dlightBits;		// the lights on it in this view
 	surfaceType_t		*surface;		// any of surface*_t
 } drawSurf_t;
 
@@ -677,10 +682,13 @@ typedef struct msurface_s {
 
 
 #define	CONTENTS_NODE		-1
+// how many views (split screen, portals) keep their list of visible leafs
+#define	MAX_VISCOUNTS	6
+
 typedef struct mnode_s {
 	// common with leaf and node
 	int			contents;		// -1 for nodes, to differentiate from leafs
-	int			visframe;		// node needs to be traversed if current
+	int			visCounts[MAX_VISCOUNTS];	// node needs to be traversed if current
 	vec3_t		mins, maxs;		// for bounding box culling
 	struct mnode_s	*parent;
 
@@ -876,6 +884,7 @@ typedef struct {
 	byte		color2D[4];
 	qboolean	vertexes2D;		// shader needs to be finished
 	trRefEntity_t	entity2D;	// currentEntity will point at this when doing 2D rendering
+	int			dlightBits;		// the lights on the surface being added
 } backEndState_t;
 
 /*
@@ -889,7 +898,11 @@ typedef struct {
 typedef struct {
 	qboolean				registered;		// cleared at shutdown, set at beginRegistration
 
-	int						visCount;		// incremented every time a new vis cluster is entered
+	// incremented every time a new vis cluster is entered
+	int						visIndex;
+	int						visCounts[MAX_VISCOUNTS];
+	int						visClusters[MAX_VISCOUNTS];
+	byte					visAreas[MAX_VISCOUNTS][MAX_MAP_AREA_BYTES];
 	int						frameCount;		// incremented every frame
 	int						sceneCount;		// incremented every scene
 	int						viewCount;		// incremented every view (twice a scene if portaled)
@@ -937,6 +950,9 @@ typedef struct {
 	trRefdef_t				refdef;
 
 	int						viewCluster;
+
+	int						worldScenes;		// views of the map in this frame
+	qboolean				mainThreadFrame;	// it can't be drawn by the render thread
 
 	vec3_t					sunLight;			// from the sky shader for this level
 	vec3_t					sunDirection;
@@ -1002,6 +1018,8 @@ extern cvar_t	*r_measureOverdraw;		// enables stencil buffer overdraw measuremen
 extern cvar_t	*r_lodbias;				// push/pull LOD transitions
 extern cvar_t	*r_lodscale;
 
+extern cvar_t	*r_smp;
+extern cvar_t	*r_mergeLightmaps;					// 1 = draw split screen on another CPU core, 2 = everything
 extern cvar_t	*r_primitives;			// "0" = based on compiled vertex array existence
 										// "1" = glDrawElemet tristrips
 										// "2" = glDrawElements triangles
@@ -1466,7 +1484,7 @@ RENDERER BACK END COMMAND QUEUE
 =============================================================
 */
 
-#define	MAX_RENDER_COMMANDS	0x40000
+#define	MAX_RENDER_COMMANDS	0x80000
 
 typedef struct {
 	byte	cmds[MAX_RENDER_COMMANDS];
@@ -1492,7 +1510,8 @@ typedef struct {
 } subImageCommand_t;
 
 typedef struct {
-	int		commandId;
+	int			commandId;
+	qboolean	paced;		// a frame for each time the screen is updated
 } swapBuffersCommand_t;
 
 typedef struct {
@@ -1590,13 +1609,19 @@ typedef struct {
 extern	int		max_polys;
 extern	int		max_polyverts;
 
-extern	backEndData_t	*backEndData;	// the second one may not be allocated
+extern	backEndData_t	*backEndData;	// where the next frame is being put together
+extern	backEndData_t	*backEndBuffers[2];	// it takes turns with the frame being drawn
 
 
 void *R_GetCommandBuffer( int bytes );
 void RB_ExecuteRenderCommands( const void *data );
 
 void R_IssuePendingRenderCommands( void );
+void R_WaitRenderThread( void );
+void R_SyncRenderThread( void );
+void R_StopRenderThread( void );
+void R_HookImports( void );
+qhandle_t RE_RegisterPicture( const char *name, byte *pic, int width, int height );
 #ifdef __SWITCH__	// split screen cursors
 qhandle_t RE_RegisterTintedShader( const char *image, const char *name, const byte *rgb );
 #endif
@@ -1616,6 +1641,8 @@ void RE_TakeVideoFrame( int width, int height,
 		byte *captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
 
 void R_DrawElements( int numIndexes, const glIndex_t *indexes );
+void R_ForgetLeaves( void );
+float R_DetailScale( const viewParms_t *view, int rdflags );
 void VectorArrayNormalize( vec4_t *normals, unsigned int count );
 
 #ifdef idppc_altivec

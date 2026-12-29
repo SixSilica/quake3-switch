@@ -97,6 +97,7 @@ static float gyroUiX = 0.0f, gyroUiY = 0.0f;
 
 // true while keyboard/mouse was the last input used; read by the aim assist
 qboolean in_kbmActive = qfalse;
+static int padsWait = 0;	// until when to wait for buttons to be let go (IN_PadsWaiting)
 
 static cvar_t *in_joystickThreshold = NULL;
 static cvar_t *in_joystickNo        = NULL;
@@ -860,6 +861,8 @@ static void IN_StopPadRumble( rumblePad_t *pad );
 static PadState splitPads[SPLIT_PADS];
 static qboolean splitPadsReady = qfalse;
 static qboolean splitAllowed[SPLIT_PADS];	// can use the menu that is up
+static qboolean splitOwn[SPLIT_PADS];		// has a highlight of its own on it
+static qboolean splitPoints[SPLIT_PADS];	// moves a cursor on it
 static u64 splitHeld[SPLIT_PADS];			// what each held last frame
 static u64 splitIgnored[SPLIT_PADS];		// held since before it could use this menu
 
@@ -892,7 +895,13 @@ static const u64 extraPadButtons[SDL_CONTROLLER_BUTTON_MAX] = {
 
 static void IN_InitSplitPads( void )
 {
+	// SDL allows for eight
+	static const HidNpadIdType pads[] = {
+		HidNpadIdType_No1, HidNpadIdType_No2, HidNpadIdType_No3, HidNpadIdType_No4, HidNpadIdType_Handheld
+	};
 	int i;
+
+	hidSetSupportedNpadIdType( pads, ARRAY_LEN( pads ) );
 
 	padInitialize( &splitPads[0], HidNpadIdType_No1, HidNpadIdType_Handheld );
 	for ( i = 1; i < SPLIT_PADS; i++ ) {
@@ -975,6 +984,7 @@ static void IN_PadMenuPress( int pad, int player, u64 down )
 	if ( down & HidNpadButton_R ) {
 		if ( shared ) {
 			CL_Split_TogglePointer( player );
+			CL_Cursor_Show( player, CL_Split_Pointer( player ) );
 		} else if ( pad == 0 ) {
 			Cmd_ExecuteString( "togglepointer" );
 		}
@@ -992,6 +1002,75 @@ static void IN_PadMenuPress( int pad, int player, u64 down )
 			IN_CentreMenuCursor( );
 		}
 	}
+}
+
+// a controller working its player's own highlight
+static void IN_OwnHighlightKeys( int pad, int player, u64 held, u64 down )
+{
+	static const struct {
+		u64 button;
+		int key;
+	} keys[] = {
+		// (as for controller 1: A selects, B goes back and ZR clicks)
+		{ HidNpadButton_Up, K_UPARROW }, { HidNpadButton_Down, K_DOWNARROW },
+		{ HidNpadButton_Left, K_LEFTARROW }, { HidNpadButton_Right, K_RIGHTARROW },
+		{ HidNpadButton_A, K_ENTER }, { HidNpadButton_ZR, K_MOUSE1 }, { HidNpadButton_B, K_MOUSE2 }
+	};
+	static u64 repeating[SPLIT_PADS];
+	static int next[SPLIT_PADS];
+	const int now = Sys_Milliseconds( );
+	int i;
+
+	repeating[pad] &= held;
+	for ( i = 0; i < ARRAY_LEN( keys ); i++ ) {
+		if ( down & keys[i].button ) {
+			CL_Cursor_PlayerKey( player, keys[i].key );
+			if ( i < 4 ) {
+				repeating[pad] = keys[i].button;
+				next[pad] = now + 350;
+			}
+		} else if ( ( repeating[pad] & keys[i].button ) && now - next[pad] >= 0 ) {
+			CL_Cursor_PlayerKey( player, keys[i].key );
+			next[pad] = now + 50;
+		}
+	}
+	IN_PadMenuPress( pad, player, down & ( HidNpadButton_R | HidNpadButton_X ) );
+}
+
+// whether there is a keyboard or mouse to use the menus with. If not, controller 1
+// can use them whoever it belongs to, so that nobody is locked out.
+// (A keyboard can only be told by its keys)
+static qboolean IN_KeyboardHere( void )
+{
+	static qboolean used = qfalse, mouse = qfalse;
+	HidMouseState state;
+	qboolean connected;
+
+	memset( &state, 0, sizeof( state ) );
+	connected = hidGetMouseStates( &state, 1 ) && ( state.attributes & HidMouseAttribute_IsConnected );
+	if ( mouse && !connected ) {
+		used = qfalse;	// unplugged, as when undocking
+		in_kbmActive = qfalse;
+	}
+	mouse = connected;
+	if ( in_kbmActive ) {
+		used = qtrue;
+	}
+	return mouse || used;
+}
+
+// with the keyboard as player 1, controller 1 is someone else's and player 1 takes
+// no notice of it, in menus as well
+static qboolean IN_NoPad( void )
+{
+	if ( CL_Split_PlayerPad( 1 ) >= 0 || clc.state == CA_CINEMATIC ) {
+		return qfalse;
+	}
+	// out of a match it is player 2's, who only uses the Split-Screen pages
+	if ( clc.state == CA_DISCONNECTED ) {
+		return IN_KeyboardHere( ) && !CL_Cursor_CanAct( CL_Split_PadPlayer( 0 ) );
+	}
+	return CL_Local_Count( ) != 0;
 }
 
 static void IN_ReadExtraPads( qboolean menu )
@@ -1014,12 +1093,24 @@ static void IN_ReadExtraPads( qboolean menu )
 		down = held & ~splitHeld[i];
 		splitHeld[i] = held;
 
-		// controller 1 can always do everything, so nobody gets locked out
-		splitAllowed[i] = menu && player && padIsConnected( &splitPads[i] )
-			&& ( i == 0 || CL_Cursor_CanAct( player ) || player == CL_Local_MenuOwner( ) );
+		// in a match only player 1 uses player 1's menu
+		splitPoints[i] = menu && player && padIsConnected( &splitPads[i] )
+			&& ( player == 1 || !CL_Local_Shared( ) );
+
+		// on the list of players everyone has a highlight of their own
+		splitOwn[i] = splitPoints[i] && CL_Cursor_OwnHighlight( player );
+		if ( splitOwn[i] ) {
+			IN_OwnHighlightKeys( i, player, held, down );
+			splitAllowed[i] = qfalse;
+			splitIgnored[i] = held;
+			continue;
+		}
+
+		// controller 1 can do everything else, unless player 1 has a keyboard
+		splitAllowed[i] = splitPoints[i] && ( CL_Cursor_CanAct( player ) || ( i == 0 && !IN_NoPad( ) ) );
 		if ( !splitAllowed[i] ) {
 			// they can still bring their cursor out, or put it away
-			if ( menu && player && ( down & HidNpadButton_R ) ) {
+			if ( splitPoints[i] && ( down & HidNpadButton_R ) ) {
 				IN_PadMenuPress( i, player, HidNpadButton_R );
 			}
 			splitIgnored[i] = held;
@@ -1061,7 +1152,7 @@ static void IN_SplitSticks( void )
 		HidAnalogStickState left;
 		int move[2];
 
-		if ( !splitAllowed[i] ) {
+		if ( !splitPoints[i] ) {
 			continue;
 		}
 		left = padGetStickPos( &splitPads[i], 0 );
@@ -1082,15 +1173,6 @@ static void IN_SplitSticks( void )
 	}
 }
 
-// with the keyboard as player 1 in a split match, controller 1 is someone else's
-// and player 1 takes no notice of it, except to work a menu
-static qboolean IN_NoPad( void )
-{
-	return CL_Local_Count( ) && CL_Split_PlayerPad( 1 ) < 0
-		&& clc.state != CA_DISCONNECTED && clc.state != CA_CINEMATIC
-		&& !( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) );
-}
-
 // controller 1, along with whatever the others are doing in a menu
 static qboolean IN_PadButton( int button )
 {
@@ -1098,7 +1180,7 @@ static qboolean IN_PadButton( int button )
 	const qboolean down = SDL_GameControllerGetButton( gamepad, button );
 	const u32 bit = 1u << button;
 
-	if ( IN_NoPad( ) ) {
+	if ( IN_NoPad( ) || splitOwn[0] ) {
 		if ( down )
 			theirs |= bit;
 		return qfalse;
@@ -1110,34 +1192,65 @@ static qboolean IN_PadButton( int button )
 
 static int IN_PadAxis( int axis )
 {
-	const int own = IN_NoPad( ) ? 0 : SDL_GameControllerGetAxis( gamepad, axis );
+	const int own = ( IN_NoPad( ) || splitOwn[0] ) ? 0 : SDL_GameControllerGetAxis( gamepad, axis );
 
 	return abs( extraPads.axes[axis] ) > abs( own ) ? extraPads.axes[axis] : own;
 }
 
 /*
 ===============
-IN_Controllers_f
+The Switch's own screen for connecting controllers (press L and R)
 
-The Switch's own screen for connecting controllers (press L and R).
+SDL puts it up as well, when controller 1 becomes a different one, and asks for
+eight players with any kind of controller. Makefile.nx has the linker send
+every call here first (--wrap), so it is always for who can play.
 ===============
 */
-static void IN_Controllers_f( void )
+Result __real_hidLaShowControllerSupport( HidLaControllerSupportResultInfo *info, const HidLaControllerSupportArg *arg );
+Result __real_hidLaShowControllerSupportForSystem( HidLaControllerSupportResultInfo *info, const HidLaControllerSupportArg *arg, bool flag );
+
+static u32 IN_LimitControllers( HidLaControllerSupportArg *arg )
 {
-	HidLaControllerSupportArg arg;
-	HidLaControllerSupportResultInfo info;
 	u32 styles = HidNpadStyleSet_NpadStandard;
 
 	IN_StopRumble( );
-	hidLaCreateControllerSupportArg( &arg );
 	// a keyboard and mouse are player 1, which leaves three
-	arg.hdr.player_count_max = Cvar_VariableIntegerValue( "in_splitKeyboard" ) ? 3 : 4;
+	arg->hdr.player_count_max = Cvar_VariableIntegerValue( "in_splitKeyboard" ) ? 3 : 4;
 
 	// Joy-Con pairs and Pro Controllers only: nobody holds one sideways
 	hidGetSupportedNpadStyleSet( &styles );
 	hidSetSupportedNpadStyleSet( HidNpadStyleSet_NpadFullCtrl );
-	hidLaShowControllerSupport( &info, &arg );
+	return styles;
+}
+
+Result __wrap_hidLaShowControllerSupport( HidLaControllerSupportResultInfo *info, const HidLaControllerSupportArg *arg )
+{
+	HidLaControllerSupportArg limited = *arg;
+	const u32 styles = IN_LimitControllers( &limited );
+	const Result rc = __real_hidLaShowControllerSupport( info, &limited );
+
 	hidSetSupportedNpadStyleSet( styles );
+	return rc;
+}
+
+Result __wrap_hidLaShowControllerSupportForSystem( HidLaControllerSupportResultInfo *info, const HidLaControllerSupportArg *arg, bool flag )
+{
+	HidLaControllerSupportArg limited = *arg;
+	const u32 styles = IN_LimitControllers( &limited );
+	const Result rc = __real_hidLaShowControllerSupportForSystem( info, &limited, flag );
+
+	hidSetSupportedNpadStyleSet( styles );
+	return rc;
+}
+
+// Split-Screen's "Connect Controllers"
+static void IN_Controllers_f( void )
+{
+	HidLaControllerSupportArg arg;
+	HidLaControllerSupportResultInfo info;
+
+	hidLaCreateControllerSupportArg( &arg );
+	hidLaShowControllerSupport( &info, &arg );
 
 	// start controller 1 over: SDL would put this screen up a second time if
 	// it is now a different one
@@ -1169,6 +1282,41 @@ void IN_SplitDisconnect( int pad )
 	}
 }
 
+// with a real keyboard, the menus don't bring up the one on the screen
+static void IN_RealKeyboard( qboolean used )
+{
+	Cvar_Set( "nx_osk", used ? "0" : "1" );
+}
+
+// after the on-screen keyboard: whether what closed it is still held down. That
+// would press whatever is highlighted, which is the box that brings it up
+static qboolean IN_PadsWaiting( void )
+{
+	const u64 buttons = HidNpadButton_A | HidNpadButton_B | HidNpadButton_X | HidNpadButton_Y
+		| HidNpadButton_L | HidNpadButton_R | HidNpadButton_ZL | HidNpadButton_ZR
+		| HidNpadButton_Plus | HidNpadButton_Minus | HidNpadButton_StickL | HidNpadButton_StickR
+		| HidNpadButton_Up | HidNpadButton_Down | HidNpadButton_Left | HidNpadButton_Right;
+	int i;
+
+	if ( !padsWait ) {
+		return qfalse;
+	}
+	if ( splitPadsReady && Sys_Milliseconds( ) < padsWait ) {
+		for ( i = 0; i < SPLIT_PADS; i++ ) {
+			// in a match the others go on playing
+			if ( i && CL_Local_Shared( ) ) {
+				break;
+			}
+			padUpdate( &splitPads[i] );
+			if ( padGetButtons( &splitPads[i] ) & buttons ) {
+				return qtrue;
+			}
+		}
+	}
+	padsWait = 0;
+	return qfalse;
+}
+
 /*
 ===============
 IN_GamepadMove
@@ -1186,6 +1334,9 @@ static void IN_GamepadMove( void )
 	qboolean menuActive = ( clc.state == CA_DISCONNECTED || clc.state == CA_CINEMATIC || ( Key_GetCatcher( ) & KEYCATCH_UI ) );
 
 	SDL_GameControllerUpdate();
+	IN_KeyboardHere( );	// has to see every key
+	if ( IN_PadsWaiting( ) )
+		return;
 	IN_ReadExtraPads( menuActive );
 
 	// while the weapon wheel is up the right stick picks on it, and it doesn't
@@ -1194,7 +1345,9 @@ static void IN_GamepadMove( void )
 		const float rx = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_RIGHTX ) / 32767.0f;
 		const float ry = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_RIGHTY ) / 32767.0f;
 
-		if ( !menuActive && CL_WeaponWheelOpen( ) ) {
+		if ( IN_NoPad( ) ) {
+			wheelHasStick = qfalse;		// it isn't player 1's
+		} else if ( !menuActive && CL_WeaponWheelOpen( ) ) {
 			CL_WeaponWheelStick( rx, ry );
 			wheelHasStick = qtrue;
 		} else if ( rx * rx + ry * ry < 0.09f ) {
@@ -1237,6 +1390,7 @@ static void IN_GamepadMove( void )
 			}
 
 			in_kbmActive = qfalse;
+			IN_RealKeyboard( qfalse );
 			Com_QueueEvent(in_eventTime, SE_KEY, key, pressed, 0, NULL);
 			stick_state.buttons[i] = pressed;
 			changed[i] = qtrue;
@@ -1291,7 +1445,10 @@ static void IN_GamepadMove( void )
 
 			// the dead zone is already applied, so this is real stick/trigger input
 			if (axis)
+			{
 				in_kbmActive = qfalse;
+				IN_RealKeyboard( qfalse );
+			}
 
 			if (in_joystickUseAnalog->integer)
 			{
@@ -1852,6 +2009,26 @@ static void IN_TouchCursor( float fx, float fy, qboolean log )
 	CL_MouseEvent( (int)floorf( cx + bias + 0.5f ), (int)floorf( cy + 0.5f ), in_eventTime );
 }
 
+// where on the menu a finger is, as a fraction of it. In split screen the menu is
+// in player 1's part of the screen: qfalse if the finger is somewhere else
+static qboolean IN_TouchPoint( int tx, int ty, float *fx, float *fy )
+{
+	*fx = tx / 1280.0f;
+	*fy = ty / 720.0f;
+	if ( CL_Local_Shared( ) ) {
+		float x = *fx * cls.glconfig.vidWidth;
+		float y = *fy * cls.glconfig.vidHeight;
+
+		if ( *fy > 0.5f || ( *fx > 0.5f && CL_Local_Count( ) > 1 ) ) {
+			return qfalse;
+		}
+		CL_Local_Unmap( &x, &y );
+		*fx = x / cls.glconfig.vidWidth;
+		*fy = y / cls.glconfig.vidHeight;
+	}
+	return qtrue;
+}
+
 // reads the touch screen straight from the console (1280x720 in handheld mode)
 static void IN_PollTouch( void )
 {
@@ -1878,6 +2055,7 @@ static void IN_PollTouch( void )
 	if ( state.count > 0 ) {
 		const int tx = (int)state.touches[0].x;
 		const int ty = (int)state.touches[0].y;
+		float fx, fy;
 
 		if ( !touchHeld ) {
 			// a touch skips the startup videos and demos the moment the finger lands
@@ -1906,19 +2084,26 @@ static void IN_PollTouch( void )
 				return;
 			}
 			touchHeld = qtrue;
+			if ( !IN_TouchPoint( tx, ty, &fx, &fy ) ) {
+				touchSkipped = qtrue;
+				return;
+			}
+			IN_RealKeyboard( qfalse );
 			touchLastX = tx;
 			touchLastY = ty;
 			if ( in_touchDebug->integer ) {
 				Com_Printf( "touch: %d, %d\n", tx, ty );
 			}
 			// the finger only points; the click happens when it lifts
-			IN_TouchCursor( tx / 1280.0f, ty / 720.0f, qtrue );
+			IN_TouchCursor( fx, fy, qtrue );
 			// lets the menu drag a slider under the finger
 			Cvar_Set( "nx_touch", "1" );
-		} else if ( menu && abs( tx - touchLastX ) + abs( ty - touchLastY ) >= 3 ) {
+		} else if ( menu && !touchSkipped && abs( tx - touchLastX ) + abs( ty - touchLastY ) >= 3 ) {
 			touchLastX = tx;
 			touchLastY = ty;
-			IN_TouchCursor( tx / 1280.0f, ty / 720.0f, qfalse );
+			if ( IN_TouchPoint( tx, ty, &fx, &fy ) ) {
+				IN_TouchCursor( fx, fy, qfalse );
+			}
 		}
 	} else if ( touchHeld ) {
 		touchHeld = qfalse;
@@ -1953,6 +2138,7 @@ static void IN_ProcessEvents( void )
 		{
 			case SDL_KEYDOWN:
 				in_kbmActive = qtrue;
+				IN_RealKeyboard( qtrue );
 				if ( e.key.repeat && Key_GetCatcher( ) == 0 )
 					break;
 
@@ -2158,6 +2344,57 @@ static void IN_ProcessEvents( void )
 				break;
 		}
 	}
+}
+
+/*
+===============
+IN_ReadMotion
+
+The latest samples of a motion sensor, newest first. hidGetSixAxisSensorStates
+starts over whenever two samples in a row aren't numbered one apart. After a
+controller misses some, that lasts until enough new ones have come in, and if
+none do, the game hangs in it. This stops at whatever it can't use instead
+===============
+*/
+static size_t IN_ReadMotion( HidSixAxisSensorHandle handle, HidSixAxisSensorState *states, size_t count )
+{
+	const HidSharedMemory *shared = hidGetSharedmemAddr( );
+	const int entry = handle.player_number == HidNpadIdType_Handheld ? 8 : handle.player_number;
+	const HidNpadInternalState *npad;
+	const HidNpadSixAxisSensorLifo *lifo;
+	const size_t room = ARRAY_LEN( lifo->storage );
+	size_t total, tail, i;
+
+	if ( !shared || entry > 8 ) {
+		return 0;
+	}
+	npad = &shared->npad.entries[entry].internal_state;
+
+	switch ( handle.npad_style_index ) {
+		case 3: lifo = &npad->full_key_six_axis_sensor_lifo; break;
+		case 4: lifo = &npad->handheld_six_axis_sensor_lifo; break;
+		case 5: lifo = handle.device_idx ? &npad->joy_dual_right_six_axis_sensor_lifo
+					: &npad->joy_dual_left_six_axis_sensor_lifo; break;
+		default: return 0;
+	}
+
+	total = __atomic_load_n( &lifo->header.count, __ATOMIC_ACQUIRE );
+	tail = __atomic_load_n( &lifo->header.tail, __ATOMIC_ACQUIRE );
+	total = MIN( total, MIN( count, room - 1 ) );
+
+	for ( i = 0; i < total; i++ ) {
+		const HidSixAxisSensorStateAtomicStorage *from = &lifo->storage[( tail + room - i ) % room];
+		const u64 number = __atomic_load_n( &from->sampling_number, __ATOMIC_ACQUIRE );
+
+		states[i] = from->state;
+		__atomic_thread_fence( __ATOMIC_ACQUIRE );
+		// written over while it was being read, or already by newer ones
+		if ( __atomic_load_n( &from->sampling_number, __ATOMIC_RELAXED ) != number
+			|| ( i && states[i].sampling_number >= states[i - 1].sampling_number ) ) {
+			break;
+		}
+	}
+	return i;
 }
 
 /*
@@ -2494,7 +2731,7 @@ void IN_ProcessGyro( void )
     return;
   }
 
-  count = hidGetSixAxisSensorStates(sixAxisSensorHandles[handle], states, GYRO_SAMPLES);
+  count = IN_ReadMotion(sixAxisSensorHandles[handle], states, GYRO_SAMPLES);
   if ( count == 0 )
     return;
 
@@ -2885,7 +3122,7 @@ static void IN_ProcessGestures( void )
 			continue;
 		}
 
-		count = hidGetSixAxisSensorStates( sixAxisSensorHandles[hand], states, GESTURE_SAMPLES );
+		count = IN_ReadMotion( sixAxisSensorHandles[hand], states, GESTURE_SAMPLES );
 		if ( count == 0 )
 			continue;
 
@@ -3107,7 +3344,7 @@ static qboolean IN_PadPointer( int pad, int *dx, int *dy )
 		return qfalse;
 	}
 
-	count = hidGetSixAxisSensorStates( handle, states, POINTER_SAMPLES );
+	count = IN_ReadMotion( handle, states, POINTER_SAMPLES );
 	if ( count == 0 ) {
 		return qfalse;
 	}
@@ -3208,6 +3445,16 @@ static void IN_ProcessPointer( void )
 		const int player = CL_Split_PadPlayer( pad );
 		qboolean on;
 		int dx, dy;
+
+		// in a match, only for their own pause menu
+		if ( player > 1 && CL_Local_Shared( ) ) {
+			if ( !CL_Pause_IsOpen( player ) || !CL_Split_Pointer( player ) || !splitPadsReady ) {
+				pointers[pad].haveLast = qfalse;
+			} else if ( IN_PadPointer( pad, &dx, &dy ) ) {
+				CL_Pause_Move( player, dx, dy );
+			}
+			continue;
+		}
 
 		// with cursors of their own, each player's pointer goes by their own
 		// setting. Otherwise only controller 1 moves the menu's cursor
@@ -3815,6 +4062,7 @@ void IN_Init( void *windowData )
 	if (!in_mouse) // HACK: check if this wasn't already called
 	{
 		Cmd_AddCommand( "showosk", IN_ShowOSK_f );
+		Cvar_Get( "nx_osk", "1", CVAR_ROM );
 		Cmd_AddCommand( "copytoclipboard", IN_CopyToClipboard_f );
 		Cmd_AddCommand( "togglegyro", IN_ToggleGyro_f );
 		Cmd_AddCommand( "gyrorecenter", IN_GyroRecenter_f );
@@ -4024,28 +4272,78 @@ void IN_Restart( void )
 /*
 ===============
 IN_SwitchKeyboard
+
+Shows the console's keyboard with the text it is given, and puts what it was
+changed to there. qfalse if it was closed without saying OK
 ===============
 */
-void IN_SwitchKeyboard( char *out, int out_len )
+static qboolean IN_SwitchKeyboard( char *text, int size, int maxChars, qboolean numbers, qboolean enter )
 {
+	static char typed[2048];
 	SwkbdConfig kbd;
-	char tmp_out[out_len + 1];
 	Result rc;
-	tmp_out[0] = 0;
 
 	// make sure SDL's inline keyboard applet is not running alongside this one
 	if ( SDL_IsTextInputActive( ) )
 		SDL_StopTextInput( );
 
+	typed[0] = '\0';
 	rc = swkbdCreate( &kbd, 0 );
-	if (R_SUCCEEDED( rc )) {
-		swkbdConfigMakePresetDefault( &kbd );
-		swkbdConfigSetInitialText( &kbd, out );
-		rc = swkbdShow( &kbd, tmp_out, out_len );
-		if (R_SUCCEEDED( rc ))
-			strncpy( out, tmp_out, out_len ); 
-		swkbdClose( &kbd );
+	if ( R_FAILED( rc ) )
+		return qfalse;
+
+	swkbdConfigMakePresetDefault( &kbd );	// which starts at the end of the text
+	if ( numbers )
+		swkbdConfigSetType( &kbd, SwkbdType_NumPad );
+	if ( maxChars > 0 )
+		swkbdConfigSetStringLenMax( &kbd, maxChars );
+	swkbdConfigSetReturnButtonFlag( &kbd, enter );
+	swkbdConfigSetInitialText( &kbd, text );
+	rc = swkbdShow( &kbd, typed, sizeof( typed ) );
+	swkbdClose( &kbd );
+	if ( R_FAILED( rc ) )
+		return qfalse;
+
+	Q_strncpyz( text, typed, size );
+	return qtrue;
+}
+
+// the game has one byte to a character
+static void IN_ToUTF8( const char *from, char *to, int size )
+{
+	int length = 0;
+
+	for ( ; *from && length < size - 2; from++ ) {
+		const byte c = *from;
+
+		if ( c < 0x80 ) {
+			to[length++] = c;
+		} else {
+			to[length++] = 0xC0 | ( c >> 6 );
+			to[length++] = 0x80 | ( c & 0x3F );
+		}
 	}
+	to[length] = '\0';
+}
+
+static void IN_FromUTF8( const char *from, char *to, int size )
+{
+	int length = 0;
+
+	while ( *from && length < size - 1 ) {
+		const byte c = *from++;
+
+		if ( c < 0x80 ) {
+			to[length++] = c;
+		} else if ( ( c == 0xC2 || c == 0xC3 ) && ( *from & 0xC0 ) == 0x80 ) {
+			to[length++] = ( c << 6 ) | ( *from++ & 0x3F );
+		} else {
+			// there is no such character in the game
+			while ( ( *from & 0xC0 ) == 0x80 )
+				from++;
+		}
+	}
+	to[length] = '\0';
 }
 
 /*
@@ -4068,21 +4366,35 @@ IN_ShowOSK_f
 */
 static void IN_ShowOSK_f( void )
 {
-	static char buffer[1024];
-	int len = 0;
-	SDL_Event ev;
-	buffer[0] = '\0';
+	char text[1024], utf8[2048];
+	int maxChars, i;
+	qboolean numbers;
+	char *enter = NULL;
+	const qboolean known = Key_KeyboardText( text, sizeof( text ), &maxChars, &numbers );
+	// a box in a menu is one line. Elsewhere, enter on the keyboard also counts
+	const qboolean canEnter = !known || ( Key_GetCatcher( ) & ( KEYCATCH_CONSOLE | KEYCATCH_MESSAGE ) );
 
-	IN_SwitchKeyboard( buffer, sizeof( buffer )-1 );
-	len = strlen( buffer );
-
-	ev.type = SDL_TEXTINPUT;
-	ev.text.type = SDL_TEXTINPUT;
-	ev.text.timestamp = SDL_GetTicks();
-	ev.text.windowID = 0;
-	for (int i = 0; i < len; i += 31)
-	{
-		strncpy( ev.text.text, buffer + i, sizeof( ev.text.text )-1 );
-		SDL_PeepEvents( &ev, 1, SDL_ADDEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT );
+	IN_StopRumble( );
+	IN_ToUTF8( text, utf8, sizeof( utf8 ) );
+	if ( IN_SwitchKeyboard( utf8, sizeof( utf8 ), maxChars, numbers, canEnter ) ) {
+		IN_FromUTF8( utf8, text, sizeof( text ) );
+		enter = strchr( text, '\n' );
+		if ( enter )
+			*enter = '\0';
+		if ( known ) {
+			Key_KeyboardDone( text );
+		} else {
+			for ( i = 0; text[i]; i++ )
+				CL_CharEvent( (byte)text[i] );
+		}
+		if ( enter && canEnter ) {
+			Com_QueueEvent( in_eventTime, SE_KEY, K_ENTER, qtrue, 0, NULL );
+			Com_QueueEvent( in_eventTime, SE_KEY, K_ENTER, qfalse, 0, NULL );
+		}
 	}
+
+	// the button or finger that closed it isn't meant for the menu
+	padsWait = Sys_Milliseconds( ) + 2000;
+	touchHeld = qtrue;
+	touchSkipped = qtrue;
 }

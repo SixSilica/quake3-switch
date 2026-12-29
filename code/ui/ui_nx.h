@@ -36,6 +36,8 @@ qboolean	UI_NX_IsOurs( menuDef_t *menu );
 void		UI_NX_Show( menuDef_t *menu );
 void		UI_NX_Back( menuDef_t *menu );
 
+void		UI_NX_SplitDraw( void );		// ui_nx.c
+
 // servers, hosting and missing maps (ui_nx_server.c)
 void		UI_NX_AddServerMenus( void );
 qboolean	UI_NX_ServerScript( const char *name, char **args );

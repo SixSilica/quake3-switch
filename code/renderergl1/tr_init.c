@@ -104,6 +104,8 @@ cvar_t	*r_stencilbits;
 cvar_t	*r_depthbits;
 cvar_t	*r_colorbits;
 cvar_t	*r_primitives;
+cvar_t	*r_smp;
+cvar_t	*r_mergeLightmaps;
 cvar_t	*r_texturebits;
 cvar_t  *r_ext_multisample;
 
@@ -501,6 +503,7 @@ void R_TakeScreenshot( int x, int y, int width, int height, char *name, qboolean
 		return;
 	}
 	cmd->commandId = RC_SCREENSHOT;
+	tr.mainThreadFrame = qtrue;
 
 	// the picture is as big as the window is now
 	cmd->x = x * glSurfaceScale;
@@ -936,7 +939,8 @@ void GfxInfo_f( void )
 	ri.Printf( PRINT_ALL, "GL_MAX_TEXTURE_SIZE: %d\n", glConfig.maxTextureSize );
 	ri.Printf( PRINT_ALL, "GL_MAX_TEXTURE_UNITS_ARB: %d\n", glConfig.numTextureUnits );
 	ri.Printf( PRINT_ALL, "\nPIXELFORMAT: color(%d-bits) Z(%d-bit) stencil(%d-bits)\n", glConfig.colorBits, glConfig.depthBits, glConfig.stencilBits );
-	ri.Printf( PRINT_ALL, "MODE: %d, %d x %d %s hz:", r_mode->integer, glConfig.vidWidth, glConfig.vidHeight, fsstrings[r_fullscreen->integer == 1] );
+	ri.Printf( PRINT_ALL, "MODE: %d, %d x %d %s hz:", r_mode->integer, (int)( glConfig.vidWidth * glSurfaceScale + 0.5f ),
+			(int)( glConfig.vidHeight * glSurfaceScale + 0.5f ), fsstrings[r_fullscreen->integer == 1] );
 	if ( glConfig.displayFrequency )
 	{
 		ri.Printf( PRINT_ALL, "%d\n", glConfig.displayFrequency );
@@ -962,7 +966,7 @@ void GfxInfo_f( void )
 		ri.Printf( PRINT_ALL, "rendering primitives: " );
 		primitives = r_primitives->integer;
 		if ( primitives == 0 ) {
-			if ( qglLockArraysEXT ) {
+			if ( qglLockArraysEXT || qglDrawRangeElements ) {
 				primitives = 2;
 			} else {
 				primitives = 1;
@@ -1048,6 +1052,7 @@ void R_Register( void )
 	r_customPixelAspect = ri.Cvar_Get( "r_customPixelAspect", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_simpleMipMaps = ri.Cvar_Get( "r_simpleMipMaps", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_vertexLight = ri.Cvar_Get( "r_vertexLight", "0", CVAR_ARCHIVE | CVAR_LATCH );
+	r_mergeLightmaps = ri.Cvar_Get( "r_mergeLightmaps", "1", CVAR_ARCHIVE );	// read as a map loads
 	r_uiFullScreen = ri.Cvar_Get( "r_uifullscreen", "0", 0);
 	r_subdivisions = ri.Cvar_Get ("r_subdivisions", "4", CVAR_ARCHIVE | CVAR_LATCH);
 	r_stereoEnabled = ri.Cvar_Get( "r_stereoEnabled", "0", CVAR_ARCHIVE | CVAR_LATCH);
@@ -1093,6 +1098,11 @@ void R_Register( void )
 	r_railSegmentLength = ri.Cvar_Get( "r_railSegmentLength", "32", CVAR_ARCHIVE );
 
 	r_primitives = ri.Cvar_Get( "r_primitives", "0", CVAR_ARCHIVE );
+#ifdef __SWITCH__
+	r_smp = ri.Cvar_Get( "r_smp", "1", CVAR_ARCHIVE );
+#else
+	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE );
+#endif
 
 	r_ambientScale = ri.Cvar_Get( "r_ambientScale", "0.6", CVAR_CHEAT );
 	r_directedScale = ri.Cvar_Get( "r_directedScale", "1", CVAR_CHEAT );
@@ -1233,10 +1243,13 @@ void R_Init( void ) {
 	if (max_polyverts < MAX_POLYVERTS)
 		max_polyverts = MAX_POLYVERTS;
 
-	ptr = ri.Hunk_Alloc( sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys + sizeof(polyVert_t) * max_polyverts, h_low);
-	backEndData = (backEndData_t *) ptr;
-	backEndData->polys = (srfPoly_t *) ((char *) ptr + sizeof( *backEndData ));
-	backEndData->polyVerts = (polyVert_t *) ((char *) ptr + sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys);
+	for ( i = 0; i < 2; i++ ) {
+		ptr = ri.Hunk_Alloc( sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys + sizeof(polyVert_t) * max_polyverts, h_low);
+		backEndBuffers[i] = (backEndData_t *) ptr;
+		backEndBuffers[i]->polys = (srfPoly_t *) ((char *) ptr + sizeof( *backEndData ));
+		backEndBuffers[i]->polyVerts = (polyVert_t *) ((char *) ptr + sizeof( *backEndData ) + sizeof(srfPoly_t) * max_polys);
+	}
+	backEndData = backEndBuffers[0];
 	R_InitNextFrame();
 
 	InitOpenGL();
@@ -1280,6 +1293,12 @@ void RE_Shutdown( qboolean destroyWindow ) {
 	ri.Cmd_RemoveCommand( "gfxinfo" );
 	ri.Cmd_RemoveCommand( "minimize" );
 
+
+	if ( destroyWindow ) {
+		R_StopRenderThread();
+	} else {
+		R_SyncRenderThread();
+	}
 
 	if ( tr.registered ) {
 		R_IssuePendingRenderCommands();
@@ -1335,6 +1354,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	static refexport_t	re;
 
 	ri = *rimp;
+	R_HookImports();
 
 	Com_Memset( &re, 0, sizeof( re ) );
 
@@ -1353,6 +1373,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.RegisterSkin = RE_RegisterSkin;
 	re.RegisterShader = RE_RegisterShader;
 	re.RegisterShaderNoMip = RE_RegisterShaderNoMip;
+	re.RegisterPicture = RE_RegisterPicture;
 #ifdef __SWITCH__	// split screen cursors
 	re.RegisterTintedShader = RE_RegisterTintedShader;
 #endif

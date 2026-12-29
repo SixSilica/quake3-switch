@@ -127,89 +127,153 @@ static	void R_ColorShiftLightingBytes( byte in[4], byte out[4] ) {
 
 /*
 ===============
-R_LoadLightmaps
+Lightmaps
 
+A map comes with many small lightmaps, and walls can only be drawn together
+when they share one. They are packed into a few large sheets, so everything
+with the same texture goes out in one draw. tr.lightmaps holds the sheets, then
+a place for each lightmap on its own, loaded for the few surfaces that need it
 ===============
 */
 #define	LIGHTMAP_SIZE	128
-static	void R_LoadLightmaps( lump_t *l ) {
-	byte		*buf, *buf_p;
-	int			len;
-	byte		image[LIGHTMAP_SIZE*LIGHTMAP_SIZE*4];
-	int			i, j;
-	float maxIntensity = 0;
-	double sumIntensity = 0;
+#define	LIGHTMAP_BORDER	2		// the edges are repeated around each one, for the filtering
+#define	LIGHTMAP_CELL	( LIGHTMAP_SIZE + 2 * LIGHTMAP_BORDER )
+#define	SHEET_MAX		2048
 
-	len = l->filelen;
-	if ( !len ) {
+static struct {
+	const byte	*pixels;		// of the map being loaded
+	int			count;			// lightmaps in it
+	int			sheets;
+	int			width, height;
+	int			columns, each;	// cells across, and in a whole sheet
+} lightmaps;
+
+// expands one from the map's 24 bits to 32
+static void R_LightmapPixels( int num, byte *image ) {
+	const byte	*in = lightmaps.pixels + num * LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3;
+	int			i;
+
+	for ( i = 0; i < LIGHTMAP_SIZE * LIGHTMAP_SIZE; i++, in += 3, image += 4 ) {
+		if ( r_lightmap->integer == 2 ) {
+			// color code by intensity as development tool	(FIXME: check range)
+			float	out[3] = { 0.0f, 0.0f, 0.0f };
+
+			HSVtoRGB( MIN( 0.33f * in[0] + 0.685f * in[1] + 0.063f * in[2], 255.0f ) / 255.0f, 1.0f, 0.5f, out );
+			image[0] = out[0] * 255;
+			image[1] = out[1] * 255;
+			image[2] = out[2] * 255;
+		} else {
+			byte	color[4] = { in[0], in[1], in[2], 255 };
+
+			R_ColorShiftLightingBytes( color, image );
+		}
+		image[3] = 255;
+	}
+}
+
+static image_t *R_CreateLightmap( const char *name, byte *image, int width, int height ) {
+	return R_CreateImage( name, image, width, height, IMGTYPE_COLORALPHA,
+		IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, 0 );
+}
+
+// the index of a lightmap that isn't in a sheet
+static int R_OwnLightmap( int num ) {
+	byte	image[LIGHTMAP_SIZE * LIGHTMAP_SIZE * 4];
+	int		index = lightmaps.sheets + num;
+
+	if ( tr.lightmaps && !tr.lightmaps[index] ) {
+		R_LightmapPixels( num, image );
+		tr.lightmaps[index] = R_CreateLightmap( va( "*lightmap%d", num ), image, LIGHTMAP_SIZE, LIGHTMAP_SIZE );
+	}
+	return index;
+}
+
+static void R_LoadLightmapSheet( int sheet ) {
+	const int	first = sheet * lightmaps.each;
+	const int	last = MIN( first + lightmaps.each, lightmaps.count );
+	byte		cell[LIGHTMAP_SIZE * LIGHTMAP_SIZE * 4];
+	byte		*pixels, *to;
+	int			num, y, row, b;
+
+	pixels = ri.Hunk_AllocateTempMemory( lightmaps.width * lightmaps.height * 4 );
+	Com_Memset( pixels, 0, lightmaps.width * lightmaps.height * 4 );
+
+	for ( num = first; num < last; num++ ) {
+		R_LightmapPixels( num, cell );
+		to = pixels + ( ( num - first ) / lightmaps.columns * LIGHTMAP_CELL * lightmaps.width
+			+ ( num - first ) % lightmaps.columns * LIGHTMAP_CELL ) * 4;
+		for ( y = 0; y < LIGHTMAP_CELL; y++, to += lightmaps.width * 4 ) {
+			row = Com_Clamp( 0, LIGHTMAP_SIZE - 1, y - LIGHTMAP_BORDER );
+			Com_Memcpy( to + LIGHTMAP_BORDER * 4, cell + row * LIGHTMAP_SIZE * 4, LIGHTMAP_SIZE * 4 );
+			for ( b = 0; b < LIGHTMAP_BORDER; b++ ) {
+				Com_Memcpy( to + b * 4, cell + row * LIGHTMAP_SIZE * 4, 4 );
+				Com_Memcpy( to + ( LIGHTMAP_BORDER + LIGHTMAP_SIZE + b ) * 4,
+					cell + ( row * LIGHTMAP_SIZE + LIGHTMAP_SIZE - 1 ) * 4, 4 );
+			}
+		}
+	}
+
+	tr.lightmaps[sheet] = R_CreateLightmap( va( "*lightmapsheet%d", sheet ), pixels, lightmaps.width, lightmaps.height );
+	ri.Hunk_FreeTempMemory( pixels );
+}
+
+/*
+===============
+R_LoadLightmaps
+===============
+*/
+static	void R_LoadLightmaps( lump_t *l ) {
+	int		i, limit;
+
+	Com_Memset( &lightmaps, 0, sizeof( lightmaps ) );
+	if ( !l->filelen ) {
 		return;
 	}
-	buf = fileBase + l->fileofs;
 
 	// we are about to upload textures
 	R_IssuePendingRenderCommands();
 
-	// create all the lightmaps
-	tr.numLightmaps = len / (LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3);
+	lightmaps.pixels = fileBase + l->fileofs;
+	lightmaps.count = l->filelen / ( LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3 );
+	tr.numLightmaps = lightmaps.count;
+
+	// if we are in r_vertexLight mode, we don't need the lightmaps at all
+	if ( !lightmaps.count || r_vertexLight->integer || glConfig.hardwareType == GLHW_PERMEDIA2 ) {
+		return;
+	}
+
+	limit = MIN( SHEET_MAX, glConfig.maxTextureSize );
+	if ( r_mergeLightmaps->integer && lightmaps.count > 1 && limit >= 2 * LIGHTMAP_CELL ) {
+		// the smallest that holds them all, or as many of the largest as it takes
+		lightmaps.width = lightmaps.height = 2 * LIGHTMAP_SIZE;
+		do {
+			if ( lightmaps.width > lightmaps.height ) {
+				lightmaps.height *= 2;
+			} else {
+				lightmaps.width *= 2;
+			}
+			lightmaps.columns = lightmaps.width / LIGHTMAP_CELL;
+			lightmaps.each = lightmaps.columns * ( lightmaps.height / LIGHTMAP_CELL );
+		} while ( lightmaps.each < lightmaps.count && MIN( lightmaps.width, lightmaps.height ) < limit );
+		lightmaps.sheets = ( lightmaps.count + lightmaps.each - 1 ) / lightmaps.each;
+	}
+
+	tr.numLightmaps = lightmaps.sheets + lightmaps.count;
 	if ( tr.numLightmaps == 1 ) {
 		//FIXME: HACK: maps with only one lightmap turn up fullbright for some reason.
 		//this avoids this, but isn't the correct solution.
 		tr.numLightmaps++;
 	}
+	tr.lightmaps = ri.Hunk_Alloc( tr.numLightmaps * sizeof( image_t * ), h_low );
 
-	// if we are in r_vertexLight mode, we don't need the lightmaps at all
-	if ( r_vertexLight->integer || glConfig.hardwareType == GLHW_PERMEDIA2 ) {
-		return;
+	for ( i = 0; i < lightmaps.sheets; i++ ) {
+		R_LoadLightmapSheet( i );
 	}
-
-	tr.lightmaps = ri.Hunk_Alloc( tr.numLightmaps * sizeof(image_t *), h_low );
-	for ( i = 0 ; i < tr.numLightmaps ; i++ ) {
-		// expand the 24 bit on-disk to 32 bit
-		buf_p = buf + i * LIGHTMAP_SIZE*LIGHTMAP_SIZE * 3;
-
-		if ( r_lightmap->integer == 2 )
-		{	// color code by intensity as development tool	(FIXME: check range)
-			for ( j = 0; j < LIGHTMAP_SIZE * LIGHTMAP_SIZE; j++ )
-			{
-				float r = buf_p[j*3+0];
-				float g = buf_p[j*3+1];
-				float b = buf_p[j*3+2];
-				float intensity;
-				float out[3] = {0.0, 0.0, 0.0};
-
-				intensity = 0.33f * r + 0.685f * g + 0.063f * b;
-
-				if ( intensity > 255 )
-					intensity = 1.0f;
-				else
-					intensity /= 255.0f;
-
-				if ( intensity > maxIntensity )
-					maxIntensity = intensity;
-
-				HSVtoRGB( intensity, 1.00, 0.50, out );
-
-				image[j*4+0] = out[0] * 255;
-				image[j*4+1] = out[1] * 255;
-				image[j*4+2] = out[2] * 255;
-				image[j*4+3] = 255;
-
-				sumIntensity += intensity;
-			}
-		} else {
-			for ( j = 0 ; j < LIGHTMAP_SIZE * LIGHTMAP_SIZE; j++ ) {
-				R_ColorShiftLightingBytes( &buf_p[j*3], &image[j*4] );
-				image[j*4+3] = 255;
-			}
-		}
-		tr.lightmaps[i] = R_CreateImage( va("*lightmap%d",i), image, 
-			LIGHTMAP_SIZE, LIGHTMAP_SIZE, IMGTYPE_COLORALPHA,
-			IMGFLAG_NOLIGHTSCALE | IMGFLAG_NO_COMPRESSION | IMGFLAG_CLAMPTOEDGE, 0 );
+	if ( !lightmaps.sheets ) {
+		R_OwnLightmap( 0 );		// shaders that get swapped in use the first one
 	}
-
-	if ( r_lightmap->integer == 2 )	{
-		ri.Printf( PRINT_ALL, "Brightest lightmap value: %d\n", ( int ) ( maxIntensity * 255 ) );
-	}
+	ri.Printf( PRINT_DEVELOPER, "...%i lightmaps in %i sheets of %ix%i\n",
+		lightmaps.count, lightmaps.sheets, lightmaps.width, lightmaps.height );
 }
 
 
@@ -299,6 +363,54 @@ static shader_t *ShaderForShaderNum( int shaderNum, int lightmapNum ) {
 
 /*
 ===============
+R_LitSurfaceShader
+
+The shader of a surface with a lightmap, and what turns its lightmap coordinates
+into the sheet's: they are scaled, then moved
+===============
+*/
+static shader_t *R_LitSurfaceShader( const dsurface_t *ds, const drawVert_t *verts, int numVerts, float scale[2], float move[2] ) {
+	const int	num = LittleLong( ds->lightmapNum );
+	shader_t	*shader;
+	float		st;
+	int			i, cell;
+
+	scale[0] = scale[1] = 1.0f;
+	move[0] = move[1] = 0.0f;
+
+	if ( num < 0 ) {
+		return ShaderForShaderNum( ds->shaderNum, num );
+	}
+	if ( num >= lightmaps.count || !tr.lightmaps ) {
+		return ShaderForShaderNum( ds->shaderNum, LIGHTMAP_BY_VERTEX );
+	}
+	if ( !lightmaps.sheets ) {
+		return ShaderForShaderNum( ds->shaderNum, R_OwnLightmap( num ) );
+	}
+
+	// past its edges a lightmap would run into the ones around it
+	for ( i = 0; i < numVerts * 2; i++ ) {
+		st = LittleFloat( verts[i / 2].lightmap[i & 1] );
+		if ( !( st >= -1.0f / LIGHTMAP_SIZE && st <= 1.0f + 1.0f / LIGHTMAP_SIZE ) ) {
+			return ShaderForShaderNum( ds->shaderNum, R_OwnLightmap( num ) );
+		}
+	}
+
+	shader = ShaderForShaderNum( ds->shaderNum, num / lightmaps.each );
+	if ( shader->ownLightmap ) {
+		return ShaderForShaderNum( ds->shaderNum, R_OwnLightmap( num ) );
+	}
+
+	cell = num % lightmaps.each;
+	scale[0] = (float)LIGHTMAP_SIZE / lightmaps.width;
+	scale[1] = (float)LIGHTMAP_SIZE / lightmaps.height;
+	move[0] = (float)( cell % lightmaps.columns * LIGHTMAP_CELL + LIGHTMAP_BORDER ) / lightmaps.width;
+	move[1] = (float)( cell / lightmaps.columns * LIGHTMAP_CELL + LIGHTMAP_BORDER ) / lightmaps.height;
+	return shader;
+}
+
+/*
+===============
 ParseFace
 ===============
 */
@@ -306,16 +418,16 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 	int			i, j;
 	srfSurfaceFace_t	*cv;
 	int			numPoints, numIndexes;
-	int			lightmapNum;
 	int			sfaceSize, ofsIndexes;
+	float		scale[2], move[2];
 
-	lightmapNum = LittleLong( ds->lightmapNum );
+	verts += LittleLong( ds->firstVert );
 
 	// get fog volume
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 
 	// get shader value
-	surf->shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
+	surf->shader = R_LitSurfaceShader( ds, verts, LittleLong( ds->numVerts ), scale, move );
 	if ( r_singleShader->integer && !surf->shader->isSky ) {
 		surf->shader = tr.defaultShader;
 	}
@@ -340,14 +452,13 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 	cv->numIndices = numIndexes;
 	cv->ofsIndices = ofsIndexes;
 
-	verts += LittleLong( ds->firstVert );
 	for ( i = 0 ; i < numPoints ; i++ ) {
 		for ( j = 0 ; j < 3 ; j++ ) {
 			cv->points[i][j] = LittleFloat( verts[i].xyz[j] );
 		}
 		for ( j = 0 ; j < 2 ; j++ ) {
 			cv->points[i][3+j] = LittleFloat( verts[i].st[j] );
-			cv->points[i][5+j] = LittleFloat( verts[i].lightmap[j] );
+			cv->points[i][5+j] = LittleFloat( verts[i].lightmap[j] ) * scale[j] + move[j];
 		}
 		R_ColorShiftLightingBytes( verts[i].color, (byte *)&cv->points[i][7] );
 	}
@@ -379,18 +490,21 @@ static void ParseMesh ( dsurface_t *ds, drawVert_t *verts, msurface_t *surf ) {
 	int				i, j;
 	int				width, height, numPoints;
 	drawVert_t points[MAX_PATCH_SIZE*MAX_PATCH_SIZE];
-	int				lightmapNum;
+	float			scale[2], move[2];
 	vec3_t			bounds[2];
 	vec3_t			tmpVec;
 	static surfaceType_t	skipData = SF_SKIP;
 
-	lightmapNum = LittleLong( ds->lightmapNum );
+	width = LittleLong( ds->patchWidth );
+	height = LittleLong( ds->patchHeight );
+	numPoints = width * height;
+	verts += LittleLong( ds->firstVert );
 
 	// get fog volume
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
 
 	// get shader value
-	surf->shader = ShaderForShaderNum( ds->shaderNum, lightmapNum );
+	surf->shader = R_LitSurfaceShader( ds, verts, numPoints, scale, move );
 	if ( r_singleShader->integer && !surf->shader->isSky ) {
 		surf->shader = tr.defaultShader;
 	}
@@ -402,11 +516,6 @@ static void ParseMesh ( dsurface_t *ds, drawVert_t *verts, msurface_t *surf ) {
 		return;
 	}
 
-	width = LittleLong( ds->patchWidth );
-	height = LittleLong( ds->patchHeight );
-
-	verts += LittleLong( ds->firstVert );
-	numPoints = width * height;
 	for ( i = 0 ; i < numPoints ; i++ ) {
 		for ( j = 0 ; j < 3 ; j++ ) {
 			points[i].xyz[j] = LittleFloat( verts[i].xyz[j] );
@@ -414,7 +523,7 @@ static void ParseMesh ( dsurface_t *ds, drawVert_t *verts, msurface_t *surf ) {
 		}
 		for ( j = 0 ; j < 2 ; j++ ) {
 			points[i].st[j] = LittleFloat( verts[i].st[j] );
-			points[i].lightmap[j] = LittleFloat( verts[i].lightmap[j] );
+			points[i].lightmap[j] = LittleFloat( verts[i].lightmap[j] ) * scale[j] + move[j];
 		}
 		R_ColorShiftLightingBytes( verts[i].color, points[i].color );
 	}

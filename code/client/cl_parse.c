@@ -210,11 +210,11 @@ static void CL_SnapshotRumble( const clSnapshot_t *old, const clSnapshot_t *new 
 	// and how long each of those lasts in ms
 	static const int fireTime[] = { 0, 60, 60, 60, 60, 60, 60, 60, 30, 60, 0, 60, 60, 30 };
 	static const int blastTime[] = { 0, 0, 0, 0, 220, 220, 0, 0, 60, 220, 0, 0, 220, 0 };
-	// a blast starts to be felt at 3 times its splash damage radius (g_missile.c):
-	// grenade 150, rocket 120, plasma 20, BFG 120, proximity mine 150. Rockets
-	// are cut back by a quarter from that
-	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 450.0f, 270.0f, 0.0f, 0.0f, 60.0f, 360.0f,
-		0.0f, 0.0f, 450.0f, 0.0f };
+	// how far away a blast starts to be felt: plasma and the BFG at 3 times their
+	// splash damage radius (g_missile.c), rockets, grenades and proximity mines
+	// from closer
+	static const float blastReach[] = { 0.0f, 0.0f, 0.0f, 0.0f, 230.0f, 230.0f, 0.0f, 0.0f, 60.0f, 360.0f,
+		0.0f, 0.0f, 230.0f, 0.0f };
 	static int	seen[LOCAL_PLAYERS][2][MAX_GENTITIES];	// for each local player
 	int			*seenEvent = seen[CL_Local_Current() - 1][0];
 	int			*seenIn = seen[CL_Local_Current() - 1][1];

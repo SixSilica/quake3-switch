@@ -54,6 +54,10 @@ void Key_SetOverstrikeMode( qboolean state );
 void Key_ClearStates( void );
 int Key_GetKey(const char *binding);
 int Key_StringToKeynum( char *str );
+#ifdef __SWITCH__	// on-screen keyboard
+qboolean Key_KeyboardText( char *text, int size, int *maxChars, qboolean *numbers );
+void Key_KeyboardDone( const char *text );
+#endif
 char *Key_KeynumToString( int keynum );
 #ifdef __SWITCH__	// split screen
 qboolean Key_IsPadKey( int key );		// a controller's button, stick or motion

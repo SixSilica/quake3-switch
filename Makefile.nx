@@ -159,6 +159,8 @@ SOURCEFILES	:= \
 	code/client/cl_nxsplit.c \
 	code/client/cl_nxcursor.c \
 	code/client/cl_nxlocal.c \
+	code/client/cl_nxpause.c \
+	code/client/cl_nxpage.c \
 	code/client/cl_avi.c \
 	\
 	code/qcommon/cm_load.c \
@@ -215,6 +217,7 @@ SOURCEFILES	:= \
 	code/qcommon/puff.c \
 	code/qcommon/vm.c \
 	code/qcommon/vm_interpreted.c \
+	code/qcommon/vm_aarch64.c \
 	\
 	code/botlib/be_aas_bspq3.c \
 	code/botlib/be_aas_cluster.c \
@@ -302,7 +305,7 @@ VERSION		:=	1.36
 DATA		:=	data
 INCLUDES	:=	
 DEFINES		+=	-DNDEBUG -DUSE_CURL -DUSE_CODEC_VORBIS -DUSE_CODEC_OPUS -DPRODUCT_VERSION=\"$(VERSION)\" -DARCH_STRING=\"aarch64\" \
-				-DBOTLIB -DNO_VM_COMPILED -DUSE_OPENAL
+				-DBOTLIB -DUSE_OPENAL
 EXEFS_SRC	:=	exefs_src
 #ROMFS	:=	romfs
 
@@ -323,6 +326,8 @@ CXXFLAGS	:= $(filter-out -std=gnu11,$(CFLAGS)) -fno-rtti -fno-exceptions -std=gn
 
 ASFLAGS	:=	-g $(ARCH)
 LDFLAGS	=	-specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
+# the screen for connecting controllers, SDL's calls included, goes through sdl_input_nx.c
+LDFLAGS	+=	-Wl,--wrap=hidLaShowControllerSupport -Wl,--wrap=hidLaShowControllerSupportForSystem
 
 LIBS	:=	-lopenal -lSDL2main -lSDL2 -lEGL -lglapi -ldrm_nouveau \
 		-lopusfile -lopus -lvorbisfile -lvorbis -logg -ljpeg -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lz -lnx -lm -lstdc++

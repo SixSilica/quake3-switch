@@ -522,6 +522,58 @@ void Field_KeyDownEvent( field_t *edit, int key ) {
 	}
 }
 
+#ifdef __SWITCH__	// on-screen keyboard
+/*
+==================
+The Switch's on-screen keyboard
+
+It starts with the text that is already in the line or box it is for, and what
+comes back replaces that text. Our menus put the highlighted box in cvars:
+	nx_textfield		whether a text box is highlighted
+	nx_field			its text, and afterwards the new one
+	nx_field_max		how long it can be
+	nx_field_numbers	whether it only takes numbers
+	nx_field_done		the new text is there (the menu clears it again)
+==================
+*/
+static field_t	*keyboardLine;		// the console or chat, or NULL for a menu's box
+
+// qfalse: nobody knows what is there. A mod's menu, which can only be typed into
+qboolean Key_KeyboardText( char *text, int size, int *maxChars, qboolean *numbers ) {
+	const int	catcher = Key_GetCatcher();
+
+	keyboardLine = NULL;
+	*maxChars = 0;
+	*numbers = qfalse;
+	text[0] = '\0';
+
+	if ( catcher & ( KEYCATCH_CONSOLE | KEYCATCH_MESSAGE ) ) {
+		keyboardLine = ( catcher & KEYCATCH_CONSOLE ) ? &g_consoleField : &chatField;
+		Q_strncpyz( text, keyboardLine->buffer, size );
+		*maxChars = MAX_EDIT_LINE - 1;
+		return qtrue;
+	}
+	if ( ( catcher & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "nx_textfield" ) ) {
+		Cvar_VariableStringBuffer( "nx_field", text, size );
+		*maxChars = Cvar_VariableIntegerValue( "nx_field_max" );
+		*numbers = Cvar_VariableIntegerValue( "nx_field_numbers" ) != 0;
+		return qtrue;
+	}
+	return qfalse;
+}
+
+void Key_KeyboardDone( const char *text ) {
+	if ( keyboardLine ) {
+		Q_strncpyz( keyboardLine->buffer, text, sizeof( keyboardLine->buffer ) );
+		keyboardLine->scroll = 0;
+		Field_KeyDownEvent( keyboardLine, K_END );
+	} else {
+		Cvar_Set( "nx_field", text );
+		Cvar_Set( "nx_field_done", "1" );
+	}
+}
+#endif
+
 /*
 ==================
 Field_CharEvent
@@ -1681,11 +1733,38 @@ Key_SetCatcher
 */
 void Key_SetCatcher( int catcher ) {
 	// If the catcher state is changing, clear all key states
+#ifdef __SWITCH__	// split screen
+	// (which are player 1's)
+	if( catcher != keyCatchers && CL_Local_Current( ) == 1 )
+#else
 	if( catcher != keyCatchers )
+#endif
 		Key_ClearStates( );
 
 	keyCatchers = catcher;
 }
+
+#ifdef __SWITCH__	// split screen
+// each local player has their own: one can be in a menu while another plays
+int Key_SwapCatcher( int catcher ) {
+	const int	was = keyCatchers;
+
+	keyCatchers = catcher;
+	return was;
+}
+
+// and binds of their own, for the menus
+void Key_SwapBindings( char **bindings ) {
+	int		i;
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		char	*was = keys[i].binding;
+
+		keys[i].binding = bindings[i];
+		bindings[i] = was;
+	}
+}
+#endif
 
 // This must not exceed MAX_CMD_LINE
 #define			MAX_CONSOLE_SAVE_BUFFER	1024

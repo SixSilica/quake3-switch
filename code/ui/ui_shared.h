@@ -400,6 +400,7 @@ void Menu_Init(menuDef_t *menu);
 void Item_Init(itemDef_t *item);
 void Menu_PostParse(menuDef_t *menu);
 menuDef_t *Menu_GetFocused( void );
+void Item_RunScript(itemDef_t *item, const char *s);
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down);
 void Menu_HandleMouseMove(menuDef_t *menu, float x, float y);
 void Menu_ScrollFeeder(menuDef_t *menu, int feeder, qboolean down);
@@ -446,6 +447,7 @@ qboolean UI_OutOfMemory( void );
 
 void Controls_GetConfig( void );
 qboolean Item_Bind_HasKey( itemDef_t *item );
+extern qboolean (*menuOpenKeyboard)( itemDef_t *item );
 void Controls_Unbind( const char *command );
 void Controls_SetConfig(qboolean restart);
 void Controls_SetDefaults( void );

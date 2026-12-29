@@ -99,6 +99,9 @@ typedef struct {
 	qboolean (*inPVS)( const vec3_t p1, const vec3_t p2 );
 
 	void (*TakeVideoFrame)( int h, int w, byte* captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
+
+	// a 2D shader of a picture made by the client (not in renderergl2)
+	qhandle_t (*RegisterPicture)( const char *name, byte *pic, int width, int height );
 #ifdef __SWITCH__	// split screen cursors
 	// a shader made from an image, repainted in one colour
 	qhandle_t (*RegisterTintedShader)( const char *image, const char *name, const byte *rgb );
@@ -184,6 +187,9 @@ typedef struct {
 	void	(*Sys_GLimpSafeInit)( void );
 	void	(*Sys_GLimpInit)( void );
 	qboolean (*Sys_LowPhysicalMemory)( void );
+
+	// whether frames start with the screen (cl_framePacing)
+	qboolean (*CL_FramesPaced)( void );
 } refimport_t;
 
 

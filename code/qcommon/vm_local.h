@@ -184,6 +184,11 @@ struct vm_s {
 	byte		*jumpTableTargets;
 	int			numJumpTableTargets;
 
+#ifdef __aarch64__
+	int			*opStack;		// for compiled code, set for each call
+	int			*opStackTop;
+#endif
+
 #ifdef __SWITCH__	// split screen
 	qboolean	another;		// a second copy, which VM_Create never hands out
 #endif
@@ -195,6 +200,7 @@ extern	int		vm_debugLevel;
 
 void VM_Compile( vm_t *vm, vmHeader_t *header );
 int	VM_CallCompiled( vm_t *vm, int *args );
+void VM_FreeAllCode( void );
 
 void VM_PrepareInterpreter( vm_t *vm, vmHeader_t *header );
 int	VM_CallInterpreted( vm_t *vm, int *args );
