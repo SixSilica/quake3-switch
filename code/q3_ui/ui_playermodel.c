@@ -100,9 +100,11 @@ typedef struct
 	int				numpages;
 	char			modelskin[64];
 	int				selectedmodel;
+	qboolean		ownhead;			// the head was picked on its own, so a new model leaves it
 } playermodel_t;
 
 static playermodel_t s_playermodel;
+static qboolean		s_pickHead;			// the same page picks a head for the model
 
 /*
 =================
@@ -181,7 +183,15 @@ static void PlayerModel_UpdateModel( void )
 	viewangles[ROLL]  = 0;
 	VectorClear( moveangles );
 
-	UI_PlayerInfo_SetModel( &s_playermodel.playerinfo, s_playermodel.modelskin );
+	if( s_pickHead ) {
+		UI_PlayerInfo_SetModel( &s_playermodel.playerinfo, UI_Cvar_VariableString( "model" ) );
+		UI_PlayerInfo_SetHead( &s_playermodel.playerinfo, s_playermodel.modelskin );
+	} else {
+		UI_PlayerInfo_SetModel( &s_playermodel.playerinfo, s_playermodel.modelskin );
+		if( s_playermodel.ownhead ) {
+			UI_PlayerInfo_SetHead( &s_playermodel.playerinfo, UI_Cvar_VariableString( "headmodel" ) );
+		}
+	}
 	UI_PlayerInfo_SetInfo( &s_playermodel.playerinfo, LEGS_IDLE, TORSO_STAND, viewangles, moveangles, WP_MACHINEGUN, qfalse );
 }
 
@@ -192,9 +202,14 @@ PlayerModel_SaveChanges
 */
 static void PlayerModel_SaveChanges( void )
 {
-	trap_Cvar_Set( "model", s_playermodel.modelskin );
+	if( !s_pickHead ) {
+		trap_Cvar_Set( "model", s_playermodel.modelskin );
+		trap_Cvar_Set( "team_model", s_playermodel.modelskin );
+		if( s_playermodel.ownhead ) {
+			return;
+		}
+	}
 	trap_Cvar_Set( "headmodel", s_playermodel.modelskin );
-	trap_Cvar_Set( "team_model", s_playermodel.modelskin );
 	trap_Cvar_Set( "team_headmodel", s_playermodel.modelskin );
 }
 
@@ -425,12 +440,22 @@ static void PlayerModel_SetMenuItems( void )
 	Q_CleanStr( s_playermodel.playername.string );
 
 	// model
-	trap_Cvar_VariableStringBuffer( "model", s_playermodel.modelskin, 64 );
+	trap_Cvar_VariableStringBuffer( s_pickHead ? "headmodel" : "model", s_playermodel.modelskin, 64 );
+	if (s_playermodel.modelskin[0] == '*') {
+		memmove( s_playermodel.modelskin, s_playermodel.modelskin + 1, sizeof( s_playermodel.modelskin ) - 1 );
+	}
 	
 	// use default skin if none is set
 	if (!strchr(s_playermodel.modelskin, '/')) {
 		Q_strcat(s_playermodel.modelskin, 64, "/default");
 	}
+
+	// is the head this model's own?
+	trap_Cvar_VariableStringBuffer( "headmodel", modelskin, sizeof( modelskin ) );
+	if (!strchr(modelskin, '/')) {
+		Q_strcat(modelskin, sizeof( modelskin ), "/default");
+	}
+	s_playermodel.ownhead = !s_pickHead && Q_stricmp( modelskin, s_playermodel.modelskin );
 	
 	// find model in our list
 	for (i=0; i<s_playermodel.nummodels; i++)
@@ -498,7 +523,7 @@ static void PlayerModel_MenuInit( void )
 	s_playermodel.banner.generic.type  = MTYPE_BTEXT;
 	s_playermodel.banner.generic.x     = 320;
 	s_playermodel.banner.generic.y     = 16;
-	s_playermodel.banner.string        = "PLAYER MODEL";
+	s_playermodel.banner.string        = s_pickHead ? "PLAYER HEAD" : "PLAYER MODEL";
 	s_playermodel.banner.color         = color_white;
 	s_playermodel.banner.style         = UI_CENTER;
 
@@ -682,8 +707,9 @@ void PlayerModel_Cache( void )
 	}
 }
 
-void UI_PlayerModelMenu(void)
+static void PlayerModel_Open( qboolean head )
 {
+	s_pickHead = head;
 	PlayerModel_MenuInit();
 
 	UI_PushMenu( &s_playermodel.menu );
@@ -691,4 +717,12 @@ void UI_PlayerModelMenu(void)
 	Menu_SetCursorToItem( &s_playermodel.menu, &s_playermodel.pics[s_playermodel.selectedmodel % MAX_MODELSPERPAGE] );
 }
 
+void UI_PlayerModelMenu(void)
+{
+	PlayerModel_Open( qfalse );
+}
 
+void UI_PlayerHeadMenu(void)
+{
+	PlayerModel_Open( qtrue );
+}

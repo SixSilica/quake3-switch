@@ -3728,7 +3728,7 @@ void CL_Init( void ) {
 
 	cl_allowDownload = Cvar_Get ("cl_allowDownload", "0", CVAR_ARCHIVE);
 	cl_widescreenHud = Cvar_Get ("cl_widescreenHud", "1", CVAR_ARCHIVE);
-	cl_widescreenFov = Cvar_Get ("cl_widescreenFov", "0", CVAR_ARCHIVE);
+	cl_widescreenFov = Cvar_Get ("cl_widescreenFov", "1", CVAR_ARCHIVE);
 #ifdef USE_CURL_DLOPEN
 	cl_cURLLib = Cvar_Get("cl_cURLLib", DEFAULT_CURL_LIB, CVAR_ARCHIVE | CVAR_PROTECTED);
 #endif

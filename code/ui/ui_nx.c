@@ -690,6 +690,81 @@ static void UI_NX_AddToShoot( menuDef_t *menu, float top, float bottom, float x,
 	UI_NX_AddToTab( menu, PAGE_SHOOT, "shoot", x, top + pitch * after, w, pitch, pitch, column, scale );
 }
 
+// What a face picked on a Player screen changes: the head can be another model's
+static void UI_NX_AddPick( menuDef_t *menu, float x, float y, float w, float h, float scale )
+{
+	static const char	*names[] = { "Model and Head", "Head", "Model" };
+	itemDef_t			*item;
+	multiDef_t			*multi;
+
+	if ( !menu || Menu_FindItemByName( menu, "nx_pick" ) )
+		return;
+	item = UI_NX_Item( menu, ITEM_TYPE_MULTI, x, y, w, h, "Pick:" );
+	if ( !item )
+		return;
+	item->window.name = String_Alloc( "nx_pick" );
+	item->window.flags |= WINDOW_VISIBLE;
+	item->cvar = String_Alloc( "ui_nxPick" );
+	item->textscale = scale;
+	item->textalignment = ITEM_ALIGN_LEFT;
+	item->textalignx = x > 0 ? 10 : 20;
+	item->textaligny = h > 20 ? 21 : 16;
+	multi = item->typeData;
+	memset( multi, 0, sizeof( *multi ) );
+	for ( multi->count = 0; multi->count < ARRAY_LEN( names ); multi->count++ ) {
+		multi->cvarList[multi->count] = String_Alloc( names[multi->count] );
+		multi->cvarValue[multi->count] = multi->count;
+	}
+	trap_Cvar_Set( "ui_nxPick", "0" );
+	Menu_UpdatePosition( menu );
+}
+
+// Keyboard with Console goes under Auto Download on the Game Options, which close
+// up to make room for it
+static void UI_NX_AddAutoKeyboard( menuDef_t *menu )
+{
+	itemDef_t	*rows[32], *item, *download = NULL;
+	float		top, pitch;
+	int			i, j, count = 0, after;
+
+	if ( !menu )
+		return;
+	for ( i = 0; i < menu->itemCount && count < ARRAY_LEN( rows ) - 1; i++ ) {
+		item = menu->items[i];
+		if ( !item->cvar || !item->text )
+			continue;
+		if ( !Q_stricmp( item->cvar, "con_autoKeyboard" ) )
+			return;		// already there
+		if ( !Q_stricmp( item->cvar, "cl_allowDownload" ) )
+			download = item;
+		for ( j = count; j > 0 && rows[j - 1]->window.rectClient.y > item->window.rectClient.y; j-- )
+			rows[j] = rows[j - 1];
+		rows[j] = item;
+		count++;
+	}
+	if ( !download || count < 3 )
+		return;
+	item = UI_NX_Clone( menu, download, NULL );
+	if ( !item )
+		return;
+	item->cvar = String_Alloc( "con_autoKeyboard" );
+	item->text = String_Alloc( "Keyboard with Console:" );
+
+	top = rows[0]->window.rectClient.y;
+	pitch = ( rows[count - 1]->window.rectClient.y - top ) / count;
+	for ( after = 0; rows[after] != download; after++ )
+		;
+	for ( i = count; i > after + 1; i-- )
+		rows[i] = rows[i - 1];
+	rows[after + 1] = item;
+	count++;
+	for ( i = 0; i < count; i++ ) {
+		rows[i]->window.rectClient.y = top + pitch * i;
+		rows[i]->textRect.w = rows[i]->textRect.h = 0;		// measured again
+	}
+	Menu_UpdatePosition( menu );
+}
+
 // Chat Scale goes under Screen Size on System's "Other" tab, as a copy of it
 static void UI_NX_AddChatScale( menuDef_t *menu )
 {
@@ -2179,6 +2254,10 @@ void UI_NX_AddMenus( void )
 		Menu_UpdatePosition( menu );
 	}
 
+	UI_NX_AddPick( Menus_FindByName( "player_menu" ), 0, 265, 215, 31, 0.333f );
+	UI_NX_AddPick( Menus_FindByName( "ingame_player" ), 20, 82, 256, 18, 0.25f );
+	UI_NX_AddAutoKeyboard( Menus_FindByName( "options_menu" ) );
+	UI_NX_AddAutoKeyboard( Menus_FindByName( "ingame_options" ) );
 	UI_NX_AddChatScale( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddChatScale( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "system_menu" ) );

@@ -3,7 +3,7 @@
 [![Build](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSixSilica%2Fquake3-switch%2Fbadges%2Fbuild.json)](https://github.com/SixSilica/quake3-switch/actions/workflows/build-nx.yml)
 [![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch?color=blue)](https://github.com/SixSilica/quake3-switch/releases/latest)
 
-A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble, an in-game map browser and crash fixes. Supports Team Arena, OpenArena and Urban Terror. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
+A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble, split-screen for up to 4 players, an in-game map browser and crash fixes. Supports Team Arena, OpenArena and Urban Terror. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
 
 Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
@@ -33,6 +33,7 @@ sd:/switch/quake3/
 
 ## Features
 
+- **Split-screen:** Up to 4 players on one Switch. See [Split-screen](#split-screen).
 - **Gyro aiming:** Works handheld and with detached Joy-Cons. Untested with the Switch Pro Controller. Toggle with `R` in a match.
 - **Wii-style turning and aiming:** Point away from the center to turn, or aim with an on-screen crosshair.
 - **Joy-Con motion:** Bind twists and flicks, or turn by twisting.
@@ -43,6 +44,7 @@ sd:/switch/quake3/
 - **Joy-Con pointer:** Move the menu cursor like a Wii Remote. Toggle with `R` in menus.
 - **Controller improvements:** Joy-Con SL/SR binds, rumble, straighter walking (stops you from drifting off ledges).
 - **Automatic resolution:** 720p handheld, 1080p docked.
+- **Head models:** Pick any model's head in Setup > Player > Heads.
 - **Custom maps:** Browse, install and manage maps in game. See [Custom maps](#custom-maps).
 - **Custom music and sounds:** Play your own WAV, OGG, Opus, MP3 and FLAC files.
 - **Chat scale:** Larger console and message text.
@@ -71,8 +73,8 @@ Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, 
 | Pause menu | `+` |
 | Toggle gyro aiming | `R` |
 | Toggle aim assist | `Right SR` |
-| Open console | `D-pad down` (`Y` closes it) |
-| Unbound | `A`, `Left SL` |
+| Open console | `−` + `Y` (`Y` closes it) |
+| Unbound | `A`, `D-pad down`, `Left SL` |
 
 Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds force` to re-bind any controller keys you have unbound.
 
@@ -84,13 +86,12 @@ Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds f
 | `A` | Enter | Enter |
 | `B` | Back | Space |
 | `X` | Backspace in text boxes, unbind a key, server options, otherwise center pointer cursor | Backspace |
+| `Y` | Open console | Close console |
 | `L` | On-screen keyboard | On-screen keyboard |
 | `R` | Toggle Joy-Con pointer | |
 | `ZR` | Left click | |
 | `+` | Escape | |
 | `ZL` / `ZR` or left stick up/down | | Scroll the log |
-
-Open and close the console with `Y`. `D-pad down` to open it in a match.
 
 ## Gyro, touch and pointer
 
@@ -100,7 +101,17 @@ Open and close the console with `Y`. `D-pad down` to open it in a match.
 - **Weapon wheel:** The gyro can pick weapons too (on by default).
 - **Motion binds:** Twist or flick a detached Joy-Con.
 - **Touchscreen:** Tap menu items. In a match, tap to show the weapon bar, then tap a weapon. If taps land to one side, set `in_touchBias 0`.
-- **Joy-Con pointer:** Point with the right Joy-Con detached. Toggle with `R` in menus, click with `ZR`.
+- **Pointer:** Point with the right Joy-Con detached, or a Pro Controller. Toggle with `R` in menus, click with `ZR`.
+
+## Split-screen
+
+Host a match, and every connected Joy-Con pair or Pro Controller joins as its own player. Works in Quake 3, OpenArena and Team Arena, in local matches only.
+
+- **Controllers:** Setup > Split-Screen > Connect Controllers.
+- **Layout:** 2 players split top and bottom. 3 or 4 get a quarter each.
+- **Settings:** Each player has their own name, model, controls and gyro, in Setup > Split-Screen or their own pause menu (`+`).
+- **Profiles:** Save a player's settings and binds under a name, to use on any controller (up to 16).
+- **Keyboard and mouse:** Can be player 1. Turn it on in the Split-Screen menu.
 
 ## Custom maps
 
@@ -133,6 +144,11 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `gyrorecenter` | `B` (with `centerview`) | Re-centers Wii-style turning and aiming |
 | `togglepointer` | `R` (in menus) | Toggles the Joy-Con pointer |
 | `showosk` | `L` (in menus and console) | Opens the on-screen keyboard |
+| `nx_controllers` | | Opens the Switch's controller screen |
+| `nx_disconnect <player>` | | Disconnects a player's controller |
+| `nx_profile use <player> <name>` | | Loads a profile for a player (1 to 4) |
+| `nx_profile save <player> <name>` | | Saves a player's settings as a profile |
+| `nx_profile delete <name>` | | Deletes a profile |
 | `nx_padbinds force` | | Re-binds controller keys you have unbound |
 | `nx_settings` | `−` (in mod menus) | Opens the Switch settings for mods with their own menus |
 | `copytoclipboard <text>` | | Copies text for the game's "paste" button |
@@ -179,7 +195,7 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_gyromouse_freeaim` | `0` | `1` turns on Wii-style aiming |
 | `in_gyromouse_gunfollow` | `1` | How far the gun turns toward the crosshair (0 to 1) |
 | `in_gyromouse_turndots` | `1` | Dots showing how close you are to turning |
-| `in_gyromouse_settle` | `1` | Center follows you while held still |
+| `in_gyromouse_settle` | `0` | Center follows you while held still |
 | `in_gyromouse_gapfill` | `1` | Fills gaps from a weak Joy-Con connection |
 | `in_gyromouse_info` | `0` | `1` shows connection and center info |
 | `in_gyromouse_debug` | `0` | `1` prints gyro readings |
@@ -191,6 +207,22 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_twist_angle` | `30` | Twist needed, degrees (negative flips, `0` = off) |
 | `in_twist_debug` | `0` | `1` prints the twist angle |
 | `in_flick_speed_left` / `_right` | `300` / `420` | Flick speed needed (lower = more sensitive) |
+| `con_autoKeyboard` | `0` | `1` opens the on-screen keyboard with the console |
+| `con_scale` | `1` | Console and message text size, 1 to 4 (not in Urban Terror) |
+| `s_userMusic` | `0` | `1` plays your own music |
+| `s_userSounds` | `0` | `1` uses your own sounds |
+| `cg_fov` | `90` | Field of view |
+| `cg_zoomfov` | `22.5` | Zoomed field of view (lower = more zoom) |
+| `cl_widescreenHud` | `1` | Keeps the HUD's shape (`0` stretches it) |
+| `cl_widescreenFov` | `1` | Shows more to the sides (`0` crops the top and bottom instead) |
+| `model` / `headmodel` | `sarge` | Player model and head, for example `headmodel visor/blue` |
+| `in_splitKeyboard` | `0` | `1` makes the keyboard and mouse player 1 (off at every launch) |
+| `r_smp` | `1` | Draws on another CPU core: `0` off, `1` split-screen, `2` always |
+| `cl_framePacing` | `1` | Starts frames with the screen's refresh: `0` off, `1` split-screen, `2` always |
+| `r_mergeLightmaps` | `1` | Packs lightmaps together for speed (needs `vid_restart` or a new map) |
+| `cl_showTimes` | `0` | `1` shows the fps and where each frame's time goes |
+| `vm_cgame` / `vm_game` / `vm_ui` | `2` | `1` interprets the game code instead of compiling it |
+| `sv_allowDownload` | `1` | Sends missing maps to players who join you (not saved) |
 | `con_scale` | `1` | Console and message text size, 1 to 4 (not in Urban Terror) |
 | `s_userMusic` | `0` | `1` plays your own music |
 | `s_userSounds` | `0` | `1` uses your own sounds |

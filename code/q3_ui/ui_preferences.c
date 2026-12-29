@@ -50,6 +50,7 @@ GAME OPTIONS MENU
 #define ID_FORCEMODEL			135
 #define ID_DRAWTEAMOVERLAY		136
 #define ID_ALLOWDOWNLOAD			137
+#define ID_AUTOKEYBOARD			139
 #define ID_BACK					138
 
 #define	NUM_CROSSHAIRS			10
@@ -73,6 +74,7 @@ typedef struct {
 	menuradiobutton_s	forcemodel;
 	menulist_s			drawteamoverlay;
 	menuradiobutton_s	allowdownload;
+	menuradiobutton_s	autokeyboard;
 	menubitmap_s		back;
 
 	qhandle_t			crosshairShader[NUM_CROSSHAIRS];
@@ -101,6 +103,7 @@ static void Preferences_SetMenuItems( void ) {
 	s_preferences.forcemodel.curvalue		= trap_Cvar_VariableValue( "cg_forcemodel" ) != 0;
 	s_preferences.drawteamoverlay.curvalue	= Com_Clamp( 0, 3, trap_Cvar_VariableValue( "cg_drawTeamOverlay" ) );
 	s_preferences.allowdownload.curvalue	= trap_Cvar_VariableValue( "cl_allowDownload" ) != 0;
+	s_preferences.autokeyboard.curvalue	= trap_Cvar_VariableValue( "con_autoKeyboard" ) != 0;
 }
 
 
@@ -151,6 +154,10 @@ static void Preferences_Event( void* ptr, int notification ) {
 
 	case ID_DRAWTEAMOVERLAY:
 		trap_Cvar_SetValue( "cg_drawTeamOverlay", s_preferences.drawteamoverlay.curvalue );
+		break;
+
+	case ID_AUTOKEYBOARD:
+		trap_Cvar_SetValue( "con_autoKeyboard", s_preferences.autokeyboard.curvalue );
 		break;
 
 	case ID_ALLOWDOWNLOAD:
@@ -353,6 +360,15 @@ static void Preferences_MenuInit( void ) {
 	s_preferences.allowdownload.generic.x	       = PREFERENCES_X_POS;
 	s_preferences.allowdownload.generic.y	       = y;
 
+	y += BIGCHAR_HEIGHT+2;
+	s_preferences.autokeyboard.generic.type		= MTYPE_RADIOBUTTON;
+	s_preferences.autokeyboard.generic.name		= "Keyboard with Console:";
+	s_preferences.autokeyboard.generic.flags	= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_preferences.autokeyboard.generic.callback	= Preferences_Event;
+	s_preferences.autokeyboard.generic.id		= ID_AUTOKEYBOARD;
+	s_preferences.autokeyboard.generic.x		= PREFERENCES_X_POS;
+	s_preferences.autokeyboard.generic.y		= y;
+
 	s_preferences.back.generic.type	    = MTYPE_BITMAP;
 	s_preferences.back.generic.name     = ART_BACK0;
 	s_preferences.back.generic.flags    = QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
@@ -379,6 +395,8 @@ static void Preferences_MenuInit( void ) {
 	Menu_AddItem( &s_preferences.menu, &s_preferences.forcemodel );
 	Menu_AddItem( &s_preferences.menu, &s_preferences.drawteamoverlay );
 	Menu_AddItem( &s_preferences.menu, &s_preferences.allowdownload );
+
+	Menu_AddItem( &s_preferences.menu, &s_preferences.autokeyboard );
 
 	Menu_AddItem( &s_preferences.menu, &s_preferences.back );
 

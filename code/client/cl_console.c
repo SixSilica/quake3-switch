@@ -59,6 +59,7 @@ cvar_t		*con_conspeed;
 cvar_t		*con_autoclear;
 cvar_t		*con_notifytime;
 static cvar_t	*con_scale;
+static cvar_t	*con_autoKeyboard;	// the on-screen keyboard comes up with the console
 static float	con_textSize = 1.0f;	// con_scale as it applies, set every frame
 
 #define	DEFAULT_CONSOLE_WIDTH	78
@@ -83,6 +84,12 @@ void Con_ToggleConsole_f (void) {
 
 	Con_ClearNotify ();
 	Key_SetCatcher( Key_GetCatcher( ) ^ KEYCATCH_CONSOLE );
+
+	// "nx_osk" is 0 while a real keyboard is being used
+	if ( con_autoKeyboard->integer && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
+		&& Cvar_VariableIntegerValue( "nx_osk" ) ) {
+		Cbuf_AddText( "showosk\n" );
+	}
 }
 
 /*
@@ -390,6 +397,7 @@ void Con_Init (void) {
 	con_conspeed = Cvar_Get ("scr_conspeed", "3", CVAR_ARCHIVE);
 	con_autoclear = Cvar_Get("con_autoclear", "1", CVAR_ARCHIVE);
 	con_scale = Cvar_Get("con_scale", "1", CVAR_ARCHIVE);
+	con_autoKeyboard = Cvar_Get("con_autoKeyboard", "0", CVAR_ARCHIVE);
 
 	Field_Clear( &g_consoleField );
 	g_consoleField.widthInChars = g_console_field_width;

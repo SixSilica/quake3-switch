@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_EFFECTS2		13
 #define ID_BACK			14
 #define ID_MODEL		15
+#define ID_HEADS		16
 
 #define MAX_NAMELENGTH	20
 
@@ -64,6 +65,7 @@ typedef struct {
 
 	menubitmap_s		back;
 	menubitmap_s		model;
+	menutext_s			heads;
 	menubitmap_s		item_null;
 
 	qhandle_t			fxBasePic;
@@ -71,6 +73,7 @@ typedef struct {
 	playerInfo_t		playerinfo;
 	int					current_fx;
 	char				playerModel[MAX_QPATH];
+	char				playerHead[MAX_QPATH];
 } playersettings_t;
 
 static playersettings_t	s_playersettings;
@@ -253,12 +256,15 @@ PlayerSettings_DrawPlayer
 static void PlayerSettings_DrawPlayer( void *self ) {
 	menubitmap_s	*b;
 	vec3_t			viewangles;
-	char			buf[MAX_QPATH];
+	char			buf[MAX_QPATH], head[MAX_QPATH];
 
+	trap_Cvar_VariableStringBuffer( "headmodel", head, sizeof( head ) );
 	trap_Cvar_VariableStringBuffer( "model", buf, sizeof( buf ) );
-	if ( strcmp( buf, s_playersettings.playerModel ) != 0 ) {
+	if ( strcmp( buf, s_playersettings.playerModel ) != 0 || strcmp( head, s_playersettings.playerHead ) != 0 ) {
 		UI_PlayerInfo_SetModel( &s_playersettings.playerinfo, buf );
+		UI_PlayerInfo_SetHead( &s_playersettings.playerinfo, head );
 		strcpy( s_playersettings.playerModel, buf );
+		strcpy( s_playersettings.playerHead, head );
 
 		viewangles[YAW]   = 180 - 30;
 		viewangles[PITCH] = 0;
@@ -300,10 +306,26 @@ static sfxHandle_t PlayerSettings_MenuKey( int key ) {
 	if( key == K_MOUSE2 || key == K_ESCAPE ) {
 		PlayerSettings_SaveChanges();
 	}
-	// right from Back goes to Model, across the bottom of the screen
-	if( ( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) && Menu_ItemAtCursor( &s_playersettings.menu ) == &s_playersettings.back ) {
-		Menu_SetCursorToItem( &s_playersettings.menu, &s_playersettings.model );
-		return menu_move_sound;
+	// Back, Heads and Model are in a row across the bottom of the screen
+	if( key == K_RIGHTARROW || key == K_KP_RIGHTARROW ) {
+		if( Menu_ItemAtCursor( &s_playersettings.menu ) == &s_playersettings.back ) {
+			Menu_SetCursorToItem( &s_playersettings.menu, &s_playersettings.heads );
+			return menu_move_sound;
+		}
+		if( Menu_ItemAtCursor( &s_playersettings.menu ) == &s_playersettings.heads ) {
+			Menu_SetCursorToItem( &s_playersettings.menu, &s_playersettings.model );
+			return menu_move_sound;
+		}
+	}
+	if( key == K_LEFTARROW || key == K_KP_LEFTARROW ) {
+		if( Menu_ItemAtCursor( &s_playersettings.menu ) == &s_playersettings.model ) {
+			Menu_SetCursorToItem( &s_playersettings.menu, &s_playersettings.heads );
+			return menu_move_sound;
+		}
+		if( Menu_ItemAtCursor( &s_playersettings.menu ) == &s_playersettings.heads ) {
+			Menu_SetCursorToItem( &s_playersettings.menu, &s_playersettings.back );
+			return menu_move_sound;
+		}
 	}
 	return Menu_DefaultKey( &s_playersettings.menu, key );
 }
@@ -344,6 +366,7 @@ static void PlayerSettings_SetMenuItems( void ) {
 	viewangles[ROLL]  = 0;
 
 	UI_PlayerInfo_SetModel( &s_playersettings.playerinfo, UI_Cvar_VariableString( "model" ) );
+	UI_PlayerInfo_SetHead( &s_playersettings.playerinfo, UI_Cvar_VariableString( "headmodel" ) );
 	UI_PlayerInfo_SetInfo( &s_playersettings.playerinfo, LEGS_IDLE, TORSO_STAND, viewangles, vec3_origin, WP_MACHINEGUN, qfalse );
 
 	// handicap
@@ -370,6 +393,11 @@ static void PlayerSettings_MenuEvent( void* ptr, int event ) {
 	case ID_MODEL:
 		PlayerSettings_SaveChanges();
 		UI_PlayerModelMenu();
+		break;
+
+	case ID_HEADS:
+		PlayerSettings_SaveChanges();
+		UI_PlayerHeadMenu();
 		break;
 
 	case ID_BACK:
@@ -492,6 +520,16 @@ static void PlayerSettings_MenuInit( void ) {
 	s_playersettings.model.height				= 64;
 	s_playersettings.model.focuspic				= ART_MODEL1;
 
+	s_playersettings.heads.generic.type			= MTYPE_PTEXT;
+	s_playersettings.heads.generic.flags		= QMF_CENTER_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_playersettings.heads.generic.id			= ID_HEADS;
+	s_playersettings.heads.generic.callback		= PlayerSettings_MenuEvent;
+	s_playersettings.heads.generic.x			= 478;
+	s_playersettings.heads.generic.y			= 439;
+	s_playersettings.heads.string				= "HEADS";
+	s_playersettings.heads.color				= color_red;
+	s_playersettings.heads.style				= UI_CENTER|UI_SMALLFONT;
+
 	s_playersettings.player.generic.type		= MTYPE_BITMAP;
 	s_playersettings.player.generic.flags		= QMF_INACTIVE;
 	s_playersettings.player.generic.ownerdraw	= PlayerSettings_DrawPlayer;
@@ -526,6 +564,7 @@ static void PlayerSettings_MenuInit( void ) {
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.handicap );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.effects );
         Menu_AddItem( &s_playersettings.menu, &s_playersettings.effects2 );
+	Menu_AddItem( &s_playersettings.menu, &s_playersettings.heads );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.model );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.back );
 

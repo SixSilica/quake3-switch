@@ -4506,14 +4506,18 @@ static void UI_FeederSelection(float feederID, int index) {
 	UI_SelectedHead(index, &actual);
 	index = actual;
     if (index >= 0 && index < uiInfo.characterCount) {
-		trap_Cvar_Set( "team_model", uiInfo.characterList[index].base);
-		trap_Cvar_Set( "team_headmodel", va("*%s", uiInfo.characterList[index].name)); 
+		if ( trap_Cvar_VariableValue( "ui_nxPick" ) != 1 )
+			trap_Cvar_Set( "team_model", uiInfo.characterList[index].base);
+		if ( trap_Cvar_VariableValue( "ui_nxPick" ) != 2 )
+			trap_Cvar_Set( "team_headmodel", va("*%s", uiInfo.characterList[index].name));
 		updateModel = qtrue;
     }
   } else if (feederID == FEEDER_Q3HEADS) {
     if (index >= 0 && index < uiInfo.q3HeadCount) {
-      trap_Cvar_Set( "model", uiInfo.q3HeadNames[index]);
-      trap_Cvar_Set( "headmodel", uiInfo.q3HeadNames[index]);
+		if ( trap_Cvar_VariableValue( "ui_nxPick" ) != 1 )
+			trap_Cvar_Set( "model", uiInfo.q3HeadNames[index]);
+		if ( trap_Cvar_VariableValue( "ui_nxPick" ) != 2 )
+			trap_Cvar_Set( "headmodel", uiInfo.q3HeadNames[index]);
 			updateModel = qtrue;
 		}
   } else if (feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS) {

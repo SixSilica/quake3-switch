@@ -1115,6 +1115,41 @@ qboolean UI_RegisterClientModelname( playerInfo_t *pi, const char *modelSkinName
 
 /*
 ===============
+UI_PlayerInfo_SetHead
+
+Swaps the head for another model's, after UI_PlayerInfo_SetModel. The model
+keeps its own if there is no such head.
+===============
+*/
+void UI_PlayerInfo_SetHead( playerInfo_t *pi, const char *head ) {
+	char		name[MAX_QPATH];
+	const char	*skin = "default";
+	char		*slash;
+	qhandle_t	model, headSkin;
+
+	Q_strncpyz( name, head[0] == '*' ? head + 1 : head, sizeof( name ) );
+	slash = strchr( name, '/' );
+	if ( slash ) {
+		*slash = 0;
+		skin = slash + 1;
+	}
+	if ( !name[0] ) {
+		return;
+	}
+	model = trap_R_RegisterModel( va( "models/players/%s/head.md3", name ) );
+	headSkin = trap_R_RegisterSkin( va( "models/players/%s/head_%s.skin", name, skin ) );
+	if ( !headSkin ) {
+		headSkin = trap_R_RegisterSkin( va( "models/players/%s/head_default.skin", name ) );
+	}
+	if ( model && headSkin ) {
+		pi->headModel = model;
+		pi->headSkin = headSkin;
+	}
+}
+
+
+/*
+===============
 UI_PlayerInfo_SetModel
 ===============
 */
