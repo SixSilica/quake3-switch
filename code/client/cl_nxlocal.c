@@ -364,8 +364,9 @@ static qboolean CL_Local_Campaign( void ) {
 	if ( Cvar_VariableIntegerValue( "ui_singlePlayerActive" ) ) {
 		return qtrue;
 	}
+	// (these number a game type of their own the same)
 	return Cvar_VariableIntegerValue( "g_gametype" ) == 2
-		&& Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
+		&& Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" ) && !CL_IsCPMA();
 }
 
 static void CL_Local_Join( int player ) {
@@ -812,7 +813,8 @@ static void CL_Local_Shift( const localPlayer_t *p, int *keys, int count, qboole
 			continue;
 		}
 		if ( CL_Local_HasKey( p->keys, p->numKeys, shifted )
-			|| ( held && Key_ShiftGroupOn( keys[i] ) && !Key_IsShiftBind( p->binds[keys[i]] ) ) ) {
+			|| ( held && Key_ShiftGroupOn( keys[i] ) && !Key_IsShiftBind( p->binds[keys[i]] )
+				&& !Key_ShiftKeeps( keys[i], p->binds[shifted] ) ) ) {
 			if ( held ) {
 				Key_ShiftUsed();
 			}
@@ -1277,8 +1279,42 @@ void CL_Local_Scores( void ) {
 	scores.time = cls.realtime;
 }
 
+// CPMA has its own. "xscores" is a list like the usual one, without the team scores.
+// "dmscores" is only who is in a duel. The arena has the rest
+void CL_Local_CPMAScores( void ) {
+	const qboolean	duel = !strcmp( Cmd_Argv( 0 ), "dmscores" );
+	const int		count = duel ? 2 : atoi( Cmd_Argv( 1 ) );
+	int				i, fields;
+
+	if ( current != 1 || count < 0 || count > MAX_CLIENTS ) {
+		return;
+	}
+	fields = duel || !count ? 0 : ( Cmd_Argc() - 2 ) / count;
+	if ( !duel && count && fields < 2 ) {
+		return;
+	}
+	scores.count = 0;
+	scores.red = atoi( CL_CPMAArena( "sr" ) );
+	scores.blue = atoi( CL_CPMAArena( "sb" ) );
+	for ( i = 0; i < count; i++ ) {
+		const int client = atoi( Cmd_Argv( duel ? 1 + i : 2 + i * fields ) );
+
+		if ( client >= 0 && client < MAX_CLIENTS ) {
+			scores.rows[scores.count].client = client;
+			if ( duel ) {
+				scores.rows[scores.count].score = client == atoi( CL_CPMAArena( "c1" ) ) ? scores.blue : scores.red;
+			} else {
+				scores.rows[scores.count].score = atoi( Cmd_Argv( 3 + i * fields ) );
+			}
+			scores.count++;
+		}
+	}
+	scores.time = cls.realtime;
+}
+
 static void CL_Local_DrawScores( void ) {
-	const qboolean	teams = Cvar_VariableIntegerValue( "g_gametype" ) >= 3;
+	const qboolean	teams = ( CL_IsCPMA() ? atoi( CL_CPMAArena( "t" ) )
+		: Cvar_VariableIntegerValue( "g_gametype" ) ) >= 3;
 	const float		vw = cls.glconfig.vidWidth, vh = cls.glconfig.vidHeight;
 	const float		x = vw * 0.56f;
 	const float		h = vh / 30.0f;		// square letters

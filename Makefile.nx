@@ -32,7 +32,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 APP_TITLE	:=	ioquake3-nx
 APP_AUTHOR	:=	fgsfds, SixSilica
-APP_VERSION	:=	0.11.0
+APP_VERSION	:=	0.12.0
 
 TARGET		:=	ioquake3nx
 BUILD		:=	build
@@ -68,6 +68,7 @@ GL1_SOURCEFILES	:=\
 	code/renderergl1/tr_shader.o \
 	code/renderergl1/tr_shadows.o \
 	code/renderergl1/tr_sky.o \
+	code/renderergl1/tr_static.o \
 	code/renderergl1/tr_surface.o \
 	code/renderergl1/tr_world.o
 
@@ -146,6 +147,7 @@ SOURCEFILES	:= \
 	code/client/cl_cgame.c \
 	code/client/cl_cin.c \
 	code/client/cl_commandwheel.c \
+	code/client/cl_nxmasters.c \
 	code/client/cl_console.c \
 	code/client/cl_input.c \
 	code/client/cl_keys.c \
@@ -157,6 +159,7 @@ SOURCEFILES	:= \
 	code/client/cl_scrn.c \
 	code/client/cl_ui.c \
 	code/client/cl_nxmenu.c \
+	code/client/cl_nxq3menu.c \
 	code/client/cl_nxsplit.c \
 	code/client/cl_nxcursor.c \
 	code/client/cl_nxlocal.c \

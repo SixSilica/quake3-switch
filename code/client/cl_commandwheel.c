@@ -1,7 +1,7 @@
 /*
 ===========================================================================
 What is on the command wheel (+commandwheel): team orders in team games, the
-radio in Urban Terror, or whatever the player has put in cl_commandWheel1 to 9.
+radio in Urban Terror, getting ready and voting in CPMA, or whatever the player has put in cl_commandWheel1 to 9.
 
 Holding, picking and letting go are in cl_input.c, with the weapon wheel, and
 cl_scrn.c draws it. Everything here is sent as an ordinary command, the same as
@@ -231,6 +231,19 @@ static const wheelPage_t utPages[] = {
 	{ "Other", utMisc, -1 },
 };
 
+// CPMA only has keys for these, and a match doesn't start until everyone is ready
+#define CPMA_ORDERS		1	// the page after it
+
+static const wheelItem_t cpmaMatch[] = {
+	{ "Ready", "ready" },
+	{ "Vote Yes", "vote yes" },
+	{ "Time-Out", "timeout" },
+	{ "Time-In", "timein" },
+	{ "Vote No", "vote no" },
+	{ "Not Ready", "unready" },
+	END
+};
+
 #define NUM_CUSTOM		( WHEEL_SLOTS - 1 )
 #define CUSTOM_SIZE		256
 
@@ -300,6 +313,14 @@ static const wheelItem_t *CL_TeamOrders( int gametype ) {
 			default:	return teamOrders;
 		}
 	}
+	if ( CL_IsCPMA() ) {
+		switch ( gametype ) {
+			case 4:						// capture the flag
+			case 7:						// capture strike
+			case 8:		return ctfOrders;	// not team fortress
+			default:	return teamOrders;
+		}
+	}
 	// a mod's other game types can be anything
 	return gametype == GT_CTF ? ctfOrders : teamOrders;
 }
@@ -318,7 +339,7 @@ leads to, 0 for one that is sent
 */
 static int CL_CommandWheelItems( int page, wheelItem_t items[WHEEL_SLOTS], int opens[WHEEL_SLOTS], const char **title ) {
 	const char			*info = cl.gameState.stringData + cl.gameState.stringOffsets[CS_SERVERINFO];
-	const int			gametype = atoi( Info_ValueForKey( info, "g_gametype" ) );
+	const int			gametype = atoi( CL_IsCPMA() ? CL_CPMAArena( "t" ) : Info_ValueForKey( info, "g_gametype" ) );
 	const wheelItem_t	*from;
 	int					i, count;
 
@@ -348,8 +369,21 @@ static int CL_CommandWheelItems( int page, wheelItem_t items[WHEEL_SLOTS], int o
 		}
 		from = utPages[page - 1].items;
 		*title = utPages[page - 1].title;
+	} else if ( CL_IsCPMA() && !page ) {
+		const qboolean	orders = CL_TeamOrders( gametype ) != NULL;
+
+		for ( i = 0; cpmaMatch[i].label; i++ ) {
+			if ( orders && i == 3 ) {
+				items[count].label = "Team Orders";
+				items[count].command = NULL;
+				opens[count++] = CPMA_ORDERS;
+			}
+			items[count++] = cpmaMatch[i];
+		}
+		*title = "Match";
+		return count;
 	} else {
-		from = page ? NULL : CL_TeamOrders( gametype );
+		from = page == ( CL_IsCPMA() ? CPMA_ORDERS : 0 ) ? CL_TeamOrders( gametype ) : NULL;
 		*title = "Team Orders";
 	}
 
@@ -442,6 +476,12 @@ qboolean CL_CommandWheelReady( void ) {
 	const char	*labels[WHEEL_SLOTS];
 	const char	*title;
 
+	// those out of a round can still vote
+	if ( CL_IsCPMA() ) {
+		return clc.state == CA_ACTIVE && cl.snap.valid && !clc.demoplaying
+			&& cl.snap.ps.pm_type != PM_INTERMISSION && cl.snap.ps.pm_type != PM_SPINTERMISSION
+			&& CL_CommandWheelSlots( 0, labels, &title ) > 0;
+	}
 	return clc.state == CA_ACTIVE && cl.snap.valid && !clc.demoplaying
 		&& ( cl.snap.ps.pm_type == PM_NORMAL || cl.snap.ps.pm_type == PM_DEAD )
 		&& !CL_Following( &cl.snap.ps )

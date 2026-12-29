@@ -263,6 +263,32 @@ static char	bigConfigString[BIG_INFO_STRING];
 
 /*
 ===================
+CL_IsCPMA, CL_CPMAArena
+
+Challenge ProMode Arena can have several matches on a map, each in an arena with a
+game type and votes of its own. This is a value from the player's arena. The score
+is kept apart from the rest: "sb" and "sr", and in a duel who has them ("c1", "c2")
+===================
+*/
+#define CPMA_CS_ARENAS		672
+#define CPMA_CS_SCORES		710
+#define CPMA_MAX_ARENAS		38
+
+qboolean CL_IsCPMA( void ) {
+	return !Q_stricmp( FS_GetCurrentGameDir(), "cpma" );
+}
+
+const char *CL_CPMAArena( const char *key ) {
+	const char	*player = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + clc.clientNum];
+	const int	arena = Com_Clamp( 0, CPMA_MAX_ARENAS - 1, atoi( Info_ValueForKey( player, "a" ) ) );
+	const int	first = !strcmp( key, "sb" ) || !strcmp( key, "sr" ) || !strcmp( key, "c1" ) || !strcmp( key, "c2" )
+		? CPMA_CS_SCORES : CPMA_CS_ARENAS;
+
+	return Info_ValueForKey( cl.gameState.stringData + cl.gameState.stringOffsets[first + arena], key );
+}
+
+/*
+===================
 CL_NoteChat, CL_IsChat
 
 Picks out what players say from everything else the game prints, for
@@ -336,6 +362,7 @@ qboolean CL_GetServerCommand( int serverCommandNumber ) {
 	char	*s;
 	char	*cmd;
 	int argc;
+	int index = serverCommandNumber & ( MAX_RELIABLE_COMMANDS - 1 );
 
 	// if we have irretrievably lost a reliable command, drop the connection
 	if ( serverCommandNumber <= clc.serverCommandSequence - MAX_RELIABLE_COMMANDS ) {
@@ -352,10 +379,15 @@ qboolean CL_GetServerCommand( int serverCommandNumber ) {
 		return qfalse;
 	}
 
-	s = clc.serverCommands[ serverCommandNumber & ( MAX_RELIABLE_COMMANDS - 1 ) ];
+	s = clc.serverCommands[ index ];
 	clc.lastExecutedServerCommand = serverCommandNumber;
 
 	Com_DPrintf( "serverCommand: %i : %s\n", serverCommandNumber, s );
+
+	if ( clc.serverCommandsIgnore[ index ] ) {
+		Cmd_TokenizeString( "" );
+		return qfalse;
+	}
 
 rescan:
 	Cmd_TokenizeString( s );
@@ -375,6 +407,8 @@ rescan:
 	// for the spare quarter with three players
 	if ( !strcmp( cmd, "scores" ) ) {
 		CL_Local_Scores();
+	} else if ( CL_IsCPMA() && ( !strcmp( cmd, "xscores" ) || !strcmp( cmd, "dmscores" ) ) ) {
+		CL_Local_CPMAScores();
 	}
 #endif
 

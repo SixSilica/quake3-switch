@@ -76,12 +76,22 @@ static qboolean S_ValidSoundInterface( soundInterface_t *si )
 }
 
 /*
+A sound that couldn't be loaded has the handle 0, which is also the one for hitting
+someone. From anything but the player, that is a missing file: a speaker in a map would
+play it over and over
+*/
+#define MISSING_SOUND( sfx, entnum )	( ( sfx ) == 0 && ( entnum ) != clc.clientNum )
+
+/*
 =================
 S_StartSound
 =================
 */
 void S_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandle_t sfx )
 {
+	if( MISSING_SOUND( sfx, entnum ) ) {
+		return;
+	}
 	if( si.StartSound ) {
 		si.StartSound( origin, entnum, entchannel, sfx );
 	}
@@ -357,6 +367,9 @@ S_AddLoopingSound
 void S_AddLoopingSound( int entityNum, const vec3_t origin,
 		const vec3_t velocity, sfxHandle_t sfx )
 {
+	if( sfx == 0 ) {
+		return;		// missing
+	}
 	if( si.AddLoopingSound ) {
 		si.AddLoopingSound( entityNum, origin, velocity, sfx );
 	}
@@ -370,6 +383,9 @@ S_AddRealLoopingSound
 void S_AddRealLoopingSound( int entityNum, const vec3_t origin,
 		const vec3_t velocity, sfxHandle_t sfx )
 {
+	if( sfx == 0 ) {
+		return;		// missing
+	}
 	if( si.AddRealLoopingSound ) {
 		si.AddRealLoopingSound( entityNum, origin, velocity, sfx );
 	}

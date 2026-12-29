@@ -233,6 +233,15 @@ static const char *CL_Pause_MapName( void ) {
 	return Info_ValueForKey( CL_Pause_Config( CS_SERVERINFO ), "mapname" );
 }
 
+// CPMA's are for each arena
+static int CL_Pause_GameType( void ) {
+	return CL_IsCPMA() ? atoi( CL_CPMAArena( "t" ) ) : CL_Pause_ServerInt( "g_gametype" );
+}
+
+static qboolean CL_Pause_Voting( void ) {
+	return CL_IsCPMA() ? atoi( CL_CPMAArena( "vt" ) ) != 0 : CL_Pause_Config( PAUSE_CS_VOTE_TIME )[0] != 0;
+}
+
 // the name of someone who can be voted out, or NULL
 static const char *CL_Pause_PlayerName( int client ) {
 	const char	*info;
@@ -288,8 +297,9 @@ static void CL_Pause_Add( pauseItem_t *items, int *count, const char *text, paus
 }
 
 static int CL_Pause_Items( int player, pauseItem_t *items ) {
-	const qboolean	voting = CL_Pause_Config( PAUSE_CS_VOTE_TIME )[0] != 0;
-	const int		gametype = CL_Pause_ServerInt( "g_gametype" );
+	const qboolean	voting = CL_Pause_Voting();
+	const qboolean	cpma = CL_IsCPMA();		// has names of its own for some votes
+	const int		gametype = CL_Pause_GameType();
 	const char		*name;
 	int				count = 0, votes, needed;
 
@@ -319,15 +329,18 @@ static int CL_Pause_Items( int player, pauseItem_t *items ) {
 
 	case PAGE_VOTE:
 		if ( voting ) {
-			CL_Pause_Add( items, &count, va( "YES  %s", CL_Pause_Config( PAUSE_CS_VOTE_YES ) ),
+			CL_Pause_Add( items, &count, va( "YES  %s", cpma ? CL_CPMAArena( "vf" ) : CL_Pause_Config( PAUSE_CS_VOTE_YES ) ),
 				DO_COMMAND, "vote yes", qfalse );
-			CL_Pause_Add( items, &count, va( "NO  %s", CL_Pause_Config( PAUSE_CS_VOTE_NO ) ),
+			CL_Pause_Add( items, &count, va( "NO  %s", cpma ? CL_CPMAArena( "va" ) : CL_Pause_Config( PAUSE_CS_VOTE_NO ) ),
 				DO_COMMAND, "vote no", qfalse );
 		} else {
-			CL_Pause_Add( items, &count, "RESTART MAP", DO_COMMAND, "callvote map_restart", qfalse );
-			CL_Pause_Add( items, &count, "NEXT MAP", DO_COMMAND, "callvote nextmap", qfalse );
+			CL_Pause_Add( items, &count, "RESTART MAP", DO_COMMAND,
+				cpma ? "callvote restart" : "callvote map_restart", qfalse );
+			if ( !cpma ) {
+				CL_Pause_Add( items, &count, "NEXT MAP", DO_COMMAND, "callvote nextmap", qfalse );
+			}
 			CL_Pause_Add( items, &count, "SELECT MAP", DO_MAPS, NULL, qfalse );
-			CL_Pause_Add( items, &count, va( "FRAG LIMIT  < %i >", pause[player].frags ), DO_FRAGS, NULL, qfalse );
+			CL_Pause_Add( items, &count, va( cpma ? "SCORE LIMIT  < %i >" : "FRAG LIMIT  < %i >", pause[player].frags ), DO_FRAGS, NULL, qfalse );
 			CL_Pause_Add( items, &count, va( "TIME LIMIT  < %i >", pause[player].time ), DO_TIME, NULL, qfalse );
 			name = CL_Pause_PlayerName( pause[player].kick );
 			CL_Pause_Add( items, &count, name ? va( "KICK  < %s >", name ) : "KICK", DO_KICK, NULL, !name );
@@ -611,8 +624,8 @@ static void CL_Pause_Page( int player, pausePage_t page ) {
 	pause[player].leaveAsked = 0;
 	pause[player].drag = qfalse;
 	if ( page == PAGE_VOTE ) {
-		pause[player].frags = CL_Pause_ServerInt( "fraglimit" );
-		pause[player].time = CL_Pause_ServerInt( "timelimit" );
+		pause[player].frags = CL_IsCPMA() ? atoi( CL_CPMAArena( "sl" ) ) : CL_Pause_ServerInt( "fraglimit" );
+		pause[player].time = CL_IsCPMA() ? atoi( CL_CPMAArena( "tl" ) ) : CL_Pause_ServerInt( "timelimit" );
 		pause[player].kick = CL_Pause_NextPlayer( -1, 1 );
 	} else if ( page == PAGE_MAPS ) {
 		CL_Pause_ListMaps();
@@ -719,7 +732,7 @@ static void CL_Pause_Activate( int player ) {
 		return;
 	}
 	if ( pause[player].page == PAGE_MAPS ) {
-		if ( CL_Pause_Config( PAUSE_CS_VOTE_TIME )[0] ) {
+		if ( CL_Pause_Voting() ) {
 			CL_Pause_Page( player, PAGE_VOTE );		// someone else was faster
 		} else if ( pause[player].row >= maps.count || !CL_Pause_MapWorks( maps.names[pause[player].row] ) ) {
 			CL_Pause_Sound( "sound/misc/menu4.wav" );
@@ -765,13 +778,15 @@ static void CL_Pause_Activate( int player ) {
 		CL_Pause_Command( player, item->command );
 		break;
 	case DO_FRAGS:
-		CL_Pause_Command( player, va( "callvote fraglimit %i", pause[player].frags ) );
+		CL_Pause_Command( player, va( "callvote %s %i",
+			CL_IsCPMA() ? "limit" : "fraglimit", pause[player].frags ) );
 		break;
 	case DO_TIME:
 		CL_Pause_Command( player, va( "callvote timelimit %i", pause[player].time ) );
 		break;
 	case DO_KICK:
-		CL_Pause_Command( player, va( "callvote clientkick %i", pause[player].kick ) );
+		CL_Pause_Command( player, va( "callvote %s %i",
+			CL_IsCPMA() ? "kick" : "clientkick", pause[player].kick ) );
 		break;
 	default:
 		break;
@@ -783,8 +798,8 @@ static void CL_Pause_Back( int player ) {
 		CL_Pause_Close( player );
 	} else if ( pause[player].page == PAGE_MAPS ) {
 		CL_Pause_Page( player, PAGE_VOTE );
-		if ( !CL_Pause_Config( PAUSE_CS_VOTE_TIME )[0] ) {
-			pause[player].row = 2;		// on what opened it
+		if ( !CL_Pause_Voting() ) {
+			pause[player].row = CL_IsCPMA() ? 1 : 2;	// on what opened it
 		}
 	} else {
 		const pausePage_t from = pause[player].page;
@@ -1282,12 +1297,12 @@ void CL_Pause_Draw( int player, float x, float y, float w, float h ) {
 		}
 		rows = CL_Pause_Items( player, items );
 		top = CL_Pause_ItemsTop( rows );
-		if ( pause[player].page == PAGE_VOTE && CL_Pause_Config( PAUSE_CS_VOTE_TIME )[0] ) {
+		if ( pause[player].page == PAGE_VOTE && CL_Pause_Voting() ) {
 			char	vote[64];
 			char	*rest;
 
 			// a map vote also has what comes after that map
-			Q_strncpyz( vote, CL_Pause_Config( PAUSE_CS_VOTE_STRING ), sizeof( vote ) );
+			Q_strncpyz( vote, CL_IsCPMA() ? CL_CPMAArena( "vs" ) : CL_Pause_Config( PAUSE_CS_VOTE_STRING ), sizeof( vote ) );
 			rest = strchr( vote, ';' );
 			if ( rest ) {
 				*rest = '\0';

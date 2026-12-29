@@ -2632,6 +2632,9 @@ void CL_ServersResponsePacket( const netadr_t* from, msg_t *msg, qboolean extend
 
 	cls.numglobalservers = count;
 	total = count + cls.numGlobalServerAddresses;
+#ifdef __SWITCH__	// background lookups
+	CL_Masters_Answer( from, numservers );
+#endif
 
 	Com_Printf("%d servers parsed (total %d)\n", numservers, total);
 }
@@ -3046,6 +3049,9 @@ void CL_Frame ( int msec ) {
 	}
 
 	CL_Maps_Frame();
+#ifdef __SWITCH__	// background lookups
+	CL_Masters_Frame();
+#endif
 #ifdef __SWITCH__	// split screen
 	CL_Split_Frame();
 	CL_Cursor_Frame();
@@ -3703,7 +3709,7 @@ void CL_Init( void ) {
 	cl_pitchspeed = Cvar_Get ("cl_pitchspeed", "140", CVAR_ARCHIVE);
 	cl_anglespeedkey = Cvar_Get ("cl_anglespeedkey", "1.5", 0);
 
-	cl_maxpackets = Cvar_Get ("cl_maxpackets", "30", CVAR_ARCHIVE );
+	cl_maxpackets = Cvar_Get ("cl_maxpackets", "125", CVAR_ARCHIVE );
 	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE );
 
 	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE);
@@ -3728,6 +3734,12 @@ void CL_Init( void ) {
 
 	cl_allowDownload = Cvar_Get ("cl_allowDownload", "0", CVAR_ARCHIVE);
 	cl_widescreenHud = Cvar_Get ("cl_widescreenHud", "1", CVAR_ARCHIVE);
+	// CPMA's HUD knows about wide screens and uses the sides, so ours starts out off
+	// there. Once, so it can be turned on
+	if ( CL_IsCPMA() && !Cvar_Get( "nx_cpmaDefaults", "0", CVAR_ARCHIVE )->integer ) {
+		Cvar_Set( "cl_widescreenHud", "0" );
+		Cvar_Set( "nx_cpmaDefaults", "1" );
+	}
 	cl_widescreenFov = Cvar_Get ("cl_widescreenFov", "1", CVAR_ARCHIVE);
 #ifdef USE_CURL_DLOPEN
 	cl_cURLLib = Cvar_Get("cl_cURLLib", DEFAULT_CURL_LIB, CVAR_ARCHIVE | CVAR_PROTECTED);
@@ -3805,7 +3817,19 @@ void CL_Init( void ) {
 	// userinfo
 	Cvar_Get ("name", "UnnamedPlayer", CVAR_USERINFO | CVAR_ARCHIVE );
 	cl_rate = Cvar_Get ("rate", "25000", CVAR_USERINFO | CVAR_ARCHIVE );
-	Cvar_Get ("snaps", "20", CVAR_USERINFO | CVAR_ARCHIVE );
+	Cvar_Get ("snaps", "40", CVAR_USERINFO | CVAR_ARCHIVE );
+#ifdef __SWITCH__
+	// The old defaults were for dial-up. Once for each config, so they can be put back
+	if ( !Cvar_Get( "nx_netDefaults", "0", CVAR_ARCHIVE )->integer ) {
+		if ( cl_maxpackets->integer == 30 ) {
+			Cvar_Set( "cl_maxpackets", "125" );
+		}
+		if ( Cvar_VariableIntegerValue( "snaps" ) == 20 ) {
+			Cvar_Set( "snaps", "40" );
+		}
+		Cvar_Set( "nx_netDefaults", "1" );
+	}
+#endif
 	Cvar_Get ("model", "sarge", CVAR_USERINFO | CVAR_ARCHIVE );
 	Cvar_Get ("headmodel", "sarge", CVAR_USERINFO | CVAR_ARCHIVE );
 	Cvar_Get ("team_model", "james", CVAR_USERINFO | CVAR_ARCHIVE );
@@ -3874,6 +3898,9 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("fs_referencedList", CL_ReferencedPK3List_f );
 	Cmd_AddCommand ("model", CL_SetModel_f );
 	CL_Maps_Init();
+#ifdef __SWITCH__	// background lookups
+	CL_Masters_Init();
+#endif
 #ifdef __SWITCH__	// split screen
 	CL_Split_Init();
 	CL_Local_Init();
@@ -3955,6 +3982,9 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 	Cmd_RemoveCommand ("fs_referencedList");
 	Cmd_RemoveCommand ("model");
 	CL_Maps_Shutdown();
+#ifdef __SWITCH__	// background lookups
+	CL_Masters_Shutdown( quit );
+#endif
 #ifdef __SWITCH__	// split screen
 	Cmd_RemoveCommand ("splitprofile");
 #endif
@@ -4383,6 +4413,17 @@ void CL_GlobalServers_f( void ) {
 		Com_Printf("usage: globalservers <master# 0-%d> <protocol> [keywords]\n", MAX_MASTER_SERVERS);
 		return;	
 	}
+
+#ifdef __SWITCH__	// background lookups
+	{
+		char	protocol[16], keywords[128];
+
+		Q_strncpyz( protocol, Cmd_Argv( 2 ), sizeof( protocol ) );
+		Q_strncpyz( keywords, count > 3 ? Cmd_ArgsFrom( 3 ) : "", sizeof( keywords ) );
+		CL_Masters_Request( masterNum, protocol, keywords );
+		return;
+	}
+#endif
 
 	// request from all master servers
 	if ( masterNum == 0 ) {

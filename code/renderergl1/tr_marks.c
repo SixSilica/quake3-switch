@@ -127,6 +127,66 @@ static void R_ChopPolyBehindPlane( int numInPoints, vec3_t inPoints[MAX_VERTS_ON
 
 /*
 =================
+R_BoxSurface
+
+Adds a surface if a mark in the box could be on it
+=================
+*/
+static void R_BoxSurface( msurface_t *surf, vec3_t mins, vec3_t maxs, surfaceType_t **list, int listsize, int *listlength, vec3_t dir ) {
+	int		i, s;
+
+	// the surface may have already been added, or not, if it spans multiple leafs
+	if ( surf->viewCount == tr.viewCount || *listlength >= listsize ) {
+		return;
+	}
+	surf->viewCount = tr.viewCount;
+
+	// check if the surface has NOIMPACT or NOMARKS set
+	if ( ( surf->shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) )
+		|| ( surf->shader->contentFlags & CONTENTS_FOG ) ) {
+		return;
+	}
+
+	if ( *surf->data == SF_FACE ) {
+		srfSurfaceFace_t	*face = (srfSurfaceFace_t *)surf->data;
+
+		// it has to be there at all
+		for ( i = 0; i < 3; i++ ) {
+			if ( face->center[i] + face->radius < mins[i] || face->center[i] - face->radius > maxs[i] ) {
+				return;
+			}
+		}
+		// the face plane should go through the box
+		s = BoxOnPlaneSide( mins, maxs, &face->plane );
+		if ( s == 1 || s == 2 ) {
+			return;
+		}
+		// don't add faces that make sharp angles with the projection direction
+		if ( DotProduct( face->plane.normal, dir ) > -0.5 ) {
+			return;
+		}
+	} else if ( *surf->data == SF_STATIC ) {
+		const srfStatic_t	*group = (srfStatic_t *)surf->data;
+
+		for ( i = 0; i < 3; i++ ) {
+			if ( group->bounds[1][i] < mins[i] || group->bounds[0][i] > maxs[i] ) {
+				return;
+			}
+		}
+		for ( i = 0; i < group->numMembers; i++ ) {
+			R_BoxSurface( group->members[i], mins, maxs, list, listsize, listlength, dir );
+		}
+		return;
+	} else if ( *surf->data != SF_GRID && *surf->data != SF_TRIANGLES ) {
+		return;
+	}
+
+	list[*listlength] = surf->data;
+	(*listlength)++;
+}
+
+/*
+=================
 R_BoxSurfaces_r
 
 =================
@@ -134,7 +194,7 @@ R_BoxSurfaces_r
 void R_BoxSurfaces_r(mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **list, int listsize, int *listlength, vec3_t dir) {
 
 	int			s, c;
-	msurface_t	*surf, **mark;
+	msurface_t	**mark;
 
 	// do the tail recursion in a loop
 	while ( node->contents == -1 ) {
@@ -152,38 +212,16 @@ void R_BoxSurfaces_r(mnode_t *node, vec3_t mins, vec3_t maxs, surfaceType_t **li
 	// add the individual surfaces
 	mark = node->firstmarksurface;
 	c = node->nummarksurfaces;
+	if ( node->firstdrawsurface ) {
+		mark = node->firstdrawsurface;
+		c = node->numdrawsurfaces;
+	}
 	while (c--) {
-		//
-		if (*listlength >= listsize) break;
-		//
-		surf = *mark;
-		// check if the surface has NOIMPACT or NOMARKS set
-		if ( ( surf->shader->surfaceFlags & ( SURF_NOIMPACT | SURF_NOMARKS ) )
-			|| ( surf->shader->contentFlags & CONTENTS_FOG ) ) {
-			surf->viewCount = tr.viewCount;
+		if ( c >= 12 ) {
+			__builtin_prefetch( mark[12] );
+			__builtin_prefetch( mark[6]->data );
 		}
-		// extra check for surfaces to avoid list overflows
-		else if (*(surf->data) == SF_FACE) {
-			// the face plane should go through the box
-			s = BoxOnPlaneSide( mins, maxs, &(( srfSurfaceFace_t * ) surf->data)->plane );
-			if (s == 1 || s == 2) {
-				surf->viewCount = tr.viewCount;
-			} else if (DotProduct((( srfSurfaceFace_t * ) surf->data)->plane.normal, dir) > -0.5) {
-			// don't add faces that make sharp angles with the projection direction
-				surf->viewCount = tr.viewCount;
-			}
-		}
-		else if (*(surfaceType_t *) (surf->data) != SF_GRID &&
-			 *(surfaceType_t *) (surf->data) != SF_TRIANGLES)
-			surf->viewCount = tr.viewCount;
-		// check the viewCount because the surface may have
-		// already been added if it spans multiple leafs
-		if (surf->viewCount != tr.viewCount) {
-			surf->viewCount = tr.viewCount;
-			list[*listlength] = (surfaceType_t *) surf->data;
-			(*listlength)++;
-		}
-		mark++;
+		R_BoxSurface( *mark++, mins, maxs, list, listsize, listlength, dir );
 	}
 }
 

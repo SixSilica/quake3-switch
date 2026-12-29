@@ -246,6 +246,21 @@ static int R_DlightTrisurf( srfTriangles_t *surf, int dlightBits ) {
 #endif
 }
 
+static int R_DlightStatic( const srfStatic_t *surf, int dlightBits ) {
+	int		i, j;
+
+	for ( i = 0 ; i < tr.refdef.num_dlights ; i++ ) {
+		const dlight_t	*dl = &tr.refdef.dlights[i];
+
+		for ( j = 0 ; j < 3 && ( dlightBits & ( 1 << i ) ) ; j++ ) {
+			if ( dl->origin[j] - dl->radius > surf->bounds[1][j] || dl->origin[j] + dl->radius < surf->bounds[0][j] ) {
+				dlightBits &= ~( 1 << i );
+			}
+		}
+	}
+	return dlightBits;
+}
+
 /*
 ====================
 R_DlightSurface
@@ -262,6 +277,8 @@ static int R_DlightSurface( msurface_t *surf, int dlightBits ) {
 		dlightBits = R_DlightGrid( (srfGridMesh_t *)surf->data, dlightBits );
 	} else if ( *surf->data == SF_TRIANGLES ) {
 		dlightBits = R_DlightTrisurf( (srfTriangles_t *)surf->data, dlightBits );
+	} else if ( *surf->data == SF_STATIC ) {
+		dlightBits = R_DlightStatic( (srfStatic_t *)surf->data, dlightBits );
 	} else {
 		dlightBits = 0;
 	}
@@ -276,11 +293,46 @@ static int R_DlightSurface( msurface_t *surf, int dlightBits ) {
 
 
 /*
+A leaf can be big and have hundreds of surfaces, and only be on the screen in part.
+planeBits are the sides of the view that it crosses
+*/
+static qboolean R_FaceOffScreen( const srfSurfaceFace_t *face, const shader_t *shader, unsigned int planeBits ) {
+	int		i;
+
+	if ( shader->remappedShader ) {
+		shader = shader->remappedShader;
+	}
+	if ( shader->numDeforms ) {
+		return qfalse;		// it isn't where it says
+	}
+	for ( i = 0; i < 4; i++ ) {
+		const cplane_t	*plane = &tr.viewParms.frustum[i];
+
+		if ( ( planeBits & ( 1 << i ) ) && DotProduct( face->center, plane->normal ) - plane->dist < -face->radius ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+static qboolean R_StaticOffScreen( srfStatic_t *surf, unsigned int planeBits ) {
+	int		i;
+
+	for ( i = 0; i < 4; i++ ) {
+		if ( ( planeBits & ( 1 << i ) )
+			&& BoxOnPlaneSide( surf->bounds[0], surf->bounds[1], &tr.viewParms.frustum[i] ) == 2 ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/*
 ======================
 R_AddWorldSurface
 ======================
 */
-static void R_AddWorldSurface( msurface_t *surf, int dlightBits ) {
+static void R_AddWorldSurface( msurface_t *surf, int dlightBits, unsigned int planeBits ) {
 	if ( surf->viewCount == tr.viewCount ) {
 		return;		// already in this view
 	}
@@ -290,6 +342,12 @@ static void R_AddWorldSurface( msurface_t *surf, int dlightBits ) {
 
 	// try to cull before dlighting or adding
 	if ( R_CullSurface( surf->data, surf->shader ) ) {
+		return;
+	}
+	if ( planeBits && *surf->data == SF_FACE && R_FaceOffScreen( (srfSurfaceFace_t *)surf->data, surf->shader, planeBits ) ) {
+		return;
+	}
+	if ( planeBits && *surf->data == SF_STATIC && R_StaticOffScreen( (srfStatic_t *)surf->data, planeBits ) ) {
 		return;
 	}
 
@@ -333,7 +391,7 @@ void R_AddBrushModelSurfaces ( trRefEntity_t *ent ) {
 	R_DlightBmodel( bmodel );
 
 	for ( i = 0 ; i < bmodel->numSurfaces ; i++ ) {
-		R_AddWorldSurface( bmodel->firstSurface + i, tr.currentEntity->needDlights );
+		R_AddWorldSurface( bmodel->firstSurface + i, tr.currentEntity->needDlights, 0 );
 	}
 }
 
@@ -459,11 +517,20 @@ static void R_RecursiveWorldNode( mnode_t *node, unsigned int planeBits, unsigne
 		// add the individual surfaces
 		mark = node->firstmarksurface;
 		c = node->nummarksurfaces;
+		if ( node->firstdrawsurface && r_staticWorld->integer ) {
+			mark = node->firstdrawsurface;
+			c = node->numdrawsurfaces;
+		}
 		while (c--) {
 			// the surface may have already been added if it
 			// spans multiple leafs
 			surf = *mark;
-			R_AddWorldSurface( surf, dlightBits );
+			// they are all over the memory: have the next ones ready
+			if ( c >= 12 ) {
+				__builtin_prefetch( mark[12] );
+				__builtin_prefetch( mark[6]->data );
+			}
+			R_AddWorldSurface( surf, dlightBits, r_nocull->integer ? 0 : planeBits );
 			mark++;
 		}
 	}

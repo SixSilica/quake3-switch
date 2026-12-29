@@ -3057,7 +3057,7 @@ static void UI_Update(const char *name) {
  	} else if (Q_stricmp(name, "ui_setRate") == 0) {
 		float rate = trap_Cvar_VariableValue("rate");
 		if (rate >= 5000) {
-			trap_Cvar_Set("cl_maxpackets", "30");
+			trap_Cvar_Set("cl_maxpackets", "125");
 			trap_Cvar_Set("cl_packetdup", "1");
 		} else if (rate >= 4000) {
 			trap_Cvar_Set("cl_maxpackets", "15");

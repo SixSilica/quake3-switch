@@ -309,7 +309,8 @@ typedef enum {
 	K_RJC_TWIST_RIGHT,
 
 	// The second binds of these controller buttons, for while a button bound to
-	// "+padshift" is held. In the order of K_PAD0_A to Y, then K_PAD0_DPAD_*
+	// "+padshift" is held. In the order of K_PAD0_A to Y, then K_PAD0_DPAD_*, then
+	// the stick clicks
 	K_PAD0_SHIFT_A,
 	K_PAD0_SHIFT_B,
 	K_PAD0_SHIFT_X,
@@ -318,6 +319,8 @@ typedef enum {
 	K_PAD0_SHIFT_DPAD_DOWN,
 	K_PAD0_SHIFT_DPAD_LEFT,
 	K_PAD0_SHIFT_DPAD_RIGHT,
+	K_PAD0_SHIFT_LEFTSTICK_CLICK,
+	K_PAD0_SHIFT_RIGHTSTICK_CLICK,
 
 	MAX_KEYS
 } keyNum_t;

@@ -1676,6 +1676,7 @@ Q3OBJ = \
   $(B)/client/cl_cgame.o \
   $(B)/client/cl_cin.o \
   $(B)/client/cl_commandwheel.o \
+  $(B)/client/cl_nxmasters.o \
   $(B)/client/cl_console.o \
   $(B)/client/cl_input.o \
   $(B)/client/cl_keys.o \
@@ -1688,6 +1689,7 @@ Q3OBJ = \
   $(B)/client/cl_nxpause.o \
   $(B)/client/cl_nxpage.o \
   $(B)/client/cl_nxmenu.o \
+  $(B)/client/cl_nxq3menu.o \
   $(B)/client/cl_net_chan.o \
   $(B)/client/cl_parse.o \
   $(B)/client/cl_scrn.o \
@@ -1894,6 +1896,7 @@ Q3ROBJ = \
   $(B)/renderergl1/tr_shader.o \
   $(B)/renderergl1/tr_shadows.o \
   $(B)/renderergl1/tr_sky.o \
+  $(B)/renderergl1/tr_static.o \
   $(B)/renderergl1/tr_surface.o \
   $(B)/renderergl1/tr_world.o \
   \

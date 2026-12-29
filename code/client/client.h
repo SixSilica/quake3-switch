@@ -199,6 +199,7 @@ typedef struct {
 	int			serverCommandSequence;
 	int			lastExecutedServerCommand;		// last server command grabbed or executed with CL_GetServerCommand
 	char		serverCommands[MAX_RELIABLE_COMMANDS][MAX_STRING_CHARS];
+	qboolean	serverCommandsIgnore[MAX_RELIABLE_COMMANDS];	// about the map before this one
 
 	// file transfer from server
 	fileHandle_t download;
@@ -586,6 +587,7 @@ int			Key_SwapCatcher( int catcher );
 void		Key_SwapBindings( char **bindings );
 intptr_t	CL_UISystemCalls( intptr_t *args );
 void		CL_Local_Scores( void );
+void		CL_Local_CPMAScores( void );
 
 // for the other players' turns
 void		CL_CheckForResend( void );
@@ -684,6 +686,32 @@ qboolean	CL_NxMenu_ModMenus( void );			// a mod's own menus are in use
 qboolean	CL_NxMenu_WaitingForKey( void );	// this one or the game's own
 qboolean	CL_NxMenu_Stretched( void );
 void		CL_NxMenu_f( void );
+qboolean	CL_NxMenu_PlaceCursor( float x, float y );
+
+//
+// cl_nxmasters.c
+//
+void		CL_Masters_Init( void );
+void		CL_Masters_Shutdown( qboolean quit );
+void		CL_Masters_Frame( void );
+void		CL_Masters_Request( int master, const char *protocol, const char *keywords );
+void		CL_Masters_Answer( const netadr_t *from, int servers );
+int			CL_Masters_MenuTime( void );
+void		CL_InitServerInfo( serverInfo_t *server, netadr_t *address );
+
+//
+// cl_nxq3menu.c
+//
+void		CL_Q3Menu_Init( void );
+qboolean	CL_Q3Menu_Cursor( float *x, float *y );
+qboolean	CL_Q3Menu_SetCursor( float x, float y );
+void		CL_Q3Menu_Moved( void );
+qboolean	CL_Q3Menu_Misses( void );
+qboolean	CL_Q3Menu_Sound( int sound, int channel );
+qboolean	CL_Q3Menu_Arrow( int dir, int key );
+qboolean	CL_Q3Menu_Enter( void );
+void		CL_Q3Menu_TextFrame( qboolean usable );
+qboolean	CL_Q3Menu_OpenBox( qboolean click );
 #endif
 
 //
@@ -723,6 +751,8 @@ typedef struct {
 int CL_GameWeapons( const clWeapon_t **list );
 qboolean CL_WeaponIconAt( float x, float y, int *weapon );
 float		CL_HudX( float x );
+qboolean	CL_IsCPMA( void );
+const char	*CL_CPMAArena( const char *key );
 
 // the weapon wheel and last weapon
 void CL_ResetWeapons( void );

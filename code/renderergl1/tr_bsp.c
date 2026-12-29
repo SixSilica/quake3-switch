@@ -420,6 +420,7 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 	int			numPoints, numIndexes;
 	int			sfaceSize, ofsIndexes;
 	float		scale[2], move[2];
+	vec3_t		bounds[2];
 
 	verts += LittleLong( ds->firstVert );
 
@@ -475,6 +476,19 @@ static void ParseFace( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int 
 	cv->plane.dist = DotProduct( cv->points[0], cv->plane.normal );
 	SetPlaneSignbits( &cv->plane );
 	cv->plane.type = PlaneTypeForNormal( cv->plane.normal );
+
+	ClearBounds( bounds[0], bounds[1] );
+	for ( i = 0 ; i < numPoints ; i++ ) {
+		AddPointToBounds( cv->points[i], bounds[0], bounds[1] );
+	}
+	for ( i = 0 ; i < 3 ; i++ ) {
+		cv->center[i] = ( bounds[0][i] + bounds[1][i] ) * 0.5f;
+	}
+	for ( i = 0 ; i < numPoints ; i++ ) {
+		const float	d = Distance( cv->points[i], cv->center );
+
+		cv->radius = MAX( cv->radius, d );
+	}
 
 	surf->data = (surfaceType_t *)cv;
 }
@@ -1968,6 +1982,7 @@ void RE_LoadWorldMap( const char *name ) {
 	R_LoadVisibility( &header->lumps[LUMP_VISIBILITY] );
 	R_LoadEntities( &header->lumps[LUMP_ENTITIES] );
 	R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID] );
+	R_BuildStaticWorld( &s_worldData );
 
 	s_worldData.dataSize = (byte *)ri.Hunk_Alloc(0, h_low) - startMarker;
 

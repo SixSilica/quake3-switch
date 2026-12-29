@@ -1134,6 +1134,121 @@ void R_DecomposeSort( unsigned sort, int *entityNum, shader_t **shader,
 
 /*
 =================
+R_NearFirst
+
+What is behind something already drawn takes the graphics chip much less time. So of
+the opaque surfaces, the ones of each shader stay together, but the shaders with
+something near go first, and the sky, which is behind everything, last
+=================
+*/
+#define MAX_RUNS	512
+
+typedef struct {
+	int			first, count;
+	float		distance;
+} surfRun_t;
+
+static int QDECL R_CompareRuns( const void *a, const void *b ) {
+	const surfRun_t	*ra = a, *rb = b;
+
+	return ra->distance < rb->distance ? -1 : ra->distance > rb->distance ? 1 : ra->first - rb->first;
+}
+
+static float R_BoxDistance( const vec3_t bounds[2] ) {
+	vec3_t	nearest;
+	int		i;
+
+	for ( i = 0; i < 3; i++ ) {
+		nearest[i] = Com_Clamp( bounds[0][i], bounds[1][i], tr.viewParms.or.origin[i] );
+	}
+	return Distance( nearest, tr.viewParms.or.origin );
+}
+
+// about how far the nearest of these is
+static float R_RunDistance( const drawSurf_t *surfs, int count ) {
+	const int	step = MAX( 1, count / 16 );
+	float		nearest = 1e9f;
+	int			i;
+
+	for ( i = 0; i < count; i += step ) {
+		const surfaceType_t	*surface = surfs[i].surface;
+		float				distance = 0;
+
+		if ( *surface == SF_FACE ) {
+			const srfSurfaceFace_t	*face = (const srfSurfaceFace_t *)surface;
+
+			distance = Distance( face->center, tr.viewParms.or.origin ) - face->radius;
+		} else if ( *surface == SF_GRID ) {
+			const srfGridMesh_t	*grid = (const srfGridMesh_t *)surface;
+
+			distance = Distance( grid->localOrigin, tr.viewParms.or.origin ) - grid->meshRadius;
+		} else if ( *surface == SF_TRIANGLES ) {
+			distance = R_BoxDistance( ( (const srfTriangles_t *)surface )->bounds );
+		} else if ( *surface == SF_STATIC ) {
+			distance = R_BoxDistance( ( (const srfStatic_t *)surface )->bounds );
+		}
+		nearest = MIN( nearest, distance );
+	}
+	return nearest;
+}
+
+static void R_NearFirst( drawSurf_t *drawSurfs, int numDrawSurfs ) {
+	static drawSurf_t	scratch[MAX_DRAWSURFS];
+	surfRun_t			runs[MAX_RUNS];
+	int					numRuns = 0, first = -1, i, out;
+
+	for ( i = 0; i < numDrawSurfs; ) {
+		const unsigned	sort = drawSurfs[i].sort;
+		const int		start = i;
+		surfRun_t		*run;
+		shader_t		*shader;
+		int				entityNum, fogNum, dlighted;
+
+		while ( i < numDrawSurfs && drawSurfs[i].sort == sort ) {
+			i++;
+		}
+		R_DecomposeSort( sort, &entityNum, &shader, &fogNum, &dlighted );
+		if ( shader->sort < SS_OPAQUE && !shader->isSky ) {
+			if ( first >= 0 ) {
+				return;		// something else has to go between them
+			}
+			continue;
+		}
+		if ( shader->sort > SS_OPAQUE ) {
+			i = start;
+			break;
+		}
+		if ( first < 0 ) {
+			first = start;
+		}
+		if ( numRuns == MAX_RUNS ) {
+			return;
+		}
+		run = &runs[numRuns++];
+		run->first = start;
+		run->count = i - start;
+		if ( shader->isSky ) {
+			run->distance = 1e10f;
+		} else if ( entityNum != REFENTITYNUM_WORLD ) {
+			run->distance = -1e10f;		// the weapon, players and items
+		} else {
+			run->distance = R_RunDistance( drawSurfs + start, run->count );
+		}
+	}
+	if ( numRuns < 2 || i > MAX_DRAWSURFS ) {
+		return;
+	}
+
+	qsort( runs, numRuns, sizeof( runs[0] ), R_CompareRuns );
+	Com_Memcpy( scratch, drawSurfs + first, ( i - first ) * sizeof( scratch[0] ) );
+	for ( i = 0, out = first; i < numRuns; i++ ) {
+		Com_Memcpy( drawSurfs + out, scratch + runs[i].first - first, runs[i].count * sizeof( scratch[0] ) );
+		out += runs[i].count;
+	}
+}
+
+/*
+=================
 R_SortDrawSurfs
 =================
 */
@@ -1176,6 +1291,10 @@ void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 			}
 			break;		// only one mirror view at a time
 		}
+	}
+
+	if ( r_nearFirst->integer ) {
+		R_NearFirst( drawSurfs, numDrawSurfs );
 	}
 
 	R_AddDrawSurfCmd( drawSurfs, numDrawSurfs );

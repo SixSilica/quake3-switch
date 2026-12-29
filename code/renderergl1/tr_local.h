@@ -361,6 +361,8 @@ typedef struct shader_s {
 
 	fogPass_t	fogPass;				// draw a blended pass, possibly with depth test equals
 
+	int			isStatic;				// 1 if tr_static.c can draw it, -1 if not, 0 if not known yet
+
 	qboolean	needsNormal;			// not all shaders will need all data to be gathered
 	qboolean	needsST1;
 	qboolean	needsST2;
@@ -495,6 +497,7 @@ typedef enum {
 	SF_IQM,
 	SF_FLARE,
 	SF_ENTITY,				// beams, rails, lightning, etc that can be determined by entity
+	SF_STATIC,				// surfaces of the map that were joined
 
 	SF_NUM_SURFACE_TYPES,
 	SF_MAX = 0x7fffffff			// ensures that sizeof( surfaceType_t ) == sizeof( int )
@@ -562,6 +565,10 @@ typedef struct {
 	surfaceType_t	surfaceType;
 	cplane_t	plane;
 
+	// around it, for culling
+	vec3_t		center;
+	float		radius;
+
 	// dynamic lighting information
 	int			dlightBits;
 
@@ -593,6 +600,19 @@ typedef struct {
 	int				numVerts;
 	drawVert_t		*verts;
 } srfTriangles_t;
+
+// joined surfaces, see tr_static.c
+typedef struct {
+	surfaceType_t		surfaceType;
+
+	vec3_t				bounds[2];
+	vec3_t				center;
+
+	int					firstIndex, numIndexes;	// in OpenGL's memory
+
+	struct msurface_s	**members;
+	int					numMembers;
+} srfStatic_t;
 
 typedef struct {
 	vec3_t translate;
@@ -702,6 +722,9 @@ typedef struct mnode_s {
 
 	msurface_t	**firstmarksurface;
 	int			nummarksurfaces;
+
+	msurface_t	**firstdrawsurface;	// with those that were joined (tr_static.c), or NULL
+	int			numdrawsurfaces;
 } mnode_t;
 
 typedef struct {
@@ -1038,6 +1061,8 @@ extern	cvar_t	*r_speeds;				// various levels of information display
 extern  cvar_t	*r_detailTextures;		// enables/disables detail texturing stages
 extern	cvar_t	*r_novis;				// disable/enable usage of PVS
 extern	cvar_t	*r_nocull;
+extern	cvar_t	*r_staticWorld;			// keep the map in graphics memory
+extern	cvar_t	*r_nearFirst;			// opaque surfaces in order of distance
 extern	cvar_t	*r_facePlaneCull;		// enables culling of planar surfaces with back side test
 extern	cvar_t	*r_nocurves;
 extern	cvar_t	*r_showcluster;
@@ -1265,6 +1290,7 @@ typedef struct shaderCommands_s
 	int			numVertexes;
 
 	// info extracted from current shader
+	qboolean	useStatic;	// it can be drawn from the graphics chip's memory
 	int			numPasses;
 	void		(*currentStageIteratorFunc)( void );
 	shaderStage_t	**xstages;
@@ -1641,6 +1667,35 @@ void RE_TakeVideoFrame( int width, int height,
 		byte *captureBuffer, byte *encodeBuffer, qboolean motionJpeg );
 
 void R_DrawElements( int numIndexes, const glIndex_t *indexes );
+
+/*
+============================================================
+
+THE MAP IN GRAPHICS MEMORY
+
+============================================================
+*/
+enum {
+	STATIC_EXACT,			// CGEN_EXACT_VERTEX
+	STATIC_EXACT_SOLID,		// with AGEN_IDENTITY
+	STATIC_VERTEX,			// CGEN_VERTEX
+	STATIC_VERTEX_SOLID,
+	STATIC_COLORS
+};
+
+typedef struct {
+	vec3_t		xyz;
+	vec2_t		st;
+	vec2_t		lightmap;
+	byte		colors[STATIC_COLORS][4];
+} staticVert_t;
+
+extern	GLuint	r_staticVerts, r_staticIndexes;
+
+void R_BuildStaticWorld( world_t *world );
+void R_FreeStaticWorld( void );
+qboolean R_ShaderIsStatic( shader_t *shader );
+void RB_AddStatic( const srfStatic_t *group );
 void R_ForgetLeaves( void );
 float R_DetailScale( const viewParms_t *view, int rdflags );
 void VectorArrayNormalize( vec4_t *normals, unsigned int count );

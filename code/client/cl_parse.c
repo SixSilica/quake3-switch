@@ -670,6 +670,16 @@ void CL_ParseGamestate( msg_t *msg ) {
 	// wipe local client state
 	CL_ClearState();
 
+	// Configstring updates from before it are about the last map, and would
+	// change this one's (from Quake3e, CNQ3 fixed the same)
+	for ( i = 0; i < MAX_RELIABLE_COMMANDS; i++ ) {
+		s = clc.serverCommands[ i ];
+		if ( !strncmp( s, "cs ", 3 ) || !strncmp( s, "bcs0 ", 5 )
+			|| !strncmp( s, "bcs1 ", 5 ) || !strncmp( s, "bcs2 ", 5 ) ) {
+			clc.serverCommandsIgnore[ i ] = qtrue;
+		}
+	}
+
 	// a gamestate always marks a server command sequence
 	clc.serverCommandSequence = MSG_ReadLong( msg );
 
@@ -1050,6 +1060,27 @@ void CL_ParseCommandString( msg_t *msg ) {
 
 	index = seq & (MAX_RELIABLE_COMMANDS-1);
 	Q_strncpyz( clc.serverCommands[ index ], s, sizeof( clc.serverCommands[ index ] ) );
+	clc.serverCommandsIgnore[ index ] = qfalse;
+
+	// Commands are normally left for the game to ask for. Before the first
+	// snapshot it doesn't, so a server closing now would leave us waiting for one
+	if ( ( ( !cgvm && clc.state == CA_CONNECTED ) || ( cgvm && clc.state == CA_PRIMED ) )
+#ifdef USE_CURL
+		&& !clc.cURLUsed
+#endif
+#ifdef __SWITCH__	// split screen
+		&& CL_Local_Current() <= 1
+#endif
+		) {
+		Cmd_TokenizeString( s );
+		if ( !strcmp( Cmd_Argv( 0 ), "disconnect" ) ) {
+			if ( Cmd_Argc() >= 2 ) {
+				Com_Error( ERR_SERVERDISCONNECT, "Server disconnected - %s", Cmd_Argv( 1 ) );
+			} else {
+				Com_Error( ERR_SERVERDISCONNECT, "Server disconnected" );
+			}
+		}
+	}
 }
 
 

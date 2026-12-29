@@ -337,6 +337,8 @@ keyname_t keynames[] =
 	{"PAD0_SHIFT_DPAD_DOWN", K_PAD0_SHIFT_DPAD_DOWN },
 	{"PAD0_SHIFT_DPAD_LEFT", K_PAD0_SHIFT_DPAD_LEFT },
 	{"PAD0_SHIFT_DPAD_RIGHT", K_PAD0_SHIFT_DPAD_RIGHT },
+	{"PAD0_SHIFT_LEFTSTICK_CLICK", K_PAD0_SHIFT_LEFTSTICK_CLICK },
+	{"PAD0_SHIFT_RIGHTSTICK_CLICK", K_PAD0_SHIFT_RIGHTSTICK_CLICK },
 
 	{NULL,0}
 };
@@ -1255,7 +1257,8 @@ static const struct { int version; const char *key; const char *was; const char 
 static const struct { const char *key; const char *cmd; } urtPadBinds[] = {
 	{ "PAD0_X",               "+button5" },			// Y: reload
 	{ "PAD0_Y",               "+button7" },			// X: doors, and picking things up
-	{ "PAD0_LEFTSTICK_CLICK", "+button8" },			// sprint
+	{ "PAD0_LEFTSTICK_CLICK", "ut_zoomin" },
+	{ "PAD0_SHIFT_LEFTSTICK_CLICK", "ut_zoomreset" },
 	{ "PAD0_SHIFT_DPAD_UP",   "+button6" },			// bandage
 	{ "PAD0_SHIFT_DPAD_RIGHT","+button3" },			// weapon mode
 	{ "PAD0_SHIFT_DPAD_DOWN", "ui_selectgear" },
@@ -1297,7 +1300,7 @@ static void Key_ClearControllerConfig( void ) {
 	for ( i = K_AUX13; i <= K_AUX16; i++ ) {
 		Key_SetBinding( i, "" );
 	}
-	for ( i = K_PAD0_SHIFT_A; i <= K_PAD0_SHIFT_DPAD_RIGHT; i++ ) {
+	for ( i = K_PAD0_SHIFT_A; i <= K_PAD0_SHIFT_RIGHTSTICK_CLICK; i++ ) {
 		Key_SetBinding( i, "" );
 	}
 	for ( i = 0; i < ARRAY_LEN( sticks ); i++ ) {
@@ -1308,7 +1311,7 @@ static void Key_ClearControllerConfig( void ) {
 qboolean Key_IsPadKey( int key ) {
 	return ( key >= K_PAD0_A && key <= K_PAD0_RIGHTTRIGGER )
 		|| ( key >= K_AUX13 && key <= K_AUX16 )
-		|| ( key >= K_LJC_FLICK_UP && key <= K_PAD0_SHIFT_DPAD_RIGHT );
+		|| ( key >= K_LJC_FLICK_UP && key <= K_PAD0_SHIFT_RIGHTSTICK_CLICK );
 }
 
 // the default layout, on every button with nothing on it
@@ -1378,7 +1381,7 @@ void Key_PadUpgrade( char **binds, int version ) {
 	int			i;
 	qboolean	shift = qfalse, wheel = qfalse;
 
-	if ( version >= 11 ) {		// 12 only changed Urban Terror's
+	if ( version >= 11 ) {		// 12 and 13 only changed Urban Terror's
 		return;
 	}
 	for ( i = 0; i < MAX_KEYS; i++ ) {
@@ -1480,6 +1483,14 @@ static void Key_SwitchPadBinds_f( void ) {
 		if ( !haveShift ) {
 			Key_BindIfEmpty( "PAD0_B", "+padshift" );
 		}
+	}
+
+	// version 13: in Urban Terror the left stick click zooms. It was sprint
+	if ( !force && !urt && Key_IsUrT() && done->integer && done->integer < 13 ) {
+		if ( !Q_stricmp( Key_GetBinding( K_PAD0_LEFTSTICK_CLICK ), "+button8" ) ) {
+			Key_SetBinding( K_PAD0_LEFTSTICK_CLICK, "ut_zoomin" );
+		}
+		Key_BindIfEmpty( "PAD0_SHIFT_LEFTSTICK_CLICK", "ut_zoomreset" );
 	}
 
 	// Urban Terror's layout. In version 12 weapon mode is off A, and X is for doors
@@ -1602,7 +1613,7 @@ of keyboards for other alphabets
 */
 static const struct { int first, last, menu; } modMenuKeys[] = {
 	{ K_PAD0_A, K_PAD0_RIGHTTRIGGER, K_JOY5 },
-	{ K_PAD0_SHIFT_A, K_PAD0_SHIFT_DPAD_RIGHT, K_JOY5 + K_PAD0_RIGHTTRIGGER - K_PAD0_A + 1 },
+	{ K_PAD0_SHIFT_A, K_PAD0_SHIFT_RIGHTSTICK_CLICK, K_JOY5 + K_PAD0_RIGHTTRIGGER - K_PAD0_A + 1 },
 	{ K_LJC_FLICK_UP, K_RJC_TWIST_RIGHT, K_WORLD_0 },
 };
 
@@ -1693,12 +1704,23 @@ int Key_ShiftKey( int key ) {
 	if ( key >= K_PAD0_DPAD_UP && key <= K_PAD0_DPAD_RIGHT ) {
 		return K_PAD0_SHIFT_DPAD_UP + key - K_PAD0_DPAD_UP;
 	}
+	if ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) {
+		return K_PAD0_SHIFT_LEFTSTICK_CLICK + key - K_PAD0_LEFTSTICK_CLICK;
+	}
 	return 0;
+}
+
+// The stick clicks have no setting. Without a second bind they stay as they are
+qboolean Key_ShiftKeeps( int key, const char *second ) {
+	return ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) && ( !second || !second[0] );
 }
 
 qboolean Key_ShiftGroupOn( int key ) {
 	if ( !Key_ShiftKey( key ) ) {
 		return qfalse;
+	}
+	if ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) {
+		return qtrue;
 	}
 	return Cvar_VariableIntegerValue( key <= K_PAD0_Y ? "in_padshift_face" : "in_padshift_dpad" ) != 0;
 }
@@ -1707,7 +1729,7 @@ qboolean Key_IsShiftBind( const char *binding ) {
 	return binding && binding[0] && Q_stristr( binding, "+padshift" ) != NULL;
 }
 
-static int	shiftSent[K_PAD0_SHIFT_DPAD_RIGHT - K_PAD0_SHIFT_A + 1];	// pressed as this instead
+static int	shiftSent[K_PAD0_SHIFT_RIGHTSTICK_CLICK - K_PAD0_SHIFT_A + 1];	// pressed as this instead
 static int	shiftWaiting;		// a SHIFT button held while a menu waits for a new key
 
 static qboolean Key_ShiftHeld( void ) {
@@ -1740,7 +1762,7 @@ static int Key_ShiftedKey( int key, qboolean down ) {
 
 	// (menus, the console and chat have their own uses for the buttons)
 	if ( Key_GetCatcher() || !Key_ShiftGroupOn( key ) || Key_IsShiftBind( keys[key].binding )
-		|| !Key_ShiftHeld() ) {
+		|| Key_ShiftKeeps( key, keys[shifted].binding ) || !Key_ShiftHeld() ) {
 		return key;
 	}
 	Key_ShiftUsed();

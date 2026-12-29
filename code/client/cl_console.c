@@ -419,6 +419,10 @@ void Con_Init (void) {
 	int		i;
 
 	con_notifytime = Cvar_Get ("con_notifytime", "3", CVAR_ARCHIVE);
+	// CPMA shows messages and chat itself, and goes by this for whether we do too
+	if ( CL_IsCPMA() && con_notifytime->value == 3 ) {
+		Cvar_Set( "con_notifytime", "-1" );
+	}
 	con_conspeed = Cvar_Get ("scr_conspeed", "3", CVAR_ARCHIVE);
 	con_autoclear = Cvar_Get("con_autoclear", "1", CVAR_ARCHIVE);
 	con_scale = Cvar_Get("con_scale", "1", CVAR_ARCHIVE);

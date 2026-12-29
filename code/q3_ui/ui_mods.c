@@ -80,6 +80,11 @@ static void UI_Mods_MenuEvent( void *ptr, int event ) {
 		UI_PopMenu();
 		break;
 
+	case ID_LIST:
+		// A picks one and goes on to the button that starts it
+		Menu_PassCursor( &s_mods.menu, ptr, &s_mods.go );
+		break;
+
 	case ID_BACK:
 		UI_PopMenu();
 		break;

@@ -65,6 +65,7 @@ static qboolean	winsockInitialized = qfalse;
 
 #ifdef __SWITCH__
 #include <switch.h>
+#include <poll.h>
 #endif
 
 #	include <sys/socket.h>
@@ -610,6 +611,13 @@ NET_GetPacket
 Receive one packet
 ==================
 */
+#ifdef __SWITCH__	// poll sockets
+// NET_Sleep has seen which are ready
+#define FD_READY( sock, fdr )	( ( fdr ) == NULL || FD_ISSET( sock, fdr ) )
+#else
+#define FD_READY( sock, fdr )	FD_ISSET( sock, fdr )
+#endif
+
 qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
 {
 	int 	ret;
@@ -617,7 +625,7 @@ qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
 	socklen_t	fromlen;
 	int		err;
 	
-	if(ip_socket != INVALID_SOCKET && FD_ISSET(ip_socket, fdr))
+	if(ip_socket != INVALID_SOCKET && FD_READY(ip_socket, fdr))
 	{
 		fromlen = sizeof(from);
 		ret = recvfrom( ip_socket, (void *)net_message->data, net_message->maxsize, 0, (struct sockaddr *) &from, &fromlen );
@@ -661,7 +669,7 @@ qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
 		}
 	}
 	
-	if(ip6_socket != INVALID_SOCKET && FD_ISSET(ip6_socket, fdr))
+	if(ip6_socket != INVALID_SOCKET && FD_READY(ip6_socket, fdr))
 	{
 		fromlen = sizeof(from);
 		ret = recvfrom(ip6_socket, (void *)net_message->data, net_message->maxsize, 0, (struct sockaddr *) &from, &fromlen);
@@ -689,7 +697,7 @@ qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
 		}
 	}
 
-	if(multicast6_socket != INVALID_SOCKET && multicast6_socket != ip6_socket && FD_ISSET(multicast6_socket, fdr))
+	if(multicast6_socket != INVALID_SOCKET && multicast6_socket != ip6_socket && FD_READY(multicast6_socket, fdr))
 	{
 		fromlen = sizeof(from);
 		ret = recvfrom(multicast6_socket, (void *)net_message->data, net_message->maxsize, 0, (struct sockaddr *) &from, &fromlen);
@@ -1747,6 +1755,75 @@ NET_Sleep
 Sleeps msec or until something happens on the network
 ====================
 */
+#ifdef __SWITCH__	// poll sockets
+/*
+select() only takes sockets numbered under 64 here. Every open pk3 has a number too,
+so with a lot of them ours is past that, and nothing would ever be received. poll()
+takes any. (Without a socket there is nothing it accepts, only time to pass)
+*/
+static void NET_Reopen( void )
+{
+	if(ip_socket != INVALID_SOCKET)
+	{
+		closesocket(ip_socket);
+		ip_socket = INVALID_SOCKET;
+	}
+	NET_OpenIP();
+}
+
+// opens it if it isn't
+void NET_CheckSocket( void )
+{
+	if(networkingEnabled && ip_socket == INVALID_SOCKET)
+		NET_Reopen();
+}
+
+const char *NET_SocketText( void )
+{
+	if(!networkingEnabled)
+		return "off (net_enabled)";
+	if(ip_socket == INVALID_SOCKET)
+		return va("couldn't be opened: %s", NET_ErrorString());
+	return va("open, number %i, port %i", ip_socket, net_port->integer);
+}
+
+void NET_Sleep(int msec)
+{
+	struct pollfd	fd;
+
+	if(msec < 0)
+		msec = 0;
+
+	if(ip_socket == INVALID_SOCKET)
+	{
+		if(msec > 0)
+			usleep(msec * 1000);
+		return;
+	}
+
+	fd.fd = ip_socket;
+	fd.events = POLLIN;
+	fd.revents = 0;
+
+	if(poll(&fd, 1, msec) == SOCKET_ERROR)
+	{
+		// not in every frame
+		static int	lastWarning;
+		const int	now = Sys_Milliseconds();
+
+		if(!lastWarning || now - lastWarning > 10000)
+		{
+			lastWarning = now ? now : 1;
+			Com_Printf("Warning: poll() failed: %s. Opening the network again\n", NET_ErrorString());
+			NET_Reopen();
+		}
+	}
+	else if(fd.revents & POLLNVAL)
+		NET_Reopen();
+	else if(fd.revents)
+		NET_Event(NULL);
+}
+#else
 void NET_Sleep(int msec)
 {
 	struct timeval timeout;
@@ -1792,6 +1869,7 @@ void NET_Sleep(int msec)
 	else if(retval > 0)
 		NET_Event(&fdr);
 }
+#endif
 
 /*
 ====================

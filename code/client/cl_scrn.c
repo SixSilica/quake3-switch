@@ -1071,6 +1071,14 @@ void SCR_DrawPlayerOverlays( void ) {
 	SCR_DrawCommandWheel();
 }
 
+static int SCR_MenuTime( void ) {
+#ifdef __SWITCH__	// background lookups
+	return CL_Masters_MenuTime();
+#else
+	return cls.realtime;
+#endif
+}
+
 /*
 ==================
 SCR_DrawScreenField
@@ -1124,7 +1132,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		case CA_CONNECTED:
 			// connecting clients will only show the connection dialog
 			// refresh to update the time
-			VM_Call( uivm, UI_REFRESH, cls.realtime );
+			VM_Call( uivm, UI_REFRESH, SCR_MenuTime() );
 			VM_Call( uivm, UI_DRAW_CONNECT_SCREEN, qfalse );
 			break;
 		case CA_LOADING:
@@ -1135,7 +1143,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			// also draw the connection information, so it doesn't
 			// flash away too briefly on local or lan games
 			// refresh to update the time
-			VM_Call( uivm, UI_REFRESH, cls.realtime );
+			VM_Call( uivm, UI_REFRESH, SCR_MenuTime() );
 			VM_Call( uivm, UI_DRAW_CONNECT_SCREEN, qtrue );
 			break;
 		case CA_ACTIVE:
@@ -1162,7 +1170,7 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	CL_Local_BeginMenu();
 #endif
 	if ( Key_GetCatcher( ) & KEYCATCH_UI && uivm ) {
-		VM_Call( uivm, UI_REFRESH, cls.realtime );
+		VM_Call( uivm, UI_REFRESH, SCR_MenuTime() );
 	}
 
 #ifdef __SWITCH__	// mod menus

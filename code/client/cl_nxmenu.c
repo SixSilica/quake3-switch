@@ -42,6 +42,7 @@ typedef enum {
 #define ROW_CLASSIC		16	// only for the "classic" aim assist
 #define ROW_NOTURT		32	// Urban Terror's event numbers and chat are its own
 #define ROW_RUMBLE		64	// felt when changed
+#define ROW_NOTCPMA		128	// CPMA's HUD has its own chat
 
 typedef struct {
 	rowType_t	type;
@@ -138,10 +139,22 @@ static const row_t pageButtons[] = {
 };
 
 static const row_t pageScreen[] = {
-	{ ROW_CHOICE, "chat", "con_chatPosition", 0, 2, 1, 1, ROW_NOTURT, "top\0bottom\0hidden\0" },
-	{ ROW_CHOICE, "kill feed", "con_killPosition", 0, 2, 1, 1, ROW_NOTURT, "top\0bottom\0hidden\0" },
+	{ ROW_CHOICE, "chat", "con_chatPosition", 0, 2, 1, 1, ROW_NOTURT | ROW_NOTCPMA, "top\0bottom\0hidden\0" },
+	{ ROW_CHOICE, "kill feed", "con_killPosition", 0, 2, 1, 1, ROW_NOTURT | ROW_NOTCPMA, "top\0bottom\0hidden\0" },
+	SLIDER( "chat scale %",		"con_scale",		100, 400, 25, 100, ROW_NOTCPMA ),
 	TOGGLE( "widescreen hud",	"cl_widescreenHud" ),
 	TOGGLE( "wider view",		"cl_widescreenFov" ),
+	{ ROW_CHOICE, "frame pacing", "cl_framePacing", 0, 2, 1, 1, 0, "off\0split-screen\0always\0" },
+	{ ROW_CHOICE, "extra cpu core", "r_smp", 0, 2, 1, 1, 0, "off\0when needed\0always\0" },
+	TOGGLE( "show fps",			"cl_showTimes" ),
+	TOGGLE( "console keyboard",	"con_autoKeyboard" ),
+	{ 0 }
+};
+
+static const row_t pageSound[] = {
+	TOGGLE( "custom music",		"s_userMusic" ),
+	TOGGLE( "custom sounds",	"s_userSounds" ),
+	TOGGLE( "distance fade",	"s_alFalloff" ),
 	{ 0 }
 };
 
@@ -156,6 +169,7 @@ static const struct {
 	{ "RUMBLE", pageRumble },
 	{ "BUTTONS", pageButtons },
 	{ "SCREEN", pageScreen },
+	{ "SOUND", pageSound },
 };
 
 #define NUM_PAGES		( (int)ARRAY_LEN( pages ) )
@@ -173,7 +187,7 @@ static const int presetWiiTurn[PRESET_VALUES] = { 160, 160, 320, 300, 16, 16, 78
 
 // layout, in a 640x480 screen centred on the real one
 #define TAB_Y			50
-#define TAB_W			100
+#define TAB_W			94
 #define ROW_Y			88
 #define ROW_H			25
 #define LABEL_X			60
@@ -185,6 +199,9 @@ static const int presetWiiTurn[PRESET_VALUES] = { 160, 160, 320, 300, 16, 16, 78
 #define HINT_W			( 19 * 8 )
 #define HINT_X			( 320 - HINT_W / 2 )
 #define HINT_Y			462
+// menus that keep to the middle of the screen have room beside them instead
+#define HINT_SIDE_W		( 9 * 8 )
+#define HINT_SIDE_Y		442
 
 typedef struct { float x, y, w, h; int menu; } rect_t;
 
@@ -193,6 +210,7 @@ static struct {
 	qboolean	open;
 	int			page, row;
 	int			drag;		// the row whose slider is being dragged, or -1
+	int			userSounds;	// s_userSounds when it was opened
 	qboolean	waiting;	// for a button to bind
 	qboolean	noHint;		// the "Switch settings" hint isn't shown here
 	float		cx, cy;		// this screen's cursor
@@ -285,6 +303,9 @@ static qboolean NxMenu_RowShown( const row_t *row ) {
 		return qfalse;
 	}
 	if ( ( row->flags & ROW_NOTURT ) && NxMenu_IsUrT() ) {
+		return qfalse;
+	}
+	if ( ( row->flags & ROW_NOTCPMA ) && CL_IsCPMA() ) {
 		return qfalse;
 	}
 	return qtrue;
@@ -526,9 +547,13 @@ static void NxMenu_Open( void ) {
 	nxm.waiting = qfalse;
 	nxm.cx = 320;
 	nxm.cy = 240;
+	nxm.userSounds = Cvar_VariableIntegerValue( "s_userSounds" );
 }
 
 static void NxMenu_Close( void ) {
+	if ( nxm.open && nxm.userSounds != Cvar_VariableIntegerValue( "s_userSounds" ) ) {
+		Cbuf_AddText( "snd_restart\n" );	// they are picked when loading
+	}
 	nxm.open = qfalse;
 	nxm.waiting = qfalse;
 	nxm.drag = -1;
@@ -1025,6 +1050,7 @@ void CL_NxMenu_InitUI( void ) {
 	if ( NxMenu_Hops() ) {
 		NxMenu_ReadMenuFiles();
 	}
+	CL_Q3Menu_Init();
 	NxMenu_Close();
 }
 
@@ -1110,6 +1136,29 @@ static qboolean NxMenu_IsGearOrTeam( void ) {
 	return qfalse;
 }
 
+// Quake 3's menus, and most mods', have the copyright where the hint would be, but
+// nothing at the sides of a wide screen. Returns where it goes there, or 0
+static float NxMenu_HintSide( void ) {
+	const float	bias = NxMenu_Bias();
+
+	return !NxMenu_Hops() && bias >= HINT_SIDE_W + 16 ? 640 + ( bias - HINT_SIDE_W ) * 0.5f : 0;
+}
+
+/*
+=================
+CL_NxMenu_PlaceCursor
+
+Puts the mod's cursor somewhere on its 640x480 screen. qfalse if it can only be moved
+=================
+*/
+qboolean CL_NxMenu_PlaceCursor( float x, float y ) {
+	if ( nxm.open || !( Key_GetCatcher() & KEYCATCH_UI ) || !CL_Q3Menu_SetCursor( x, y ) ) {
+		return qfalse;
+	}
+	CL_Q3Menu_Cursor( &nxm.mx, &nxm.my );
+	return qtrue;
+}
+
 // whether a click at the mod's cursor is on the "Switch settings" hint
 static qboolean NxMenu_OnHint( void ) {
 	const float	s = NxMenu_Scale();
@@ -1117,6 +1166,12 @@ static qboolean NxMenu_OnHint( void ) {
 
 	if ( nxm.noHint ) {
 		return qfalse;
+	}
+	if ( NxMenu_HintSide() ) {
+		CL_Q3Menu_Cursor( &nxm.mx, &nxm.my );
+		// (some stop at the edge of the menu, just short of it)
+		return nxm.my >= HINT_SIDE_Y - 8
+			&& ( nxm.mx >= NxMenu_HintSide() - 8 || ( nxm.mx >= 639.5f && nxm.mx <= 640.5f ) );
 	}
 	if ( NxMenu_Hops() ) {
 		x = nxm.mx * cls.glconfig.vidWidth / 640.0f;
@@ -1225,6 +1280,20 @@ qboolean CL_NxMenu_KeyEvent( int *key, qboolean down ) {
 			NxMenu_Hop( 3 );
 			return qtrue;
 		}
+	} else if ( k == K_MOUSE1 && ( CL_Q3Menu_Misses() || CL_Q3Menu_OpenBox( qtrue ) ) ) {
+		return qtrue;
+	} else {
+		static const int	arrows[] = { K_UPARROW, K_DOWNARROW, K_LEFTARROW, K_RIGHTARROW };
+		int					i;
+
+		for ( i = 0; i < 4; i++ ) {
+			if ( k == arrows[i] && nxm.held[i] && CL_Q3Menu_Arrow( i, k ) ) {
+				return qtrue;
+			}
+		}
+		if ( k == K_ENTER && nxm.heldA && ( CL_Q3Menu_OpenBox( qfalse ) || CL_Q3Menu_Enter() ) ) {
+			return qtrue;
+		}
 	}
 	return qfalse;
 }
@@ -1239,6 +1308,8 @@ qboolean CL_NxMenu_MouseEvent( int dx, int dy ) {
 	}
 	if ( !nxm.open ) {
 		const float side = NxMenu_Hops() ? 0 : bias;
+
+		CL_Q3Menu_Moved();
 
 		nxm.mx = Com_Clamp( -side, 640 + side, nxm.mx + dx );
 		nxm.my = Com_Clamp( 0, 480, nxm.my + dy );
@@ -1418,6 +1489,10 @@ void CL_NxMenu_Draw( void ) {
 	static const vec4_t text = { 1.0f, 1.0f, 1.0f, 0.9f };
 	static const vec4_t lit = { 0.0f, 0.15f, 0.7f, 0.9f };
 
+	if ( nxm.modMenus && !NxMenu_Hops() ) {
+		CL_Q3Menu_TextFrame( !nxm.open && ( Key_GetCatcher() & KEYCATCH_UI ) );
+	}
+
 	if ( !( Key_GetCatcher() & KEYCATCH_UI ) ) {
 		NxMenu_Close();
 		return;
@@ -1433,9 +1508,17 @@ void CL_NxMenu_Draw( void ) {
 	}
 	nxm.noHint = NxMenu_Hops() && NxMenu_IsGearOrTeam();
 	if ( !nxm.noHint ) {
+		const float	side = NxMenu_HintSide();
+
 		// lit up while the cursor is on it
-		NxMenu_Fill( HINT_X - 4, HINT_Y - 2, HINT_W + 8, 20, NxMenu_OnHint() ? lit : shade );
-		NxMenu_Text( HINT_X, HINT_Y, 1, "-: Switch settings", text );
+		if ( side ) {
+			NxMenu_Fill( side - 4, HINT_SIDE_Y - 2, HINT_SIDE_W + 8, 36, NxMenu_OnHint() ? lit : shade );
+			NxMenu_Text( side, HINT_SIDE_Y, 1, "-: Switch", text );
+			NxMenu_Text( side, HINT_SIDE_Y + 16, 1, "settings", text );
+		} else {
+			NxMenu_Fill( HINT_X - 4, HINT_Y - 2, HINT_W + 8, 20, NxMenu_OnHint() ? lit : shade );
+			NxMenu_Text( HINT_X, HINT_Y, 1, "-: Switch settings", text );
+		}
 	}
 
 	// the right stick scrolls lists

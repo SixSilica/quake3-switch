@@ -229,13 +229,60 @@ void R_StopRenderThread( void ) {
 	smp.broken = qfalse;
 }
 
+/*
+With a single view, drawing after the rest of the game is a little quicker to show what
+the player did, so that is how it's done while it is fast enough. If a second goes by
+under 57 fps, or under com_maxfps, the thread is used for 10 seconds, and for longer
+each time that it turns out to be needed still.
+*/
+static qboolean R_FramesTooSlow( void ) {
+	static struct {
+		qboolean	threaded;
+		int			last, until, keep;
+		int			time, frames;		// added up
+	} pace;
+	const int	now = ri.Milliseconds();
+	const int	took = now - pace.last;
+
+	pace.last = now;
+	if ( took < 0 || took > 500 ) {
+		// it was loading
+		Com_Memset( &pace, 0, sizeof( pace ) );
+		pace.last = now;
+		return qfalse;
+	}
+	if ( pace.threaded ) {
+		if ( now < pace.until ) {
+			return qtrue;
+		}
+		pace.threaded = qfalse;
+		pace.time = pace.frames = 0;
+	}
+
+	pace.time += took;
+	pace.frames++;
+	if ( pace.time >= 1000 ) {
+		const int	maxfps = ri.Cvar_VariableIntegerValue( "com_maxfps" );
+		const float	wanted = maxfps > 0 ? MIN( maxfps * 0.95f, 57.0f ) : 57.0f;
+
+		if ( pace.frames * 1000.0f / pace.time < wanted ) {
+			pace.keep = pace.keep && now - pace.until < 5000 ? MIN( pace.keep * 2, 120000 ) : 10000;
+			pace.until = now + pace.keep;
+			pace.threaded = qtrue;
+			ri.Printf( PRINT_DEVELOPER, "Drawing on another core for %i seconds\n", pace.keep / 1000 );
+		}
+		pace.time = pace.frames = 0;
+	}
+	return pace.threaded;
+}
+
 // whether the frame that is ready can be drawn by the thread
 static qboolean R_UseRenderThread( void ) {
 	if ( !r_smp->integer || smp.broken || r_skipBackEnd->integer ) {
 		return qfalse;
 	}
 	// it is for frames with a lot in them, unless it's asked for
-	if ( tr.worldScenes < ( r_smp->integer > 1 ? 1 : 2 ) ) {
+	if ( tr.worldScenes < 1 || ( tr.worldScenes == 1 && r_smp->integer == 1 && !R_FramesTooSlow() ) ) {
 		return qfalse;
 	}
 	// these need the rest of the game while drawing

@@ -39,6 +39,7 @@ cvar_t *s_alMinDistance;
 cvar_t *s_alMaxDistance;
 cvar_t *s_alRolloff;
 cvar_t *s_alGraceDistance;
+cvar_t *s_alFalloff;
 cvar_t *s_alDriver;
 cvar_t *s_alDevice;
 cvar_t *s_alInputDevice;
@@ -642,6 +643,53 @@ static void S_AL_Gain(ALuint source, float gainval)
 
 /*
 =================
+S_AL_LinearFalloff, S_AL_SetFalloff
+
+s_alFalloff 1 fades sounds as the original game does (snd_dma.c): full volume up
+close, then evenly down to nothing. OpenAL's own way is a lot quieter from a
+moderate distance, 14% rather than 66% at 500 units
+=================
+*/
+#define FALLOFF_FULLVOLUME	80.0f
+#define FALLOFF_SILENT		( FALLOFF_FULLVOLUME + 1250.0f )	// 1 / SOUND_ATTENUATE
+
+static qboolean S_AL_LinearFalloff( void )
+{
+	return s_alFalloff->integer != 0;
+}
+
+static float S_AL_Rolloff( void )
+{
+	return S_AL_LinearFalloff() ? 1.0f : s_alRolloff->value;
+}
+
+// how far away something can still be heard
+static float S_AL_HearingDistance( void )
+{
+	return S_AL_LinearFalloff() ? FALLOFF_SILENT : s_alMaxDistance->value + s_alGraceDistance->value;
+}
+
+static void S_AL_SetFalloff( ALuint source )
+{
+	if( S_AL_LinearFalloff() )
+	{
+		qalSourcef( source, AL_REFERENCE_DISTANCE, FALLOFF_FULLVOLUME );
+		qalSourcef( source, AL_MAX_DISTANCE, FALLOFF_SILENT );
+	}
+	else
+	{
+		qalSourcef( source, AL_REFERENCE_DISTANCE, s_alMinDistance->value );
+		qalSourcef( source, AL_MAX_DISTANCE, 1.0e6f );
+	}
+}
+
+static void S_AL_SetDistanceModel( void )
+{
+	qalDistanceModel( S_AL_LinearFalloff() ? AL_LINEAR_DISTANCE_CLAMPED : AL_INVERSE_DISTANCE_CLAMPED );
+}
+
+/*
+=================
 S_AL_ScaleGain
 Adapt the gain if necessary to get a quicker fadeout when the source is too far away.
 =================
@@ -656,7 +704,7 @@ static void S_AL_ScaleGain(src_t *chksrc, vec3_t origin)
 		
 	// If we exceed a certain distance, scale the gain linearly until the sound
 	// vanishes into nothingness.
-	if(!chksrc->local && (distance -= s_alMaxDistance->value) > 0)
+	if(!chksrc->local && !S_AL_LinearFalloff() && (distance -= s_alMaxDistance->value) > 0)
 	{
 		float scaleFactor;
 
@@ -830,7 +878,7 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 	qalSourcefv(curSource->alSource, AL_POSITION, vec3_origin);
 	qalSourcefv(curSource->alSource, AL_VELOCITY, vec3_origin);
 	qalSourcei(curSource->alSource, AL_LOOPING, AL_FALSE);
-	qalSourcef(curSource->alSource, AL_REFERENCE_DISTANCE, s_alMinDistance->value);
+	S_AL_SetFalloff(curSource->alSource);
 
 	if(local)
 	{
@@ -840,7 +888,7 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 	else
 	{
 		qalSourcei(curSource->alSource, AL_SOURCE_RELATIVE, AL_FALSE);
-		qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->value);
+		qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, S_AL_Rolloff());
 	}
 }
 
@@ -1273,8 +1321,7 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 #endif
 	
 	if((srcActiveCnt > 5 * srcCount / 3) &&
-		(DistanceSquared(sorigin, lastListenerOrigin) >=
-		(s_alMaxDistance->value + s_alGraceDistance->value) * (s_alMaxDistance->value + s_alGraceDistance->value)))
+		(DistanceSquared(sorigin, lastListenerOrigin) >= S_AL_HearingDistance() * S_AL_HearingDistance()))
 	{
 		// We're getting tight on sources and source is not within hearing distance so don't add it
 		return;
@@ -1472,10 +1519,10 @@ void S_AL_SrcUpdate( void )
 		// Update source parameters
 		if((s_alGain->modified) || (s_volume->modified))
 			curSource->curGain = s_alGain->value * s_volume->value;
-		if((s_alRolloff->modified) && (!curSource->local))
-			qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->value);
-		if(s_alMinDistance->modified)
-			qalSourcef(curSource->alSource, AL_REFERENCE_DISTANCE, s_alMinDistance->value);
+		if((s_alRolloff->modified || s_alFalloff->modified) && (!curSource->local))
+			qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, S_AL_Rolloff());
+		if(s_alMinDistance->modified || s_alFalloff->modified)
+			S_AL_SetFalloff(curSource->alSource);
 
 		if(curSource->isLooping)
 		{
@@ -1601,7 +1648,7 @@ void S_AL_SrcUpdate( void )
 				else
 				{
 					qalSourcei(curSource->alSource, AL_SOURCE_RELATIVE, AL_FALSE);
-					qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->value);
+					qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, S_AL_Rolloff());
 				}
 				
 			}
@@ -2356,6 +2403,11 @@ void S_AL_Update( void )
 	s_musicVolume->modified = qfalse;
 	s_alMinDistance->modified = qfalse;
 	s_alRolloff->modified = qfalse;
+	if(s_alFalloff->modified)
+	{
+		S_AL_SetDistanceModel();
+		s_alFalloff->modified = qfalse;
+	}
 }
 
 /*
@@ -2560,6 +2612,7 @@ qboolean S_AL_Init( soundInterface_t *si )
 	s_alMaxDistance = Cvar_Get("s_alMaxDistance", "1024", CVAR_CHEAT);
 	s_alRolloff = Cvar_Get( "s_alRolloff", "2", CVAR_CHEAT);
 	s_alGraceDistance = Cvar_Get("s_alGraceDistance", "512", CVAR_CHEAT);
+	s_alFalloff = Cvar_Get("s_alFalloff", "1", CVAR_ARCHIVE);
 
 	s_alDriver = Cvar_Get( "s_alDriver", ALDRIVER_DEFAULT, CVAR_ARCHIVE | CVAR_LATCH | CVAR_PROTECTED );
 
@@ -2670,7 +2723,7 @@ qboolean S_AL_Init( soundInterface_t *si )
 	S_AL_SrcInit( );
 
 	// Set up OpenAL parameters (doppler, etc)
-	qalDistanceModel(AL_INVERSE_DISTANCE_CLAMPED);
+	S_AL_SetDistanceModel();
 	qalDopplerFactor( s_alDopplerFactor->value );
 	qalSpeedOfSound( s_alDopplerSpeed->value );
 

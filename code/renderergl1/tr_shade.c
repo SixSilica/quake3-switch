@@ -336,6 +336,8 @@ void RB_BeginSurface( shader_t *shader, int fogNum ) {
 	tess.xstages = state->stages;
 	tess.numPasses = state->numUnfoggedPasses;
 	tess.currentStageIteratorFunc = state->optimalStageIteratorFunc;
+	tess.useStatic = r_staticVerts && !fogNum && !r_greyscale->value && !r_lightmap->integer
+		&& !r_showtris->integer && !r_shownormals->integer && R_ShaderIsStatic( state );
 
 	tess.shaderTime = backEnd.refdef.floatTime - tess.shader->timeOffset;
 	if (tess.shader->clampTime && tess.shaderTime >= tess.shader->clampTime) {
@@ -1291,12 +1293,204 @@ void RB_StageIteratorLightmappedMultitexture( void ) {
 }
 
 /*
+=============================================================================
+
+THE MAP IN GRAPHICS MEMORY (tr_static.c)
+
+=============================================================================
+*/
+#define MAX_STATIC_PARTS	1024
+
+static struct {
+	int			count;
+	GLsizei		numIndexes[MAX_STATIC_PARTS];
+	const void	*offsets[MAX_STATIC_PARTS];
+	int			nextIndex;		// what would go on from the last part
+} staticParts;
+
+// the matrix for what this stage does to texture coordinates, found by doing it
+static void RB_StaticTexMatrix( const vec2_t *st, float *m ) {
+	Com_Memset( m, 0, 16 * sizeof( m[0] ) );
+	m[0] = st[1][0] - st[0][0];
+	m[1] = st[1][1] - st[0][1];
+	m[4] = st[2][0] - st[0][0];
+	m[5] = st[2][1] - st[0][1];
+	m[10] = 1;
+	m[12] = st[0][0];
+	m[13] = st[0][1];
+	m[15] = 1;
+}
+
+static void RB_StaticTexture( const shaderStage_t *stage, int unit, qboolean *moved ) {
+	const staticVert_t	*v = NULL;
+	const textureBundle_t	*bundle = &stage->bundle[unit];
+	float				matrix[16];
+
+	qglTexCoordPointer( 2, GL_FLOAT, sizeof( *v ), bundle->tcGen == TCGEN_LIGHTMAP ? v->lightmap : v->st );
+	if ( bundle->numTexMods || *moved ) {
+		qglMatrixMode( GL_TEXTURE );
+		if ( bundle->numTexMods ) {
+			RB_StaticTexMatrix( (const vec2_t *)tess.svars.texcoords[unit], matrix );
+			qglLoadMatrixf( matrix );
+		} else {
+			qglLoadIdentity();
+		}
+		qglMatrixMode( GL_MODELVIEW );
+		*moved = bundle->numTexMods != 0;
+	}
+}
+
+static void RB_DrawStaticParts( void ) {
+	if ( staticParts.count == 1 ) {
+		qglDrawElements( GL_TRIANGLES, staticParts.numIndexes[0], GL_INDEX_TYPE, staticParts.offsets[0] );
+	} else {
+		qglMultiDrawElementsEXT( GL_TRIANGLES, staticParts.numIndexes, GL_INDEX_TYPE, staticParts.offsets, staticParts.count );
+	}
+}
+
+/*
+=================
+RB_DrawStatic
+
+The same as RB_StageIteratorGeneric and what it calls, for everything RB_AddStatic was
+given since the last one
+=================
+*/
+static void RB_DrawStatic( void ) {
+	const staticVert_t	*v = NULL;
+	const shader_t		*shader = tess.shader;
+	const int			numVertexes = tess.numVertexes;
+	vec2_t				st[3][2];
+	qboolean			moved[NUM_TEXTURE_BUNDLES] = { qfalse, qfalse };
+	int					i, stage, indexes = 0;
+
+	if ( r_debugSort->integer && r_debugSort->integer < shader->sort ) {
+		staticParts.count = 0;
+		return;
+	}
+	for ( i = 0; i < staticParts.count; i++ ) {
+		indexes += staticParts.numIndexes[i];
+	}
+	backEnd.pc.c_shaders++;
+	backEnd.pc.c_indexes += indexes;
+	backEnd.pc.c_totalIndexes += indexes * tess.numPasses;
+
+	// three points to see what each stage does with
+	Com_Memcpy( st, tess.texCoords, sizeof( st ) );
+	Com_Memset( tess.texCoords, 0, sizeof( st ) );
+	tess.texCoords[1][0][0] = tess.texCoords[1][1][0] = 1;
+	tess.texCoords[2][0][1] = tess.texCoords[2][1][1] = 1;
+	tess.numVertexes = 3;
+
+	GL_Cull( shader->cullType );
+	if ( shader->polygonOffset ) {
+		qglEnable( GL_POLYGON_OFFSET_FILL );
+		qglPolygonOffset( r_offsetFactor->value, r_offsetUnits->value );
+	}
+
+	qglBindBufferARB( GL_ARRAY_BUFFER, r_staticVerts );
+	qglBindBufferARB( GL_ELEMENT_ARRAY_BUFFER, r_staticIndexes );
+	qglVertexPointer( 3, GL_FLOAT, sizeof( *v ), v->xyz );
+	qglEnableClientState( GL_TEXTURE_COORD_ARRAY );
+
+	for ( stage = 0; stage < MAX_SHADER_STAGES && tess.xstages[stage]; stage++ ) {
+		shaderStage_t	*pStage = tess.xstages[stage];
+
+		ComputeTexCoords( pStage );
+		if ( pStage->rgbGen == CGEN_EXACT_VERTEX || pStage->rgbGen == CGEN_VERTEX ) {
+			int		colors = pStage->rgbGen == CGEN_VERTEX ? STATIC_VERTEX : STATIC_EXACT;
+
+			// as ComputeColors has it
+			if ( pStage->alphaGen == AGEN_IDENTITY && ( colors == STATIC_EXACT || tr.identityLight != 1 ) ) {
+				colors++;
+			}
+			qglEnableClientState( GL_COLOR_ARRAY );
+			qglColorPointer( 4, GL_UNSIGNED_BYTE, sizeof( *v ), v->colors[colors] );
+		} else {
+			ComputeColors( pStage );
+			qglDisableClientState( GL_COLOR_ARRAY );
+			qglColor4ubv( tess.svars.colors[0] );
+		}
+
+		GL_State( pStage->stateBits );
+		if ( backEnd.viewParms.isPortal && pStage->bundle[1].image[0] ) {
+			qglPolygonMode( GL_FRONT_AND_BACK, GL_FILL );	// (see DrawMultitextured)
+		}
+		GL_SelectTexture( 0 );
+		RB_StaticTexture( pStage, 0, &moved[0] );
+		R_BindAnimatedImage( &pStage->bundle[0] );
+
+		if ( pStage->bundle[1].image[0] ) {
+			GL_SelectTexture( 1 );
+			qglEnable( GL_TEXTURE_2D );
+			qglEnableClientState( GL_TEXTURE_COORD_ARRAY );
+			GL_TexEnv( shader->multitextureEnv );
+			RB_StaticTexture( pStage, 1, &moved[1] );
+			R_BindAnimatedImage( &pStage->bundle[1] );
+			RB_DrawStaticParts();
+			qglDisable( GL_TEXTURE_2D );
+			GL_SelectTexture( 0 );
+		} else {
+			RB_DrawStaticParts();
+		}
+	}
+
+	// as everything else expects it
+	for ( i = NUM_TEXTURE_BUNDLES - 1; i >= 0; i-- ) {
+		if ( moved[i] ) {
+			GL_SelectTexture( i );
+			qglMatrixMode( GL_TEXTURE );
+			qglLoadIdentity();
+			qglMatrixMode( GL_MODELVIEW );
+		}
+	}
+	qglBindBufferARB( GL_ARRAY_BUFFER, 0 );
+	qglBindBufferARB( GL_ELEMENT_ARRAY_BUFFER, 0 );
+	if ( qglActiveTextureARB ) {
+		// (this one stays on)
+		GL_SelectTexture( 1 );
+		qglTexCoordPointer( 2, GL_FLOAT, 0, tess.svars.texcoords[1] );
+	}
+	GL_SelectTexture( 0 );
+	qglTexCoordPointer( 2, GL_FLOAT, 0, tess.svars.texcoords[0] );
+	qglEnableClientState( GL_COLOR_ARRAY );
+	qglColorPointer( 4, GL_UNSIGNED_BYTE, 0, tess.svars.colors );
+	qglVertexPointer( 3, GL_FLOAT, 16, tess.xyz );
+	if ( shader->polygonOffset ) {
+		qglDisable( GL_POLYGON_OFFSET_FILL );
+	}
+
+	Com_Memcpy( tess.texCoords, st, sizeof( st ) );
+	tess.numVertexes = numVertexes;
+	staticParts.count = 0;
+}
+
+void RB_AddStatic( const srfStatic_t *group ) {
+	if ( staticParts.count && staticParts.nextIndex == group->firstIndex ) {
+		staticParts.numIndexes[staticParts.count - 1] += group->numIndexes;
+	} else {
+		if ( staticParts.count == MAX_STATIC_PARTS ) {
+			RB_DrawStatic();
+		}
+		staticParts.numIndexes[staticParts.count] = group->numIndexes;
+		staticParts.offsets[staticParts.count] = (const byte *)NULL + group->firstIndex * sizeof( glIndex_t );
+		staticParts.count++;
+	}
+	staticParts.nextIndex = group->firstIndex + group->numIndexes;
+}
+
+/*
 ** RB_EndSurface
 */
 void RB_EndSurface( void ) {
 	shaderCommands_t *input;
 
 	input = &tess;
+
+	// before what is lit on top of it
+	if ( staticParts.count ) {
+		RB_DrawStatic();
+	}
 
 	if (input->numIndexes == 0) {
 		return;

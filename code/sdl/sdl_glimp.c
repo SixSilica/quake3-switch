@@ -74,6 +74,36 @@ void (APIENTRYP qglUnlockArraysEXT) (void);
 
 void (APIENTRYP qglDrawRangeElements) (GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices);
 
+void (APIENTRYP qglGenBuffersARB) (GLsizei n, GLuint *buffers);
+void (APIENTRYP qglDeleteBuffersARB) (GLsizei n, const GLuint *buffers);
+void (APIENTRYP qglBindBufferARB) (GLenum target, GLuint buffer);
+void (APIENTRYP qglBufferDataARB) (GLenum target, GLsizeiptr size, const void *data, GLenum usage);
+void (APIENTRYP qglBufferSubDataARB) (GLenum target, GLintptr offset, GLsizeiptr size, const void *data);
+void (APIENTRYP qglMultiDrawElementsEXT) (GLenum mode, const GLsizei *count, GLenum type, const void *const *indices, GLsizei drawcount);
+
+/*
+===============
+GLimp_FindBuffers
+===============
+*/
+static void GLimp_FindBuffers( void )
+{
+	qglGenBuffersARB = NULL;
+	if( qglMajorVersion < 1 || ( qglMajorVersion == 1 && qglMinorVersion < 5 ) )
+		return;
+
+	*(void **)&qglDeleteBuffersARB = SDL_GL_GetProcAddress( "glDeleteBuffers" );
+	*(void **)&qglBindBufferARB = SDL_GL_GetProcAddress( "glBindBuffer" );
+	*(void **)&qglBufferDataARB = SDL_GL_GetProcAddress( "glBufferData" );
+	*(void **)&qglBufferSubDataARB = SDL_GL_GetProcAddress( "glBufferSubData" );
+	*(void **)&qglMultiDrawElementsEXT = SDL_GL_GetProcAddress( "glMultiDrawElements" );
+	if( qglDeleteBuffersARB && qglBindBufferARB && qglBufferDataARB && qglBufferSubDataARB && qglMultiDrawElementsEXT )
+	{
+		*(void **)&qglGenBuffersARB = SDL_GL_GetProcAddress( "glGenBuffers" );
+		ri.Printf( PRINT_ALL, "...using vertex buffers\n" );
+	}
+}
+
 #define GLE(ret, name, ...) name##proc * qgl##name;
 QGL_1_1_PROCS;
 QGL_1_1_FIXED_FUNCTION_PROCS;
@@ -977,6 +1007,8 @@ static void GLimp_InitExtensions( qboolean fixedFunction )
 		qglDrawRangeElements = ( void ( APIENTRY * )( GLenum, GLuint, GLuint, GLsizei, GLenum, const void * ) )
 			SDL_GL_GetProcAddress( "glDrawRangeElements" );
 #endif
+
+		GLimp_FindBuffers( );
 
 		// GL_EXT_compiled_vertex_array
 		if ( qglDrawRangeElements )

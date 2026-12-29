@@ -908,6 +908,10 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return S_RegisterSound( VMA(1), args[2] );
 
 	case UI_S_STARTLOCALSOUND:
+#ifdef __SWITCH__	// mod menus
+		if ( CL_Q3Menu_Sound( args[1], args[2] ) )
+			return 0;
+#endif
 		S_StartLocalSound( args[1], args[2] );
 		return 0;
 
@@ -1205,6 +1209,13 @@ void CL_InitUI( void ) {
 
 #ifdef __SWITCH__	// mod menus
 	CL_NxMenu_InitUI();	// before UI_INIT registers its fonts
+
+	// DeFRaG's server browser starts out sorted by a choice it doesn't have (Quake 3's
+	// ping), and mixes the servers up in every frame. Its own is one lower
+	if ( !Q_stricmp( Cvar_VariableString( "fs_game" ), "defrag" )
+		&& Cvar_Get( "ui_browserSortKey", "3", CVAR_ARCHIVE )->integer > 3 ) {
+		Cvar_Set( "ui_browserSortKey", "3" );
+	}
 #endif
 
 #ifdef __SWITCH__	// on-screen keyboard

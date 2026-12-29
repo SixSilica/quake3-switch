@@ -592,8 +592,7 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 	cvar_modifiedFlags &= ~CVAR_SYSTEMINFO;
 	SV_SetConfigstring( CS_SYSTEMINFO, systemInfo );
 
-	SV_SetConfigstring( CS_SERVERINFO, Cvar_InfoString( CVAR_SERVERINFO ) );
-	cvar_modifiedFlags &= ~CVAR_SERVERINFO;
+	SV_UpdateServerinfo();
 
 	// any media configstring setting now should issue a warning
 	// and any configstring changes should be reliably transmitted

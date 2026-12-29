@@ -233,6 +233,22 @@ qboolean	SV_EntityContact( vec3_t mins, vec3_t maxs, const sharedEntity_t *gEnt,
 
 /*
 ===============
+SV_UpdateServerinfo
+
+Tells clients about the server's cvars, and keeps the text. Going through every cvar
+for it takes a while, and CPMA's bots ask for it hundreds of times a second
+===============
+*/
+static char	serverinfo[MAX_INFO_STRING];
+
+void SV_UpdateServerinfo( void ) {
+	Q_strncpyz( serverinfo, Cvar_InfoString( CVAR_SERVERINFO ), sizeof( serverinfo ) );
+	cvar_modifiedFlags &= ~CVAR_SERVERINFO;
+	SV_SetConfigstring( CS_SERVERINFO, serverinfo );
+}
+
+/*
+===============
 SV_GetServerinfo
 
 ===============
@@ -241,7 +257,11 @@ void SV_GetServerinfo( char *buffer, int bufferSize ) {
 	if ( bufferSize < 1 ) {
 		Com_Error( ERR_DROP, "SV_GetServerinfo: bufferSize == %i", bufferSize );
 	}
-	Q_strncpyz( buffer, Cvar_InfoString( CVAR_SERVERINFO ), bufferSize );
+	if ( ( cvar_modifiedFlags & CVAR_SERVERINFO ) || !serverinfo[0] ) {
+		Q_strncpyz( buffer, Cvar_InfoString( CVAR_SERVERINFO ), bufferSize );
+	} else {
+		Q_strncpyz( buffer, serverinfo, bufferSize );
+	}
 }
 
 /*

@@ -808,6 +808,10 @@ static void IN_CentreMenuCursor( void )
 	const float vh = (float)cls.glconfig.vidHeight;
 	float bias = 0.0f;
 
+	if ( CL_NxMenu_PlaceCursor( 320, 240 ) ) {
+		return;
+	}
+
 	// on a wide screen the menu's cursor can also reach into the side bars
 	if ( vh > 0.0f && vw * 480.0f > vh * 640.0f && !CL_NxMenu_Stretched( ) ) {
 		bias = 0.5f * ( vw - vh * ( 640.0f / 480.0f ) ) / ( vh / 480.0f );
@@ -1998,6 +2002,10 @@ static void IN_TouchCursor( float fx, float fy, qboolean log )
 
 	if ( log && in_touchDebug->integer ) {
 		Com_Printf( "touch: screen %dx%d, cursor %d, %d (bias %d)\n", (int)vw, (int)vh, (int)( cx + 0.5f ), (int)( cy + 0.5f ), (int)bias );
+	}
+
+	if ( CL_NxMenu_PlaceCursor( cx, cy ) ) {
+		return;
 	}
 
 	// These go straight to the menu instead of through the event queue, which adds

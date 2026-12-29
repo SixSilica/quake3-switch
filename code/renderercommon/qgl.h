@@ -46,6 +46,14 @@ extern void (APIENTRYP qglUnlockArraysEXT) (void);
 
 extern void (APIENTRYP qglDrawRangeElements) (GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices);
 
+// OpenGL 1.5, for the older renderer. All there, or none
+extern void (APIENTRYP qglGenBuffersARB) (GLsizei n, GLuint *buffers);
+extern void (APIENTRYP qglDeleteBuffersARB) (GLsizei n, const GLuint *buffers);
+extern void (APIENTRYP qglBindBufferARB) (GLenum target, GLuint buffer);
+extern void (APIENTRYP qglBufferDataARB) (GLenum target, GLsizeiptr size, const void *data, GLenum usage);
+extern void (APIENTRYP qglBufferSubDataARB) (GLenum target, GLintptr offset, GLsizeiptr size, const void *data);
+extern void (APIENTRYP qglMultiDrawElementsEXT) (GLenum mode, const GLsizei *count, GLenum type, const void *const *indices, GLsizei drawcount);
+
 
 //===========================================================================
 

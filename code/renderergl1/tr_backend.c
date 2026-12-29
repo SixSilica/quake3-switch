@@ -541,6 +541,15 @@ void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	backEnd.pc.c_surfaces += numDrawSurfs;
 
 	for (i = 0, drawSurf = drawSurfs ; i < numDrawSurfs ; i++, drawSurf++) {
+		// a big map has thousands, all over the memory: have the next ones ready
+		if ( i + 6 < numDrawSurfs ) {
+			const byte	*next = (const byte *)drawSurf[6].surface;
+
+			__builtin_prefetch( next );
+			__builtin_prefetch( next + 64 );
+			__builtin_prefetch( next + 128 );
+			__builtin_prefetch( next + 192 );
+		}
 		if ( drawSurf->sort == oldSort ) {
 			// fast path, same as previous sort
 			backEnd.dlightBits = drawSurf->dlightBits;

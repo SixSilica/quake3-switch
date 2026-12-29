@@ -1089,6 +1089,60 @@ static void RB_SurfaceSkip( void *surf ) {
 }
 
 
+/*
+=============
+RB_SurfaceStatic
+
+Surfaces that were joined. If the shader needs their vertexes, or a dynamic light is
+shining on them, those are drawn one by one
+=============
+*/
+static void RB_SurfaceStatic( srfStatic_t *group ) {
+	const int	lights = backEnd.dlightBits;
+	qboolean	lit = lights && tess.shader->sort <= SS_OPAQUE && !( tess.shader->surfaceFlags & SURF_NODLIGHT );
+	int			i, j;
+
+	if ( tess.useStatic ) {
+		RB_AddStatic( group );
+		if ( !lit ) {
+			return;
+		}
+	}
+
+	for ( i = 0; i < group->numMembers; i++ ) {
+		surfaceType_t	*surface = group->members[i]->data;
+		int				bits = lit ? lights : 0;
+
+		if ( i + 4 < group->numMembers ) {
+			__builtin_prefetch( group->members[i + 4]->data );
+		}
+		if ( *surface == SF_FACE ) {
+			const srfSurfaceFace_t	*face = (srfSurfaceFace_t *)surface;
+			const cullType_t		cull = tess.shader->cullType;
+			const float				d = DotProduct( backEnd.or.viewOrigin, face->plane.normal ) - face->plane.dist;
+
+			// as in R_CullSurface
+			if ( r_facePlaneCull->integer && !r_nocull->integer
+				&& ( ( cull == CT_FRONT_SIDED && d < -8 ) || ( cull == CT_BACK_SIDED && d > 8 ) ) ) {
+				continue;
+			}
+			for ( j = 0; j < backEnd.refdef.num_dlights; j++ ) {
+				const dlight_t	*dl = &backEnd.refdef.dlights[j];
+
+				if ( ( bits & ( 1 << j ) ) && Distance( dl->origin, face->center ) > dl->radius + face->radius ) {
+					bits &= ~( 1 << j );
+				}
+			}
+		}
+		if ( tess.useStatic && !bits ) {
+			continue;
+		}
+		backEnd.dlightBits = bits;
+		rb_surfaceTable[*surface]( surface );
+	}
+	backEnd.dlightBits = lights;
+}
+
 void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
 	(void(*)(void*))RB_SurfaceBad,			// SF_BAD, 
 	(void(*)(void*))RB_SurfaceSkip,			// SF_SKIP, 
@@ -1100,5 +1154,6 @@ void (*rb_surfaceTable[SF_NUM_SURFACE_TYPES])( void *) = {
 	(void(*)(void*))RB_MDRSurfaceAnim,		// SF_MDR,
 	(void(*)(void*))RB_IQMSurfaceAnim,		// SF_IQM,
 	(void(*)(void*))RB_SurfaceFlare,		// SF_FLARE,
-	(void(*)(void*))RB_SurfaceEntity		// SF_ENTITY
+	(void(*)(void*))RB_SurfaceEntity,		// SF_ENTITY
+	(void(*)(void*))RB_SurfaceStatic		// SF_STATIC
 };
