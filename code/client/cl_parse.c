@@ -308,6 +308,10 @@ static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int
 	qboolean		*stood = &falls[CL_Local_Current() - 1].stood;
 	const float		z = new->ps.origin[2];
 	const float		vz = new->ps.velocity[2];
+	const float		change = vz - old->ps.velocity[2];
+	// what falling freely takes off the speed between the two
+	const float		gravity = ( new->ps.gravity > 0 ? new->ps.gravity : 800 )
+		* ( new->serverTime - old->serverTime ) * 0.001f;
 	qboolean		landed;
 
 	// dying, spectating and being teleported aren't falls. (Urban Terror doesn't
@@ -320,9 +324,9 @@ static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int
 	if ( z > *peakZ ) {
 		*peakZ = z;
 	}
-	// A landing is a fast drop coming to a stop. Urban Terror still says it is on
-	// the ground through short falls, so that can't be asked
-	landed = old->ps.velocity[2] < -150 && vz > -50;
+	// A landing is a fast drop coming to a stop, or on a slope nearly so. Urban
+	// Terror still says it is on the ground through short falls, so that can't be asked
+	landed = old->ps.velocity[2] < -150 && change > 100;
 	// Only for ending lower than the player last stood, so a jump on the level
 	// isn't a fall. How hard goes by the height come down from, jump and all. A
 	// fall that hurts already has the damage rumble
@@ -330,8 +334,10 @@ static void CL_UrTLanding( const clSnapshot_t *old, const clSnapshot_t *new, int
 		IN_FallRumble( Com_Clamp( 0, 1, ( *peakZ - z - URT_FALL_HEIGHT )
 			/ ( URT_FALL_HURTS - URT_FALL_HEIGHT ) ) );
 	}
+	// Standing, or walking on the level, stairs or a ramp: nothing is pulling the
+	// player down (or has just thrown them up, as a jump does)
 	if ( landed || ( new->ps.groundEntityNum != ENTITYNUM_NONE
-		&& fabs( vz ) < 1 && fabs( z - old->ps.origin[2] ) < 1 ) ) {
+		&& fabs( change ) < gravity * 0.5f + 1 ) ) {
 		*stoodZ = *peakZ = z;
 		*stood = qtrue;
 	}

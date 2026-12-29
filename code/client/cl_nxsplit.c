@@ -37,7 +37,7 @@ typedef struct {
 
 static const splitCvar_t splitCvars[] = {
 	// the Player screens
-	{ "name", "UnnamedPlayer" }, { "handicap", "100" }, { "color1", "4" }, { "color2", "5" },
+	{ "name", "UnnamedPlayer" }, { "handicap", "100" }, { "color1", "4" }, { "color2", "5" }, { "cg_oldRail", "1" },
 	{ "model", "sarge" }, { "headmodel", "sarge" },
 	{ "team_model", "james" }, { "team_headmodel", "*james" },
 
@@ -63,6 +63,7 @@ static const splitCvar_t splitCvars[] = {
 	{ "in_twist_sens_left", "1" }, { "in_twist_sens_right", "1" },
 	{ "in_twist_offset_left", "15" }, { "in_twist_offset_right", "15" },
 	{ "in_pointer", "0" },
+	{ "in_padshift_dpad", "1" }, { "in_padshift_face", "0" },
 	{ "in_rumble", "1" }, { "in_rumble_fire", "0.5" }, { "in_rumble_explosion", "1" },
 	{ "in_rumble_hit", "0.5" },
 
@@ -171,6 +172,8 @@ static void CL_Split_KeepBinds( splitSettings_t *s ) {
 	}
 }
 
+static int	readVersion;	// which default layout the last file read knew of, 0 if it is from before that was kept
+
 // reads one of a player's two files over what is loaded now, if it exists
 static qboolean CL_Split_Read( const char *filename ) {
 	fileHandle_t	f;
@@ -189,6 +192,7 @@ static qboolean CL_Split_Read( const char *filename ) {
 	FS_Read( text, len, f );
 	text[len] = '\0';
 	FS_FCloseFile( f );
+	readVersion = 0;
 
 	for ( line = text; line; line = next ) {
 		next = strchr( line, '\n' );
@@ -197,6 +201,10 @@ static qboolean CL_Split_Read( const char *filename ) {
 		}
 		Cmd_TokenizeString( line );
 		if ( Cmd_Argc() < 3 ) {
+			continue;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "nx_padbinds" ) ) {
+			readVersion = atoi( Cmd_Argv( 2 ) );
 			continue;
 		}
 		if ( !Q_stricmp( Cmd_Argv( 0 ), "seta" ) ) {
@@ -238,6 +246,7 @@ static qboolean CL_Split_ReadInto( const char *filename, char **values, char **b
 	FS_Read( text, len, f );
 	text[len] = '\0';
 	FS_FCloseFile( f );
+	readVersion = 0;
 
 	for ( line = text; line; line = next ) {
 		next = strchr( line, '\n' );
@@ -246,6 +255,10 @@ static qboolean CL_Split_ReadInto( const char *filename, char **values, char **b
 		}
 		Cmd_TokenizeString( line );
 		if ( Cmd_Argc() < 3 ) {
+			continue;
+		}
+		if ( !Q_stricmp( Cmd_Argv( 1 ), "nx_padbinds" ) ) {
+			readVersion = atoi( Cmd_Argv( 2 ) );
 			continue;
 		}
 		if ( !Q_stricmp( Cmd_Argv( 0 ), "seta" ) ) {
@@ -316,6 +329,8 @@ void CL_Split_Load( int player, char **values, char **binds ) {
 	CL_Split_ReadInto( shared, values, binds );
 	if ( !CL_Split_ReadInto( game, values, binds ) ) {
 		Key_PadDefaults( binds );
+	} else {
+		Key_PadUpgrade( binds, readVersion );
 	}
 }
 
@@ -412,6 +427,7 @@ void CL_Split_Save( int player, char **values, char **binds ) {
 			continue;
 		}
 		FS_Printf( f, "// split-screen player %i\n", player );
+		FS_Printf( f, "seta nx_padbinds \"%i\"\n", PADBINDS_VERSION );
 		for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
 			if ( Cvar_IsShared( splitCvars[i].name ) == ( pass == 0 ) ) {
 				FS_Printf( f, "seta %s \"%s\"\n", splitCvars[i].name, values[i] );
@@ -442,6 +458,26 @@ static void CL_Split_Write( int player ) {
 	}
 	CL_Split_Save( player, values, binds );
 	Z_Free( now );
+}
+
+// adds what the default layout has gained to the binds that are loaded now
+static void CL_Split_UpgradeBinds( void ) {
+	char	**binds = Z_Malloc( MAX_KEYS * sizeof( *binds ) );
+	int		i;
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		const char *binding = Key_GetBinding( i );
+
+		binds[i] = binding && binding[0] ? CopyString( binding ) : NULL;
+	}
+	Key_PadUpgrade( binds, readVersion );
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( binds[i] ) {
+			Key_SetBinding( i, binds[i] );
+			Z_Free( binds[i] );
+		}
+	}
+	Z_Free( binds );
 }
 
 /*
@@ -509,6 +545,8 @@ static void CL_Split_Begin( int player, qboolean defaults ) {
 	}
 	if ( defaults || !CL_Split_Read( game ) ) {
 		Key_ResetPadBinds();
+	} else {
+		CL_Split_UpgradeBinds();
 	}
 }
 
@@ -720,6 +758,7 @@ static qboolean CL_Profile_Load( const char *name, char **values, char **binds )
 		}
 		CL_Split_ReadInto( game, values, binds );
 	}
+	Key_PadUpgrade( binds, readVersion );
 	return qtrue;
 }
 
@@ -786,6 +825,7 @@ static void CL_Profile_Save( int player, const char *name ) {
 			continue;
 		}
 		FS_Printf( f, "// profile \"%s\"\n", name );
+		FS_Printf( f, "seta nx_padbinds \"%i\"\n", PADBINDS_VERSION );
 		for ( i = 0; i < NUM_SPLITCVARS; i++ ) {
 			if ( !pass || !Cvar_IsShared( splitCvars[i].name ) ) {
 				FS_Printf( f, "seta %s \"%s\"\n", splitCvars[i].name, values[i] );

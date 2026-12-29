@@ -329,6 +329,15 @@ keyname_t keynames[] =
 	{"RJC_TWIST_LEFT", K_RJC_TWIST_LEFT },
 	{"RJC_TWIST_RIGHT", K_RJC_TWIST_RIGHT },
 
+	{"PAD0_SHIFT_A", K_PAD0_SHIFT_A },
+	{"PAD0_SHIFT_B", K_PAD0_SHIFT_B },
+	{"PAD0_SHIFT_X", K_PAD0_SHIFT_X },
+	{"PAD0_SHIFT_Y", K_PAD0_SHIFT_Y },
+	{"PAD0_SHIFT_DPAD_UP", K_PAD0_SHIFT_DPAD_UP },
+	{"PAD0_SHIFT_DPAD_DOWN", K_PAD0_SHIFT_DPAD_DOWN },
+	{"PAD0_SHIFT_DPAD_LEFT", K_PAD0_SHIFT_DPAD_LEFT },
+	{"PAD0_SHIFT_DPAD_RIGHT", K_PAD0_SHIFT_DPAD_RIGHT },
+
 	{NULL,0}
 };
 
@@ -1206,11 +1215,13 @@ static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_X",               "+button3" },		// Y: gesture
 	{ "PAD0_A",               "centerview; gyrorecenter" },	// B
 	{ "PAD0_Y",               "+button2" },			// X: use held item
+	{ "PAD0_B",               "+padshift" },		// A
 	{ "PAD0_BACK",            "+scores" },
 	{ "PAD0_START",           "togglemenu" },
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
 	{ "PAD0_RIGHTSHOULDER",   "togglegyro" },
 	{ "PAD0_DPAD_UP",         "+weaponwheel" },
+	{ "PAD0_DPAD_DOWN",       "+commandwheel" },
 	{ "PAD0_LEFTSTICK_CLICK", "+zoom" },
 	{ "PAD0_RIGHTSTICK_CLICK","turn180" },
 	{ "PAD0_DPAD_LEFT",       "weapprev" },
@@ -1239,6 +1250,21 @@ static const struct { int version; const char *key; const char *was; const char 
 	{ 5, "PAD0_A",                "centerview",   "centerview; gyrorecenter" },
 	{ 9, "PAD0_DPAD_UP",          "+zoom",        "+weaponwheel" },
 };
+
+// and what is different in Urban Terror
+static const struct { const char *key; const char *cmd; } urtPadBinds[] = {
+	{ "PAD0_X",               "+button5" },			// Y: reload
+	{ "PAD0_Y",               "+button7" },			// X: doors, and picking things up
+	{ "PAD0_LEFTSTICK_CLICK", "+button8" },			// sprint
+	{ "PAD0_SHIFT_DPAD_UP",   "+button6" },			// bandage
+	{ "PAD0_SHIFT_DPAD_RIGHT","+button3" },			// weapon mode
+	{ "PAD0_SHIFT_DPAD_DOWN", "ui_selectgear" },
+	{ "PAD0_SHIFT_DPAD_LEFT", "ut_itemuse laser" },
+};
+
+static qboolean Key_IsUrT( void ) {
+	return !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
+}
 
 static void Key_BindIfEmpty( const char *key, const char *cmd ) {
 	char *current;
@@ -1271,6 +1297,9 @@ static void Key_ClearControllerConfig( void ) {
 	for ( i = K_AUX13; i <= K_AUX16; i++ ) {
 		Key_SetBinding( i, "" );
 	}
+	for ( i = K_PAD0_SHIFT_A; i <= K_PAD0_SHIFT_DPAD_RIGHT; i++ ) {
+		Key_SetBinding( i, "" );
+	}
 	for ( i = 0; i < ARRAY_LEN( sticks ); i++ ) {
 		Cvar_Set( sticks[i][0], sticks[i][1] );
 	}
@@ -1279,7 +1308,44 @@ static void Key_ClearControllerConfig( void ) {
 qboolean Key_IsPadKey( int key ) {
 	return ( key >= K_PAD0_A && key <= K_PAD0_RIGHTTRIGGER )
 		|| ( key >= K_AUX13 && key <= K_AUX16 )
-		|| ( key >= K_LJC_FLICK_UP && key <= K_RJC_TWIST_RIGHT );
+		|| ( key >= K_LJC_FLICK_UP && key <= K_PAD0_SHIFT_DPAD_RIGHT );
+}
+
+// the default layout, on every button with nothing on it
+static void Key_BindPadDefaults( void ) {
+	int i;
+
+	if ( Key_IsUrT() ) {
+		for ( i = 0; i < ARRAY_LEN( urtPadBinds ); i++ ) {
+			Key_BindIfEmpty( urtPadBinds[i].key, urtPadBinds[i].cmd );
+		}
+	}
+	for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
+		Key_BindIfEmpty( switchPadBinds[i].key, switchPadBinds[i].cmd );
+	}
+}
+
+// Urban Terror's layout over the one it shared with Quake 3, except where the
+// player has bound something else
+static void Key_SwitchToUrTBinds( void ) {
+	int i, j;
+
+	for ( i = 0; i < ARRAY_LEN( urtPadBinds ); i++ ) {
+		const int	key = Key_StringToKeynum( (char *)urtPadBinds[i].key );
+		const char	*now = Key_GetBinding( key );
+		const char	*cmd = urtPadBinds[i].cmd;
+
+		if ( !now || !now[0] ) {
+			Key_SetBinding( key, cmd );
+			continue;
+		}
+		for ( j = 0; j < ARRAY_LEN( switchPadBinds ); j++ ) {
+			if ( Key_StringToKeynum( (char *)switchPadBinds[j].key ) == key && !Q_stricmp( now, switchPadBinds[j].cmd ) ) {
+				Key_SetBinding( key, cmd );
+				break;
+			}
+		}
+	}
 }
 
 void Key_ResetPadBinds( void ) {
@@ -1290,9 +1356,7 @@ void Key_ResetPadBinds( void ) {
 			Key_SetBinding( i, "" );
 		}
 	}
-	for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
-		Key_BindIfEmpty( switchPadBinds[i].key, switchPadBinds[i].cmd );
-	}
+	Key_BindPadDefaults();
 }
 
 // the default controller binds, for a player other than the first
@@ -1305,6 +1369,29 @@ void Key_PadDefaults( char **binds ) {
 		if ( key >= 0 && !binds[key] ) {
 			binds[key] = CopyString( switchPadBinds[i].cmd );
 		}
+	}
+}
+
+// Another player's binds, or a profile's, from before the layout last changed: the
+// buttons that had nothing on them, as Key_SwitchPadBinds_f does for player 1's
+void Key_PadUpgrade( char **binds, int version ) {
+	int			i;
+	qboolean	shift = qfalse, wheel = qfalse;
+
+	if ( version >= 11 ) {		// 12 only changed Urban Terror's
+		return;
+	}
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( binds[i] && Key_IsPadKey( i ) ) {
+			shift |= Key_IsShiftBind( binds[i] );
+			wheel |= !Q_stricmp( binds[i], "+commandwheel" );
+		}
+	}
+	if ( !wheel && !binds[K_PAD0_DPAD_DOWN] ) {
+		binds[K_PAD0_DPAD_DOWN] = CopyString( "+commandwheel" );
+	}
+	if ( !shift && !binds[K_PAD0_B] ) {		// A
+		binds[K_PAD0_B] = CopyString( "+padshift" );
 	}
 }
 
@@ -1321,9 +1408,16 @@ check; it runs after default.cfg so Setup > Defaults restores the layout.
 static void Key_SwitchPadBinds_f( void ) {
 	cvar_t *done = Cvar_Get( "nx_padbinds", "0", CVAR_ARCHIVE | CVAR_NORESTART );
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
+	qboolean urt = qfalse;
 	int i;
 
-	if ( done->integer >= 9 && !force ) {
+	// Without a q3config.cfg of its own, Urban Terror starts on Quake 3's, which
+	// has everything done but not Urban Terror's layout. So that is kept apart
+	if ( !force && Key_IsUrT() ) {
+		urt = !Cvar_Get( "nx_padbinds_urt", "0", CVAR_ARCHIVE | CVAR_NORESTART )->integer;
+	}
+
+	if ( done->integer >= PADBINDS_VERSION && !force && !urt ) {
 		return;
 	}
 
@@ -1335,9 +1429,7 @@ static void Key_SwitchPadBinds_f( void ) {
 	}
 
 	if ( !done->integer || force ) {
-		for ( i = 0; i < ARRAY_LEN( switchPadBinds ); i++ ) {
-			Key_BindIfEmpty( switchPadBinds[i].key, switchPadBinds[i].cmd );
-		}
+		Key_BindPadDefaults();
 	}
 	if ( !force ) {
 		for ( i = 0; i < ARRAY_LEN( switchPadMoves ); i++ ) {
@@ -1372,6 +1464,35 @@ static void Key_SwitchPadBinds_f( void ) {
 		}
 	}
 
+	// version 10: D-pad down has the command wheel. It had nothing before
+	if ( !force && done->integer && done->integer < 10 ) {
+		Key_BindIfEmpty( "PAD0_DPAD_DOWN", "+commandwheel" );
+	}
+
+	// version 11: A is SHIFT, unless something else already is, and Urban Terror
+	// has a layout of its own
+	if ( !force && done->integer && done->integer < 11 ) {
+		qboolean	haveShift = qfalse;
+
+		for ( i = 0; i < MAX_KEYS; i++ ) {
+			haveShift |= Key_IsPadKey( i ) && Key_IsShiftBind( Key_GetBinding( i ) );
+		}
+		if ( !haveShift ) {
+			Key_BindIfEmpty( "PAD0_B", "+padshift" );
+		}
+	}
+
+	// Urban Terror's layout. In version 12 weapon mode is off A, and X is for doors
+	if ( urt && done->integer ) {
+		if ( done->integer == 11 && !Q_stricmp( Key_GetBinding( K_PAD0_B ), "+padshift +button3" ) ) {
+			Key_SetBinding( K_PAD0_B, "+padshift" );
+		}
+		if ( done->integer == 11 && !Q_stricmp( Key_GetBinding( K_PAD0_Y ), "ut_itemuse" ) ) {
+			Key_SetBinding( K_PAD0_Y, "+button7" );
+		}
+		Key_SwitchToUrTBinds();
+	}
+
 	if ( !force && !done->integer ) {
 		// The original game wrote in_joystick 0 into its configs, which would
 		// keep the controller from ever being opened.
@@ -1387,8 +1508,244 @@ static void Key_SwitchPadBinds_f( void ) {
 	}
 
 	if ( !force ) {
-		Cvar_Set( "nx_padbinds", "9" );
+		Cvar_Set( "nx_padbinds", va( "%i", PADBINDS_VERSION ) );
 	}
+	if ( urt ) {
+		Cvar_Set( "nx_padbinds_urt", "1" );
+	}
+}
+#endif
+
+#ifdef __SWITCH__
+/*
+=============================================================================
+
+THE SHIFT LAYER
+
+While a button bound to "+padshift" is held, the D-pad (in_padshift_dpad) and
+A/B/X/Y (in_padshift_face) are the K_PAD0_SHIFT_* keys: other buttons, with binds
+of their own, that do nothing if they have none. A button stays what it was when
+it was pressed until it is let go, whatever happens to SHIFT meanwhile.
+
+"+padshift <command>" also does something when the button is only tapped, with
+nothing else pressed.
+
+=============================================================================
+*/
+
+#define SHIFT_TAP_MS	300		// longer than this is holding it
+
+static struct {
+	int			time;	// when it was pressed, 0 if it isn't
+	qboolean	used;	// and whether another button has been since
+} shiftTap[LOCAL_PLAYERS + 1];
+
+void Key_ShiftUsed( void ) {
+	shiftTap[CL_Local_Current()].used = qtrue;
+}
+
+// "+padshift [command] <key> <time>". What is held is what counts for the layer,
+// so this is only for taps
+static void Key_PadShift_f( void ) {
+	const int	player = CL_Local_Current();
+	const int	argc = Cmd_Argc();
+	const int	time = atoi( Cmd_Argv( argc - 1 ) );
+	char		command[MAX_STRING_CHARS];
+	const char	*key;
+	int			i;
+
+	if ( Cmd_Argv( 0 )[0] == '+' ) {
+		shiftTap[player].time = time;
+		return;
+	}
+	i = shiftTap[player].time;
+	shiftTap[player].time = 0;
+	if ( shiftTap[player].used ) {
+		shiftTap[player].used = qfalse;
+		return;
+	}
+	if ( argc < 4 || !i || time - i > SHIFT_TAP_MS || Key_GetCatcher() ) {
+		return;
+	}
+
+	key = Cmd_Argv( argc - 2 );
+	command[0] = '\0';
+	for ( i = 1; i < argc - 2; i++ ) {
+		Q_strcat( command, sizeof( command ), i > 1 ? " " : "" );
+		Q_strcat( command, sizeof( command ), Cmd_Argv( i ) );
+	}
+	if ( command[0] == '+' ) {
+		// a press this short still counts: the next move sent to the server has it
+		CL_PlayerCommand( va( "%s %s %i; -%s %s %i", command, key, time, command + 1, key, time ) );
+	} else {
+		CL_PlayerCommand( command );
+	}
+}
+
+// what a tap does, or NULL
+const char *Key_ShiftTapCommand( const char *binding ) {
+	static const char	shift[] = "+padshift ";
+
+	if ( !binding || Q_stricmpn( binding, shift, sizeof( shift ) - 1 ) || !binding[sizeof( shift ) - 1] ) {
+		return NULL;
+	}
+	return binding + sizeof( shift ) - 1;
+}
+
+/*
+===================
+Key_ToModMenu, Key_FromModMenu
+
+K_JOY1 to 4 are left out, as menus have a use for them. The motions are on keys
+of keyboards for other alphabets
+===================
+*/
+static const struct { int first, last, menu; } modMenuKeys[] = {
+	{ K_PAD0_A, K_PAD0_RIGHTTRIGGER, K_JOY5 },
+	{ K_PAD0_SHIFT_A, K_PAD0_SHIFT_DPAD_RIGHT, K_JOY5 + K_PAD0_RIGHTTRIGGER - K_PAD0_A + 1 },
+	{ K_LJC_FLICK_UP, K_RJC_TWIST_RIGHT, K_WORLD_0 },
+};
+
+int Key_ToModMenu( int key ) {
+	int		i;
+
+	if ( CL_NxMenu_ModMenus() ) {
+		for ( i = 0; i < ARRAY_LEN( modMenuKeys ); i++ ) {
+			if ( key >= modMenuKeys[i].first && key <= modMenuKeys[i].last ) {
+				return key - modMenuKeys[i].first + modMenuKeys[i].menu;
+			}
+		}
+	}
+	return key;
+}
+
+int Key_FromModMenu( int key ) {
+	int		i;
+
+	if ( CL_NxMenu_ModMenus() ) {
+		for ( i = 0; i < ARRAY_LEN( modMenuKeys ); i++ ) {
+			const int	count = modMenuKeys[i].last - modMenuKeys[i].first + 1;
+
+			if ( key >= modMenuKeys[i].menu && key < modMenuKeys[i].menu + count ) {
+				return key - modMenuKeys[i].menu + modMenuKeys[i].first;
+			}
+		}
+	}
+	return key;
+}
+
+/*
+===================
+Key_ModMenuBinding
+
+What a menu is told is on a key. It shows the first two keys it finds for each
+action, so while no keyboard is in use the keyboard's don't take the place of
+the controller's
+===================
+*/
+void Key_ModMenuBinding( int key, char *buf, int size ) {
+	const char	*binding, *tap;
+	int			i;
+
+	key = Key_FromModMenu( key );
+	binding = Key_GetBinding( key );
+	if ( !binding ) {
+		binding = "";
+	}
+	if ( binding[0] && CL_NxMenu_ModMenus() ) {
+		if ( Key_IsPadKey( key ) ) {
+			tap = Key_ShiftTapCommand( binding );
+			if ( tap ) {
+				binding = tap;
+			}
+		} else if ( Cvar_VariableIntegerValue( "nx_osk" ) ) {	// 0 with a keyboard
+			for ( i = 0; i < MAX_KEYS; i++ ) {
+				if ( Key_IsPadKey( i ) && keys[i].binding ) {
+					tap = Key_ShiftTapCommand( keys[i].binding );
+					if ( !Q_stricmp( tap ? tap : keys[i].binding, binding ) ) {
+						binding = "";
+						break;
+					}
+				}
+			}
+		}
+	}
+	Q_strncpyz( buf, binding, size );
+}
+
+// a menu puts something on a key. They set again everything they show, which
+// mustn't take SHIFT off a button that has both
+void Key_ModMenuBind( int key, const char *binding ) {
+	const char	*tap;
+
+	key = Key_FromModMenu( key );
+	tap = CL_NxMenu_ModMenus() ? Key_ShiftTapCommand( Key_GetBinding( key ) ) : NULL;
+	if ( tap && !Q_stricmp( tap, binding ) ) {
+		return;
+	}
+	Key_SetBinding( key, tap && !binding[0] ? "+padshift" : binding );
+}
+
+int Key_ShiftKey( int key ) {
+	if ( key >= K_PAD0_A && key <= K_PAD0_Y ) {
+		return K_PAD0_SHIFT_A + key - K_PAD0_A;
+	}
+	if ( key >= K_PAD0_DPAD_UP && key <= K_PAD0_DPAD_RIGHT ) {
+		return K_PAD0_SHIFT_DPAD_UP + key - K_PAD0_DPAD_UP;
+	}
+	return 0;
+}
+
+qboolean Key_ShiftGroupOn( int key ) {
+	if ( !Key_ShiftKey( key ) ) {
+		return qfalse;
+	}
+	return Cvar_VariableIntegerValue( key <= K_PAD0_Y ? "in_padshift_face" : "in_padshift_dpad" ) != 0;
+}
+
+qboolean Key_IsShiftBind( const char *binding ) {
+	return binding && binding[0] && Q_stristr( binding, "+padshift" ) != NULL;
+}
+
+static int	shiftSent[K_PAD0_SHIFT_DPAD_RIGHT - K_PAD0_SHIFT_A + 1];	// pressed as this instead
+static int	shiftWaiting;		// a SHIFT button held while a menu waits for a new key
+
+static qboolean Key_ShiftHeld( void ) {
+	int		i;
+
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		if ( keys[i].down && Key_IsShiftBind( keys[i].binding ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the key a button is, as it is pressed or let go of in a match
+static int Key_ShiftedKey( int key, qboolean down ) {
+	const int	shifted = Key_ShiftKey( key );
+	int			*sent;
+
+	if ( !shifted ) {
+		return key;
+	}
+	sent = &shiftSent[shifted - K_PAD0_SHIFT_A];
+	if ( !down ) {
+		const int	was = *sent;
+
+		*sent = 0;
+		return was ? was : key;
+	}
+	*sent = 0;
+
+	// (menus, the console and chat have their own uses for the buttons)
+	if ( Key_GetCatcher() || !Key_ShiftGroupOn( key ) || Key_IsShiftBind( keys[key].binding )
+		|| !Key_ShiftHeld() ) {
+		return key;
+	}
+	Key_ShiftUsed();
+	*sent = shifted;
+	return shifted;
 }
 #endif
 
@@ -1407,6 +1764,10 @@ void CL_InitKeyCommands( void ) {
 	Cmd_AddCommand ("bindlist",Key_Bindlist_f);
 #ifdef __SWITCH__
 	Cmd_AddCommand ("nx_padbinds",Key_SwitchPadBinds_f);
+	Cmd_AddCommand ("+padshift",Key_PadShift_f);
+	Cmd_AddCommand ("-padshift",Key_PadShift_f);
+	Cvar_Get( "in_padshift_dpad", "1", CVAR_ARCHIVE );
+	Cvar_Get( "in_padshift_face", "0", CVAR_ARCHIVE );
 #endif
 }
 
@@ -1588,6 +1949,7 @@ void CL_KeyDownEvent( int key, unsigned time )
 		if ( uivm ) {
 #ifdef __SWITCH__	// split screen
 			CL_Cursor_KeyEvent( key, qtrue );
+			key = Key_ToModMenu( key );
 #endif
 			VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 		} 
@@ -1634,11 +1996,29 @@ void CL_KeyUpEvent( int key, unsigned time )
 	if ( Key_GetCatcher( ) & KEYCATCH_UI && uivm ) {
 #ifdef __SWITCH__	// split screen
 		CL_Cursor_KeyEvent( key, qfalse );
+		key = Key_ToModMenu( key );
 #endif
 		VM_Call( uivm, UI_KEY_EVENT, key, qfalse );
 	} else if ( Key_GetCatcher( ) & KEYCATCH_CGAME && cgvm ) {
 		VM_Call( cgvm, CG_KEY_EVENT, key, qfalse );
 	}
+}
+
+// hands a key to whatever is using them
+static void CL_KeyPress( int key, qboolean down, unsigned time ) {
+#ifdef __SWITCH__	// mod menus
+	if ( CL_NxMenu_KeyEvent( &key, down ) ) {
+		return;
+	}
+	// the trigger picks on a wheel
+	if ( ( !down || !Key_GetCatcher() ) && CL_WheelTrigger( key, Key_GetBinding( key ), down ) ) {
+		return;
+	}
+#endif
+	if( down )
+		CL_KeyDownEvent( key, time );
+	else
+		CL_KeyUpEvent( key, time );
 }
 
 /*
@@ -1649,15 +2029,36 @@ Called by the system for both key up and key down events
 ===================
 */
 void CL_KeyEvent (int key, qboolean down, unsigned time) {
-#ifdef __SWITCH__	// mod menus
-	if ( CL_NxMenu_KeyEvent( &key, down ) ) {
+#ifdef __SWITCH__	// the SHIFT layer
+	const qboolean	waiting = CL_NxMenu_WaitingForKey();
+
+	// While a menu waits for a new key, SHIFT and a button together are that
+	// button's key on the layer. SHIFT let go of by itself is a key like any other
+	if ( shiftWaiting && !waiting ) {
+		if ( key == shiftWaiting ) {
+			shiftWaiting = 0;
+			if ( !down ) {
+				return;		// it was only part of a new bind
+			}
+		}
+	} else if ( shiftWaiting && key == shiftWaiting ) {
+		if ( !down ) {
+			shiftWaiting = 0;
+			CL_KeyPress( key, qtrue, time );
+			CL_KeyPress( key, qfalse, time );
+		}
+		return;
+	} else if ( shiftWaiting && down && Key_ShiftGroupOn( key ) ) {
+		CL_KeyPress( Key_ShiftKey( key ), qtrue, time );
+		CL_KeyPress( Key_ShiftKey( key ), qfalse, time );
+		return;
+	} else if ( waiting && down && Key_IsPadKey( key ) && Key_IsShiftBind( Key_GetBinding( key ) ) ) {
+		shiftWaiting = key;
 		return;
 	}
+	key = Key_ShiftedKey( key, down );
 #endif
-	if( down )
-		CL_KeyDownEvent( key, time );
-	else
-		CL_KeyUpEvent( key, time );
+	CL_KeyPress( key, down, time );
 }
 
 /*
@@ -1713,6 +2114,10 @@ void Key_ClearStates (void)
 		keys[i].down = 0;
 		keys[i].repeats = 0;
 	}
+#ifdef __SWITCH__	// the SHIFT layer
+	Com_Memset( shiftSent, 0, sizeof( shiftSent ) );
+	shiftWaiting = 0;
+#endif
 }
 
 static int keyCatchers = 0;

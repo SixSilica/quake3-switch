@@ -135,6 +135,8 @@ typedef struct
 #define ID_WEAPONWHEEL	44
 #define ID_LASTWEAPON	45
 #define ID_HOLDGYRO		46
+#define ID_PADSHIFT		47
+#define ID_COMMANDWHEEL	48
 
 // all others
 #define ID_FREELOOK		131
@@ -146,11 +148,13 @@ typedef struct
 #define ID_PRESET		137
 #define ID_SAVEPRESET	138
 #define ID_GYROWHEEL	139
+#define ID_SHIFTDPAD	145
+#define ID_SHIFTFACE	146
 #define ID_AUTOSWITCH	141
 #define ID_MOUSESPEED	142
 #define ID_JOYTHRESHOLD	143
-#define ID_SMOOTHMOUSE	47
-#define ID_GYROENABLE	48
+#define ID_SMOOTHMOUSE	147
+#define ID_GYROENABLE	148
 #define ID_STICKYAW		50
 #define ID_STICKPITCH	51
 #define ID_ZOOMSCALE	52
@@ -338,6 +342,7 @@ typedef struct
 	menuaction_s		gyrorecenter;
 	menuaction_s		centerboth;
 	menuaction_s		weaponwheel;
+	menuaction_s		commandwheel;
 	menuaction_s		lastweapon;
 	menuaction_s		holdgyro;
 	menuslider_s		rumblefire;
@@ -346,6 +351,9 @@ typedef struct
 	menulist_s			preset;
 	menuaction_s		savepreset;
 	menuradiobutton_s	gyrowheel;
+	menuaction_s		padshift;
+	menuradiobutton_s	shiftdpad;
+	menuradiobutton_s	shiftface;
 	int					section;
 	qboolean			waitingforkey;
 	char				playerModel[64];
@@ -426,6 +434,8 @@ static bind_t g_bindings[] =
 	{"+weaponwheel",	"weapon wheel",		ID_WEAPONWHEEL,	ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"weaplast",		"last weapon",		ID_LASTWEAPON,	ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"+gyroaim",		"hold gyro aim",	ID_HOLDGYRO,	ANIM_IDLE,		-1,				-1,		-1, -1},
+	{"+padshift",		"shift (hold)",		ID_PADSHIFT,	ANIM_IDLE,		-1,				-1,		-1, -1},
+	{"+commandwheel",	"command wheel",	ID_COMMANDWHEEL,	ANIM_CHAT,	-1,				-1,		-1, -1},
 	{(char*)NULL,		(char*)NULL,		0,				0,				-1,				-1,		-1,	-1},
 };
 
@@ -459,6 +469,8 @@ static configcvar_t g_configcvars[] =
 	{"in_rumble_explosion",	0,				0},
 	{"in_rumble_hit",	0,					0},
 	{"in_gyromouse_wheel",	0,				0},
+	{"in_padshift_dpad",	0,				0},
+	{"in_padshift_face",	0,				0},
 	{"in_pointer",		0,					0},
 	{"in_gyromouse_mode",	0,				0},
 	{"in_gyromouse_freeaim",	0,			0},
@@ -552,6 +564,9 @@ static menucommon_s *g_joycon_controls[] = {
 	(menucommon_s *)&s_controls.rumbleexplosion,
 	(menucommon_s *)&s_controls.rumblehit,
 	(menucommon_s *)&s_controls.pointer,
+	(menucommon_s *)&s_controls.padshift,
+	(menucommon_s *)&s_controls.shiftdpad,
+	(menucommon_s *)&s_controls.shiftface,
 	NULL,
 };
 
@@ -615,6 +630,7 @@ static menucommon_s *g_misc_controls[] = {
 	(menucommon_s *)&s_controls.chat2,
 	(menucommon_s *)&s_controls.chat3,
 	(menucommon_s *)&s_controls.chat4,
+	(menucommon_s *)&s_controls.commandwheel,
         (menucommon_s *)&s_controls.voip_talk,
         (menucommon_s *)&s_controls.voip_teamonly,
 	NULL,
@@ -949,7 +965,7 @@ static void Controls_DrawKeyBinding( void *self )
 	int				b1;
 	int				b2;
 	qboolean		c;
-	char			name[32];
+	char			name[80];	// room for two
 	char			name2[32];
 
 	a = (menuaction_s*) self;
@@ -989,6 +1005,8 @@ static void Controls_DrawKeyBinding( void *self )
 		{
 			UI_DrawChar( x, y, '=', UI_CENTER|UI_BLINK|UI_SMALLFONT, text_color_highlight);
 			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.80, "Waiting for new key ... ESCAPE to cancel", UI_SMALLFONT|UI_CENTER|UI_PULSE, colorWhite );
+			if (g_bindings[ID_PADSHIFT].bind1 != -1)
+				UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.84, "Hold SHIFT and press a button for its second bind", UI_SMALLFONT|UI_CENTER, colorWhite );
 		}
 		else
 		{
@@ -1362,6 +1380,8 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.gapfill.curvalue    = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_gapfill", defaults ) );
 	s_controls.motioninfo.curvalue = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_info", defaults ) );
 	s_controls.gyrowheel.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_wheel", defaults ) );
+	s_controls.shiftdpad.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_dpad", defaults ) );
+	s_controls.shiftface.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_face", defaults ) );
 	Controls_GetPreset( defaults );
 }
 
@@ -1430,6 +1450,8 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "in_gyromouse_gapfill", s_controls.gapfill.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_info", s_controls.motioninfo.curvalue );
 	trap_Cvar_SetValue( "in_gyromouse_wheel", s_controls.gyrowheel.curvalue );
+	trap_Cvar_SetValue( "in_padshift_dpad", s_controls.shiftdpad.curvalue );
+	trap_Cvar_SetValue( "in_padshift_face", s_controls.shiftface.curvalue );
 	trap_Cvar_SetValue( "in_twist_left", s_controls.twistleft.curvalue );
 	trap_Cvar_SetValue( "in_twist_right", s_controls.twistright.curvalue );
 	trap_Cvar_SetValue( "in_twist_sens_left", s_controls.twistsensleft.curvalue / 100 );
@@ -1965,6 +1987,8 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_GAPFILL:
 		case ID_MOTIONINFO:
 		case ID_GYROWHEEL:
+		case ID_SHIFTDPAD:
+		case ID_SHIFTFACE:
 		case ID_TWISTLEFT:
 		case ID_TWISTRIGHT:
 		case ID_TWISTSENSLEFT:
@@ -2089,6 +2113,8 @@ static void Controls_MotionStatusBar( void *self )
 		case ID_GAPFILL:	text = "puts back turning lost between samples"; break;
 		case ID_ZOOMPCT:	text = "100% is the normal zoom, higher zooms in further"; break;
 		case ID_PRESET:		text = "changing a turn slider makes it custom"; break;
+		case ID_SHIFTDPAD:	text = "while SHIFT is held, the d-pad has its own binds"; break;
+		case ID_SHIFTFACE:	text = "while SHIFT is held, A/B/X/Y have their own binds"; break;
 		case ID_SAVEPRESET:	text = "keeps these turn sliders as the saved preset"; break;
 		default:			text = "shows what the connection is losing during a match"; break;
 	}
@@ -2640,6 +2666,10 @@ static void Controls_MenuInit( void )
 	s_controls.savepreset.generic.id        = ID_SAVEPRESET;
 	Controls_InitRadio( &s_controls.pointer, "joy-con pointer", ID_POINTER );
 	Controls_InitRadio( &s_controls.gyrowheel, "gyro weapon wheel", ID_GYROWHEEL );
+	Controls_InitRadio( &s_controls.shiftdpad, "shift d-pad", ID_SHIFTDPAD );
+	Controls_InitRadio( &s_controls.shiftface, "shift a/b/x/y", ID_SHIFTFACE );
+	s_controls.shiftdpad.generic.statusbar  = Controls_MotionStatusBar;
+	s_controls.shiftface.generic.statusbar  = Controls_MotionStatusBar;
 	Controls_InitRadio( &s_controls.twistleft, "left twist turn", ID_TWISTLEFT );
 	Controls_InitRadio( &s_controls.twistright, "right twist turn", ID_TWISTRIGHT );
 	Controls_InitRadio( &s_controls.wiiaim, "wii-style turning", ID_WIIAIM );
@@ -2670,8 +2700,10 @@ static void Controls_MenuInit( void )
 	Controls_InitAction( &s_controls.gyrorecenter, ID_GYRORECENTER );
 	Controls_InitAction( &s_controls.centerboth, ID_CENTERBOTH );
 	Controls_InitAction( &s_controls.weaponwheel, ID_WEAPONWHEEL );
+	Controls_InitAction( &s_controls.commandwheel, ID_COMMANDWHEEL );
 	Controls_InitAction( &s_controls.lastweapon, ID_LASTWEAPON );
 	Controls_InitAction( &s_controls.holdgyro, ID_HOLDGYRO );
+	Controls_InitAction( &s_controls.padshift, ID_PADSHIFT );
 
 	s_controls.name.generic.type	= MTYPE_PTEXT;
 	s_controls.name.generic.flags	= QMF_CENTER_JUSTIFY|QMF_INACTIVE;
@@ -2759,6 +2791,9 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.lastweapon );
 	Menu_AddItem( &s_controls.menu, &s_controls.holdgyro );
 	Menu_AddItem( &s_controls.menu, &s_controls.gyrowheel );
+	Menu_AddItem( &s_controls.menu, &s_controls.padshift );
+	Menu_AddItem( &s_controls.menu, &s_controls.shiftdpad );
+	Menu_AddItem( &s_controls.menu, &s_controls.shiftface );
 
 	Menu_AddItem( &s_controls.menu, &s_controls.alwaysrun );
 	Menu_AddItem( &s_controls.menu, &s_controls.run );
@@ -2797,6 +2832,7 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.chat2 );
 	Menu_AddItem( &s_controls.menu, &s_controls.chat3 );
 	Menu_AddItem( &s_controls.menu, &s_controls.chat4 );
+	Menu_AddItem( &s_controls.menu, &s_controls.commandwheel );
         Menu_AddItem( &s_controls.menu, &s_controls.voip_talk );
         Menu_AddItem( &s_controls.menu, &s_controls.voip_teamonly );
 

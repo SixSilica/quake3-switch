@@ -1792,10 +1792,11 @@ void CL_SendCmd( void ) {
 /*
 ===============================================================================
 
-WEAPON WHEEL, LAST WEAPON AND HELD GYRO AIM
+WEAPON WHEEL, COMMAND WHEEL, LAST WEAPON AND HELD GYRO AIM
 
-These only send the game's own "weapon N" command, so they work with any game
-module, including the ones on pure servers. The wheel is drawn by cl_scrn.c.
+These only send the game's own commands, like "weapon N", so they work with any
+game module, including the ones on pure servers. The wheels are drawn by
+cl_scrn.c, and cl_commandwheel.c has what is on the command wheel.
 
 ===============================================================================
 */
@@ -1803,9 +1804,20 @@ module, including the ones on pure servers. The wheel is drawn by cl_scrn.c.
 #define WHEEL_PUSH		0.5f	// how far the stick has to go to pick
 #define WHEEL_GYRO_PICK		4.0f	// degrees of wrist movement to pick with the gyro
 #define WHEEL_GYRO_REACH	10.0f	// and the furthest the gyro cursor goes
+#define WHEEL_STICK_PAUSE_MS	200	// a stick still pushed when it closes doesn't look for this long
+#define WHEEL_STICK_RAMP_MS		200	// then this long to get back up to speed
 
-static qboolean	wheelOpen;
-static int		wheelChoice;	// 0 while nothing has been picked
+typedef enum {
+	WHEEL_NONE,
+	WHEEL_WEAPONS,
+	WHEEL_COMMANDS
+} wheel_t;
+
+static wheel_t	wheelOpen;
+static int		wheelChoice;	// the weapon, or the command's slot + 1. 0 while nothing has been picked
+static int		wheelPage;		// of the command wheel
+static int		wheelTrigger;	// the key that picked, until it is let go
+static int		wheelStickTime;	// when a wheel last had the stick, 0 once it doesn't matter
 static float	wheelGyroX, wheelGyroY;	// degrees moved since the wheel opened
 static int		lastWeapon, heldWeapon;
 static int		weaponStat = STAT_WEAPONS;	// which stat has the owned weapons
@@ -1908,6 +1920,17 @@ int CL_WheelWeapons( const clWeapon_t *list[MAX_WEAPONS] ) {
 	return count;
 }
 
+// runs a command for whoever's turn it is
+void CL_PlayerCommand( const char *command ) {
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() > 1 ) {
+		CL_Local_ConsoleCommand( command );
+		return;
+	}
+#endif
+	Cbuf_AddText( va( "%s\n", command ) );
+}
+
 static void CL_SelectWeapon( int weapon ) {
 	int			numbers[MAX_POWERUPS];
 	int			i;
@@ -1924,7 +1947,7 @@ static void CL_SelectWeapon( int weapon ) {
 		owned = ( CL_OwnedWeapons() & ( 1 << weapon ) ) != 0;
 	}
 	if ( owned ) {
-		Cbuf_AddText( va( "weapon %i\n", weapon ) );
+		CL_PlayerCommand( va( "weapon %i", weapon ) );
 	}
 }
 
@@ -1995,44 +2018,63 @@ static void IN_LastWeapon_f( void ) {
 
 /*
 =================
-CL_WeaponWheelOpen
+CL_WheelOpen
+
+Whether either wheel is up. They share the stick and gyro, so only one can be
 =================
 */
-qboolean CL_WeaponWheelOpen( void ) {
-	// a menu, the console or dying closes it without changing weapon
-	if ( wheelOpen && ( !CL_CanUseWeapons() || Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE | KEYCATCH_MESSAGE ) ) ) {
-		wheelOpen = qfalse;
+qboolean CL_WheelOpen( void ) {
+	// a menu or the console closes it without doing anything, and so does dying
+	// with the weapon wheel
+	if ( wheelOpen && ( !( wheelOpen == WHEEL_WEAPONS ? CL_CanUseWeapons() : CL_CommandWheelReady() )
+		|| Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE | KEYCATCH_MESSAGE ) ) ) {
+		wheelOpen = WHEEL_NONE;
 	}
-	return wheelOpen;
+	return wheelOpen != WHEEL_NONE;
+}
+
+qboolean CL_WeaponWheelOpen( void ) {
+	return CL_WheelOpen() && wheelOpen == WHEEL_WEAPONS;
+}
+
+// choice is the slot picked, or -1
+qboolean CL_CommandWheelOpen( int *page, int *choice ) {
+	*page = wheelPage;
+	*choice = wheelChoice - 1;
+	return CL_WheelOpen() && wheelOpen == WHEEL_COMMANDS;
 }
 
 int CL_WeaponWheelChoice( void ) {
 	return wheelChoice;
 }
 
-// the slot in a direction, y down. Slot 1 is at the top and they run clockwise
+// what is in a direction, y down. The first slot is at the top and they run clockwise
 static int CL_WheelSlot( float x, float y ) {
 	const float			turns = atan2( x, -y ) / ( 2.0f * M_PI );
 	const clWeapon_t	*list[MAX_WEAPONS];
-	const int			count = CL_WheelWeapons( list );
+	const char			*labels[WHEEL_SLOTS], *title;
+	const int			count = wheelOpen == WHEEL_COMMANDS
+		? CL_CommandWheelSlots( wheelPage, labels, &title ) : CL_WheelWeapons( list );
+	int					slot;
 
 	if ( !count ) {
-		return WP_NONE;
+		return 0;
 	}
-	return list[( (int)floor( turns * count + 0.5f ) + count ) % count]->number;
+	slot = ( (int)floor( turns * count + 0.5f ) + count ) % count;
+	return wheelOpen == WHEEL_COMMANDS ? slot + 1 : list[slot]->number;
 }
 
-// the gyro picks on the wheel, and doesn't turn you while it is up
+// with gyro aiming on, the gyro picks on the wheels, and doesn't turn you while one is up
 qboolean CL_WheelUsesGyro( void ) {
-	return CL_WeaponWheelOpen() && Cvar_VariableIntegerValue( "in_gyromouse_wheel" );
+	return CL_WheelOpen() && CL_GyroOn() && Cvar_VariableIntegerValue( "in_gyromouse_wheel" );
 }
 
 /*
 =================
 CL_WeaponWheelGyro
 
-How far the controller has turned since the last call, in degrees, right and
-down being positive
+For either wheel, like the two after it. How far the controller has turned since
+the last call, in degrees, right and down being positive
 =================
 */
 void CL_WeaponWheelGyro( float x, float y ) {
@@ -2074,6 +2116,33 @@ void CL_WeaponWheelStick( float x, float y ) {
 	}
 	wheelChoice = CL_WheelSlot( x, y );
 	wheelGyroX = wheelGyroY = 0.0f;
+}
+
+/*
+=================
+CL_WheelStickLook
+
+How much of the stick is for looking around, 0 to 1. None while a wheel is up. If
+it is still pushed when the wheel closes, it waits a moment and then speeds up,
+which leaves time to let go
+=================
+*/
+float CL_WheelStickLook( float x, float y ) {
+	int		since;
+
+	if ( CL_WheelOpen() ) {
+		wheelStickTime = cls.realtime ? cls.realtime : 1;
+		return 0.0f;
+	}
+	if ( !wheelStickTime ) {
+		return 1.0f;
+	}
+	since = cls.realtime - wheelStickTime;
+	if ( x * x + y * y < 0.09f || since < 0 || since >= WHEEL_STICK_PAUSE_MS + WHEEL_STICK_RAMP_MS ) {
+		wheelStickTime = 0;
+		return 1.0f;
+	}
+	return MAX( 0.0f, (float)( since - WHEEL_STICK_PAUSE_MS ) / WHEEL_STICK_RAMP_MS );
 }
 
 /*
@@ -2128,7 +2197,7 @@ static void CL_UrTBarTap( float x, float y ) {
 void CL_WeaponBarTap( float x, float y ) {
 	int		i, weapon, icon, owned, count, left;
 
-	if ( !CL_CanUseWeapons() || CL_WeaponWheelOpen() ) {
+	if ( !CL_CanUseWeapons() || CL_WheelOpen() ) {
 		return;
 	}
 	CL_WeaponBarFrame();
@@ -2201,23 +2270,103 @@ void CL_WeaponBarFrame( void ) {
 	}
 }
 
+static void CL_OpenWheel( wheel_t wheel ) {
+	// the one that is up already keeps the stick
+	if ( CL_WheelOpen() ) {
+		return;
+	}
+	wheelOpen = wheel;
+	wheelChoice = wheelPage = 0;
+	wheelGyroX = wheelGyroY = 0.0f;
+}
+
 static void IN_WheelDown( void ) {
 	if ( CL_CanUseWeapons() ) {
-		wheelOpen = qtrue;
-		wheelChoice = 0;
-		wheelGyroX = wheelGyroY = 0.0f;
+		CL_OpenWheel( WHEEL_WEAPONS );
 	}
 }
 
-static void IN_WheelUp( void ) {
-	if ( !CL_WeaponWheelOpen() ) {
-		return;
-	}
-	wheelOpen = qfalse;
+// closes the weapon wheel and changes to what was picked
+static void CL_PickWeapon( void ) {
+	wheelOpen = WHEEL_NONE;
 	// asking Urban Terror for the weapon already chosen does more than nothing
 	if ( !CL_IsUrT() || wheelChoice != cl.cgameUserCmdValue ) {
 		CL_SelectWeapon( wheelChoice );
 	}
+}
+
+static void IN_WheelUp( void ) {
+	if ( CL_WeaponWheelOpen() ) {
+		CL_PickWeapon();
+	}
+}
+
+static void IN_CommandWheelDown( void ) {
+	if ( CL_CommandWheelReady() ) {
+		CL_OpenWheel( WHEEL_COMMANDS );
+	}
+}
+
+// closes the command wheel and sends what was picked, if it is something to send
+static void CL_PickCommand( void ) {
+	const char	*command = CL_CommandWheelCommand( wheelPage, wheelChoice - 1 );
+
+	wheelOpen = WHEEL_NONE;
+	if ( command ) {
+		CL_PlayerCommand( command );
+	}
+}
+
+static void IN_CommandWheelUp( void ) {
+	int		page, choice;
+
+	if ( CL_CommandWheelOpen( &page, &choice ) ) {
+		CL_PickCommand();
+	}
+}
+
+/*
+=================
+CL_WheelTrigger
+
+While a wheel is up the trigger (ZR, or whatever fires) picks what is pointed at
+instead of firing. qtrue if the key was for that, and it stays so until it is let
+go, as the wheel may close on it
+=================
+*/
+qboolean CL_WheelTrigger( int key, const char *binding, qboolean down ) {
+	int		page;
+
+	if ( !down ) {
+		if ( !wheelTrigger || key != wheelTrigger ) {
+			return qfalse;
+		}
+		wheelTrigger = 0;
+		return qtrue;
+	}
+	if ( !CL_WheelOpen() || ( key != K_PAD0_RIGHTTRIGGER && ( !binding || !strstr( binding, "+attack" ) ) ) ) {
+		if ( key == wheelTrigger ) {
+			wheelTrigger = 0;
+		}
+		return qfalse;
+	}
+	wheelTrigger = key;
+
+	if ( !wheelChoice ) {
+		return qtrue;
+	}
+	if ( wheelOpen == WHEEL_WEAPONS ) {
+		CL_PickWeapon();
+		return qtrue;
+	}
+	page = CL_CommandWheelOpens( wheelPage, wheelChoice - 1 );
+	if ( page >= 0 ) {
+		wheelPage = page;
+		wheelChoice = 0;
+	} else {
+		CL_PickCommand();
+	}
+	return qtrue;
 }
 
 // gyro aiming for as long as the button is held, without touching the setting
@@ -2238,6 +2387,9 @@ void CL_InitInput( void ) {
 	Cmd_AddCommand ("centerview",IN_CenterView);
 	Cmd_AddCommand ("+weaponwheel", IN_WheelDown);
 	Cmd_AddCommand ("-weaponwheel", IN_WheelUp);
+	Cmd_AddCommand ("+commandwheel", IN_CommandWheelDown);
+	Cmd_AddCommand ("-commandwheel", IN_CommandWheelUp);
+	CL_CommandWheelInit();
 	Cmd_AddCommand ("weaplast", IN_LastWeapon_f);
 	Cmd_AddCommand ("+gyroaim", IN_GyroAimDown);
 	Cmd_AddCommand ("-gyroaim", IN_GyroAimUp);
@@ -2338,6 +2490,8 @@ void CL_ShutdownInput(void)
 	Cmd_RemoveCommand("centerview");
 	Cmd_RemoveCommand("+weaponwheel");
 	Cmd_RemoveCommand("-weaponwheel");
+	Cmd_RemoveCommand("+commandwheel");
+	Cmd_RemoveCommand("-commandwheel");
 	Cmd_RemoveCommand("weaplast");
 	Cmd_RemoveCommand("+gyroaim");
 	Cmd_RemoveCommand("-gyroaim");
@@ -2430,6 +2584,7 @@ const clState_t *CL_Input_State( int *count ) {
 		STATE( cl_pointerCrossX ), STATE( cl_pointerCrossY ),
 		STATE( cl_pointerAim ), STATE( cl_pointerActive ),
 		STATE( wheelOpen ), STATE( wheelChoice ), STATE( wheelGyroX ), STATE( wheelGyroY ),
+		STATE( wheelPage ), STATE( wheelTrigger ), STATE( wheelStickTime ),
 		STATE( lastWeapon ), STATE( heldWeapon ), STATE( weaponStat ), STATE( weaponsSeen ),
 		STATE( barTapTime ), STATE( barShownTime ), STATE( barWeapon ),
 	};

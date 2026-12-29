@@ -63,4 +63,20 @@ char *Key_KeynumToString( int keynum );
 qboolean Key_IsPadKey( int key );		// a controller's button, stick or motion
 void Key_ResetPadBinds( void );			// the controller layout as it starts out
 void Key_PadDefaults( char **binds );	// the same, into another player's binds
+
+// the SHIFT layer: second binds for the D-pad and A/B/X/Y
+int Key_ShiftKey( int key );			// a button's key number on the layer, or 0
+qboolean Key_ShiftGroupOn( int key );	// whether its group uses the layer
+qboolean Key_IsShiftBind( const char *binding );
+const char *Key_ShiftTapCommand( const char *binding );	// what tapping it does, or NULL
+void Key_ShiftUsed( void );				// whoever's turn it is pressed a button with SHIFT held
+void Key_PadUpgrade( char **binds, int version );	// binds saved before the layout last changed
+
+// a mod's menus only know the first 256 keys, and the controller's come after
+// them. There the controller has the numbers of keys the Switch doesn't use
+#define PADBINDS_VERSION	12
+int Key_ToModMenu( int key );
+int Key_FromModMenu( int key );
+void Key_ModMenuBinding( int key, char *buf, int size );
+void Key_ModMenuBind( int key, const char *binding );
 #endif

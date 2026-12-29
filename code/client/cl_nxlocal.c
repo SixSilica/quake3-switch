@@ -757,7 +757,7 @@ static void CL_Local_Key( localPlayer_t *p, int key, qboolean down ) {
 	char		*start, *s;
 	qboolean	quoted = qfalse;
 
-	if ( key < 0 || key >= MAX_KEYS || !p->binds[key] ) {
+	if ( key < 0 || key >= MAX_KEYS || CL_WheelTrigger( key, p->binds[key], down ) || !p->binds[key] ) {
 		return;
 	}
 	Q_strncpyz( buffer, p->binds[key], sizeof( buffer ) );
@@ -776,6 +776,47 @@ static void CL_Local_Key( localPlayer_t *p, int key, qboolean down ) {
 				break;
 			}
 			start = s + 1;
+		}
+	}
+}
+
+// whether they are holding a button bound to SHIFT (a trigger or stick can be one too)
+static qboolean CL_Local_ShiftHeld( const localPlayer_t *p, const int *keys, int count, const int *axes,
+		const int *negative, const int *positive ) {
+	int		i;
+
+	for ( i = 0; i < count; i++ ) {
+		if ( Key_IsShiftBind( p->binds[keys[i]] ) ) {
+			return qtrue;
+		}
+	}
+	for ( i = 0; i < 6; i++ ) {
+		const int	key = axes[i] > 0 ? positive[i] : axes[i] < 0 ? negative[i] : 0;
+
+		if ( key && Key_IsShiftBind( p->binds[key] ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+// the SHIFT layer: which buttons are their second key (see cl_keys.c). One that
+// is already down stays as it was pressed
+static void CL_Local_Shift( const localPlayer_t *p, int *keys, int count, qboolean held ) {
+	int		i;
+
+	for ( i = 0; i < count; i++ ) {
+		const int	shifted = Key_ShiftKey( keys[i] );
+
+		if ( !shifted || CL_Local_HasKey( p->keys, p->numKeys, keys[i] ) ) {
+			continue;
+		}
+		if ( CL_Local_HasKey( p->keys, p->numKeys, shifted )
+			|| ( held && Key_ShiftGroupOn( keys[i] ) && !Key_IsShiftBind( p->binds[keys[i]] ) ) ) {
+			if ( held ) {
+				Key_ShiftUsed();
+			}
+			keys[i] = shifted;
 		}
 	}
 }
@@ -827,6 +868,13 @@ static void CL_Local_Input( int player, qboolean live ) {
 			keys[numKeys++] = in.keys[i];
 		}
 	}
+	axes[0] = in.move[0];
+	axes[1] = in.move[1];
+	axes[2] = in.look[0];
+	axes[3] = in.look[1];
+	axes[4] = in.triggers[0];
+	axes[5] = in.triggers[1];
+	CL_Local_Shift( p, keys, numKeys, CL_Local_ShiftHeld( p, keys, numKeys, axes, negative, positive ) );
 	for ( i = 0; i < p->numKeys; i++ ) {
 		if ( !CL_Local_HasKey( keys, numKeys, p->keys[i] ) ) {
 			CL_Local_Key( p, p->keys[i], qfalse );
@@ -840,18 +888,17 @@ static void CL_Local_Input( int player, qboolean live ) {
 	Com_Memcpy( p->keys, keys, numKeys * sizeof( keys[0] ) );
 	p->numKeys = numKeys;
 
-	// the right stick picks on the weapon wheel while it is up
-	if ( CL_WeaponWheelOpen() ) {
-		CL_WeaponWheelStick( in.look[0] / 32767.0f, in.look[1] / 32767.0f );
-		in.look[0] = in.look[1] = 0;
-	}
+	// the right stick picks on a wheel while one is up
+	{
+		const float	x = in.look[0] / 32767.0f, y = in.look[1] / 32767.0f;
+		const float	look = CL_WheelStickLook( x, y );
 
-	axes[0] = in.move[0];
-	axes[1] = in.move[1];
-	axes[2] = in.look[0];
-	axes[3] = in.look[1];
-	axes[4] = in.triggers[0];
-	axes[5] = in.triggers[1];
+		if ( CL_WheelOpen() ) {
+			CL_WeaponWheelStick( x, y );
+		}
+		axes[2] *= look;
+		axes[3] *= look;
+	}
 
 	// sticks move and look; anything else bound to them is pressed like a button
 	Com_Memset( joystick, 0, sizeof( joystick ) );

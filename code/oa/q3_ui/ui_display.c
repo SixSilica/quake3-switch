@@ -46,6 +46,8 @@ DISPLAY OPTIONS MENU
 #define ID_CHATSCALE		17
 #define ID_WIDEHUD			18
 #define ID_WIDEVIEW			19
+#define ID_CHATPOSITION		20
+#define ID_KILLPOSITION		21
 
 
 typedef struct {
@@ -63,6 +65,8 @@ typedef struct {
 	menuslider_s	brightness;
 	menuslider_s	screensize;
 	menuslider_s	chatscale;
+	menulist_s			chatposition;
+	menulist_s			killposition;
 	menuradiobutton_s	widehud;
 	menuradiobutton_s	wideview;
 
@@ -70,6 +74,13 @@ typedef struct {
 } displayOptionsInfo_t;
 
 static displayOptionsInfo_t	displayOptionsInfo;
+
+static const char *position_names[] = {
+	"top",
+	"bottom",
+	"hidden",
+	NULL
+};
 
 
 /*
@@ -111,6 +122,14 @@ static void UI_DisplayOptionsMenu_Event( void* ptr, int event ) {
 
 	case ID_CHATSCALE:
 		trap_Cvar_SetValue( "con_scale", displayOptionsInfo.chatscale.curvalue );
+		break;
+
+	case ID_CHATPOSITION:
+		trap_Cvar_SetValue( "con_chatPosition", displayOptionsInfo.chatposition.curvalue );
+		break;
+
+	case ID_KILLPOSITION:
+		trap_Cvar_SetValue( "con_killPosition", displayOptionsInfo.killposition.curvalue );
 		break;
 
 	case ID_WIDEHUD:
@@ -244,6 +263,26 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.chatscale.step				= 0.25f;
 
 	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.chatposition.generic.type		= MTYPE_SPINCONTROL;
+	displayOptionsInfo.chatposition.itemnames			= position_names;
+	displayOptionsInfo.chatposition.generic.name		= "Chat:";
+	displayOptionsInfo.chatposition.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.chatposition.generic.callback	= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.chatposition.generic.id		= ID_CHATPOSITION;
+	displayOptionsInfo.chatposition.generic.x			= 400;
+	displayOptionsInfo.chatposition.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.killposition.generic.type		= MTYPE_SPINCONTROL;
+	displayOptionsInfo.killposition.itemnames			= position_names;
+	displayOptionsInfo.killposition.generic.name		= "Kill Feed:";
+	displayOptionsInfo.killposition.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.killposition.generic.callback	= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.killposition.generic.id		= ID_KILLPOSITION;
+	displayOptionsInfo.killposition.generic.x			= 400;
+	displayOptionsInfo.killposition.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
 	displayOptionsInfo.widehud.generic.type			= MTYPE_RADIOBUTTON;
 	displayOptionsInfo.widehud.generic.name			= "Widescreen HUD:";
 	displayOptionsInfo.widehud.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -282,6 +321,8 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.brightness );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.screensize );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.chatscale );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.chatposition );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.killposition );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.widehud );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.wideview );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.back );
@@ -289,6 +330,8 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.brightness.curvalue  = trap_Cvar_VariableValue("r_gamma") * 10;
 	displayOptionsInfo.screensize.curvalue  = trap_Cvar_VariableValue( "cg_viewsize")/10;
 	displayOptionsInfo.chatscale.curvalue   = Com_Clamp( 1, 4, trap_Cvar_VariableValue( "con_scale" ) );
+	displayOptionsInfo.chatposition.curvalue  = Com_Clamp( 0, 2, trap_Cvar_VariableValue( "con_chatPosition" ) );
+	displayOptionsInfo.killposition.curvalue  = Com_Clamp( 0, 2, trap_Cvar_VariableValue( "con_killPosition" ) );
 	displayOptionsInfo.widehud.curvalue     = trap_Cvar_VariableValue( "cl_widescreenHud" ) != 0;
 	displayOptionsInfo.wideview.curvalue    = trap_Cvar_VariableValue( "cl_widescreenFov" ) != 0;
 }

@@ -61,6 +61,7 @@ typedef struct {
 	int			keys[PAGE_KEYS];		// held down
 	int			numKeys;
 	int			repeating, repeatTime;
+	int			shift;					// a SHIFT button held while waiting for a new key
 	qboolean	click;
 	qboolean	letGo;					// nothing counts until everything has been let go of
 	int			dx, dy;					// the pointer has moved this much
@@ -349,6 +350,7 @@ qboolean CL_Page_Open( int player ) {
 	p->letGo = qtrue;
 	p->numKeys = 0;
 	p->repeating = 0;
+	p->shift = 0;
 	p->click = qfalse;
 	p->dx = p->dy = 0;
 	p->shownUntil = 0;
@@ -441,6 +443,17 @@ static void CL_Page_Press( playerPage_t *p, int key ) {
 	const qboolean	binding = Cvar_VariableIntegerValue( "ui_waitingforkey" ) != 0;
 	const int		menuKey = CL_Page_MenuKey( key );
 
+	// SHIFT and a button together are that button's key on the layer. SHIFT let go
+	// of by itself is a key like any other (as in CL_KeyEvent)
+	if ( binding && Key_IsShiftBind( Key_GetBinding( key ) ) ) {
+		p->shift = key;
+		return;
+	}
+	if ( binding && p->shift && Key_ShiftGroupOn( key ) ) {
+		VM_Call( p->vm, UI_KEY_EVENT, Key_ShiftKey( key ), qtrue );
+		return;
+	}
+
 	VM_Call( p->vm, UI_KEY_EVENT, key, qtrue );
 	if ( binding ) {
 		return;
@@ -476,6 +489,12 @@ static void CL_Page_Release( playerPage_t *p, int key ) {
 	}
 	if ( key == p->repeating ) {
 		p->repeating = 0;
+	}
+	if ( key == p->shift ) {
+		p->shift = 0;
+		if ( !p->letGo && Cvar_VariableIntegerValue( "ui_waitingforkey" ) ) {
+			VM_Call( p->vm, UI_KEY_EVENT, key, qtrue );
+		}
 	}
 	VM_Call( p->vm, UI_KEY_EVENT, key, qfalse );
 	if ( menuKey ) {

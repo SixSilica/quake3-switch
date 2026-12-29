@@ -40,7 +40,7 @@ typedef enum {
 #define ROW_PRESETVALUE	4	// part of a wii-style preset
 #define ROW_COD			8	// only for the "cod" aim assist
 #define ROW_CLASSIC		16	// only for the "classic" aim assist
-#define ROW_NOTURT		32	// needs Quake 3's event numbers
+#define ROW_NOTURT		32	// Urban Terror's event numbers and chat are its own
 #define ROW_RUMBLE		64	// felt when changed
 
 typedef struct {
@@ -128,11 +128,18 @@ static const row_t pageButtons[] = {
 	BIND( "center gyro",		"gyrorecenter" ),
 	BIND( "center both",		"centerview; gyrorecenter" ),
 	BIND( "turn 180",			"turn180" ),
+	BIND( "weapon wheel",		"+weaponwheel" ),
+	BIND( "command wheel",		"+commandwheel" ),
 	BIND( "toggle aim assist",	"toggleaimassist" ),
+	BIND( "shift (hold)",		"+padshift" ),
+	TOGGLE( "shift d-pad",		"in_padshift_dpad" ),
+	TOGGLE( "shift a/b/x/y",	"in_padshift_face" ),
 	{ 0 }
 };
 
 static const row_t pageScreen[] = {
+	{ ROW_CHOICE, "chat", "con_chatPosition", 0, 2, 1, 1, ROW_NOTURT, "top\0bottom\0hidden\0" },
+	{ ROW_CHOICE, "kill feed", "con_killPosition", 0, 2, 1, 1, ROW_NOTURT, "top\0bottom\0hidden\0" },
 	TOGGLE( "widescreen hud",	"cl_widescreenHud" ),
 	TOGGLE( "wider view",		"cl_widescreenFov" ),
 	{ 0 }
@@ -187,6 +194,7 @@ static struct {
 	int			page, row;
 	int			drag;		// the row whose slider is being dragged, or -1
 	qboolean	waiting;	// for a button to bind
+	qboolean	noHint;		// the "Switch settings" hint isn't shown here
 	float		cx, cy;		// this screen's cursor
 	float		mx, my;		// where the mod's cursor is
 
@@ -226,6 +234,20 @@ static qboolean NxMenu_Hops( void ) {
 
 qboolean CL_NxMenu_IsOpen( void ) {
 	return nxm.open;
+}
+
+// the mod's own menus are in use, not ours
+qboolean CL_NxMenu_ModMenus( void ) {
+	return nxm.modMenus;
+}
+
+qboolean CL_NxMenu_WaitingForKey( void ) {
+	const int	catcher = Key_GetCatcher();
+
+	if ( !( catcher & KEYCATCH_UI ) || ( catcher & KEYCATCH_CONSOLE ) ) {
+		return qfalse;
+	}
+	return nxm.open ? nxm.waiting : Cvar_VariableIntegerValue( "ui_waitingforkey" ) != 0;
 }
 
 // whether the cursor's 640x480 is stretched over the whole screen
@@ -417,7 +439,9 @@ static int NxMenu_Keys( const char *command, int *found, int max ) {
 		for ( key = 0; key < MAX_KEYS; key++ ) {
 			const char *binding = Key_GetBinding( key );
 
-			if ( ( key >= K_PAD0_A ) == ( pass == 0 ) && binding && !Q_stricmp( binding, command ) && num < max ) {
+			// SHIFT can have something for a tap as well
+			if ( ( key >= K_PAD0_A ) == ( pass == 0 ) && binding && num < max && ( !Q_stricmp( binding, command )
+				|| ( Key_IsShiftBind( command ) && Key_ShiftTapCommand( binding ) ) ) ) {
 				found[num++] = key;
 			}
 		}
@@ -430,7 +454,9 @@ static void NxMenu_Unbind( const char *command ) {
 	int		i, num = NxMenu_Keys( command, found, ARRAY_LEN( found ) );
 
 	for ( i = 0; i < num; i++ ) {
-		Key_SetBinding( found[i], "" );
+		const char	*tap = Key_ShiftTapCommand( Key_GetBinding( found[i] ) );
+
+		Key_SetBinding( found[i], tap ? tap : "" );
 	}
 }
 
@@ -906,7 +932,7 @@ static void NxMenu_Hop( int dir ) {
 	int				i;
 
 	// the "Switch settings" hint is a stop too (it has no glyphs, so no count)
-	if ( num < MAX_LABELS ) {
+	if ( num < MAX_LABELS && !nxm.noHint ) {
 		labels[num].x1 = NxMenu_Left() + HINT_X * s;
 		labels[num].x2 = labels[num].x1 + HINT_W * s;
 		labels[num].y1 = HINT_Y * s;
@@ -1049,11 +1075,49 @@ void CL_NxMenu_Bound( void ) {
 	}
 }
 
+// Urban Terror's screens for picking gear and a team, which are the ones with
+// this on a tab near the top. The hint is left off them, as they are used in play
+static qboolean NxMenu_IsGearOrTeam( void ) {
+	static const char	tab[] = "weaponsitems";		// "weapons / items"
+	const float			top = cls.glconfig.vidHeight * 70 / 480.0f;
+	const float			bottom = cls.glconfig.vidHeight * 110 / 480.0f;
+	const float			shadow = cls.glconfig.vidWidth * 2.2f / 640.0f;
+	int					i, last = -1, matched = 0;
+
+	for ( i = 0; i < nxm.numQuads; i++ ) {
+		int		ch;
+
+		if ( nxm.quads[i].y1 < top || nxm.quads[i].y2 > bottom ) {
+			continue;
+		}
+		// the same glyph just beside it is its shadow
+		if ( last >= 0 && nxm.quads[i].shader == nxm.quads[last].shader
+			&& nxm.quads[i].s == nxm.quads[last].s && nxm.quads[i].t == nxm.quads[last].t
+			&& fabs( nxm.quads[i].x1 - nxm.quads[last].x1 ) < shadow ) {
+			continue;
+		}
+		last = i;
+		ch = tolower( NxMenu_Char( i ) );
+		if ( !ch ) {
+			continue;
+		}
+		// (no part of the word is also how it starts)
+		matched = ch == tab[matched] ? matched + 1 : ch == tab[0];
+		if ( !tab[matched] ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 // whether a click at the mod's cursor is on the "Switch settings" hint
 static qboolean NxMenu_OnHint( void ) {
 	const float	s = NxMenu_Scale();
 	float		x, y;
 
+	if ( nxm.noHint ) {
+		return qfalse;
+	}
 	if ( NxMenu_Hops() ) {
 		x = nxm.mx * cls.glconfig.vidWidth / 640.0f;
 	} else {
@@ -1107,6 +1171,10 @@ qboolean CL_NxMenu_KeyEvent( int *key, qboolean down ) {
 	// (only for a press made in a menu: they also skip videos, where there is none)
 	if ( synthetic && nxm.padFrame == cls.framecount && nxm.padInMenu
 		&& !( Key_GetCatcher() & ( KEYCATCH_UI | KEYCATCH_CONSOLE ) ) ) {
+		return qtrue;
+	}
+	// (the Y button also sends this, which isn't for the console while it is being bound)
+	if ( k == K_CONSOLE && nxm.open && ( nxm.waiting || nxm.swallowFrame == cls.framecount ) ) {
 		return qtrue;
 	}
 	if ( k == K_CONSOLE || ( Key_GetCatcher() & KEYCATCH_CONSOLE ) || !( Key_GetCatcher() & KEYCATCH_UI ) ) {
@@ -1363,9 +1431,12 @@ void CL_NxMenu_Draw( void ) {
 	if ( !nxm.modMenus ) {
 		return;
 	}
-	// lit up while the cursor is on it
-	NxMenu_Fill( HINT_X - 4, HINT_Y - 2, HINT_W + 8, 20, NxMenu_OnHint() ? lit : shade );
-	NxMenu_Text( HINT_X, HINT_Y, 1, "-: Switch settings", text );
+	nxm.noHint = NxMenu_Hops() && NxMenu_IsGearOrTeam();
+	if ( !nxm.noHint ) {
+		// lit up while the cursor is on it
+		NxMenu_Fill( HINT_X - 4, HINT_Y - 2, HINT_W + 8, 20, NxMenu_OnHint() ? lit : shade );
+		NxMenu_Text( HINT_X, HINT_Y, 1, "-: Switch settings", text );
+	}
 
 	// the right stick scrolls lists
 	if ( NxMenu_Hops() && uivm ) {

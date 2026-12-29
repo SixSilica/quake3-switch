@@ -1324,7 +1324,7 @@ IN_GamepadMove
 */
 static void IN_GamepadMove( void )
 {
-	static qboolean wheelHasStick = qfalse;
+	float lookScale = 1.0f;		// how much of the right stick looks around
 	int i;
 	int translatedAxes[MAX_JOYSTICK_AXIS];
 	qboolean translatedAxesSet[MAX_JOYSTICK_AXIS];
@@ -1339,19 +1339,16 @@ static void IN_GamepadMove( void )
 		return;
 	IN_ReadExtraPads( menuActive );
 
-	// while the weapon wheel is up the right stick picks on it, and it doesn't
-	// look around again until it has been let go
+	// while a wheel is up the right stick picks on it instead of looking around
 	{
 		const float rx = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_RIGHTX ) / 32767.0f;
 		const float ry = SDL_GameControllerGetAxis( gamepad, SDL_CONTROLLER_AXIS_RIGHTY ) / 32767.0f;
 
-		if ( IN_NoPad( ) ) {
-			wheelHasStick = qfalse;		// it isn't player 1's
-		} else if ( !menuActive && CL_WeaponWheelOpen( ) ) {
-			CL_WeaponWheelStick( rx, ry );
-			wheelHasStick = qtrue;
-		} else if ( rx * rx + ry * ry < 0.09f ) {
-			wheelHasStick = qfalse;
+		if ( !menuActive && !IN_NoPad( ) ) {	// or it isn't player 1's
+			lookScale = CL_WheelStickLook( rx, ry );
+			if ( CL_WheelOpen( ) ) {
+				CL_WeaponWheelStick( rx, ry );
+			}
 		}
 	}
 
@@ -1429,9 +1426,9 @@ static void IN_GamepadMove( void )
 			axis = (int)(32767 * ((axis < 0) ? -f : f));
 		}
 
-		if ( wheelHasStick && ( i == SDL_CONTROLLER_AXIS_RIGHTX || i == SDL_CONTROLLER_AXIS_RIGHTY ) )
+		if ( i == SDL_CONTROLLER_AXIS_RIGHTX || i == SDL_CONTROLLER_AXIS_RIGHTY )
 		{
-			axis = 0;
+			axis = (int)( axis * lookScale );
 		}
 
 		if (axis != oldAxis)
@@ -2650,6 +2647,28 @@ static float IN_MotionSettle( float x, float y, float innerX, float innerY, floa
 }
 // MOTION-HELPERS-END
 
+// Handheld, turning is turning the console about its own height. While it is upright
+// that is also the vertical, as the laser has it, but with the screen facing up or
+// down the vertical runs through the screen, and turning about it only spins the
+// picture. So the closer to flat it is held, the more the console's own turn counts
+// GYRO-HANDHELD-BEGIN
+static float IN_GyroSmoothStep( float from, float to, float x )
+{
+  const float t = Com_Clamp( 0.0f, 1.0f, ( x - from ) / ( to - from ) );
+
+  return t * t * ( 3.0f - 2.0f * t );
+}
+
+static float IN_GyroHandheldYaw( const float w[3], const float down[3], float laserYaw )
+{
+  float flat = IN_GyroSmoothStep( 0.6f, 0.95f, sqrtf( down[0] * down[0] + down[2] * down[2] ) );
+
+  // stood on one end is not flat either
+  flat *= 1.0f - IN_GyroSmoothStep( 0.85f, 0.97f, fabsf( down[0] ) );
+  return laserYaw + flat * ( w[1] - laserYaw );
+}
+// GYRO-HANDHELD-END
+
 #define WHEEL_PAUSE_MS	200		// no turning for this long after the weapon wheel
 #define WHEEL_RAMP_MS	200		// then this long to get back up to speed
 
@@ -2706,8 +2725,7 @@ void IN_ProcessGyro( void )
     wheelEnd = Sys_Milliseconds();
   }
 
-  // the wheel can use the gyro even while gyro aiming is off
-  if( !CL_GyroOn() && !wheel ) {
+  if( !CL_GyroOn() ) {
     wheelEnd = 0;
     gyroHaveLast = qfalse;
     cl_motionInfo[0][0] = cl_motionInfo[1][0] = '\0';
@@ -2808,6 +2826,8 @@ void IN_ProcessGyro( void )
            fabsf( gyroGrav.down[0] * gyroAim[0] + gyroGrav.down[1] * gyroAim[1] + gyroGrav.down[2] * gyroAim[2] ) > 0.9f )
         gyroHaveAim = IN_GyroTakeAim( gyroGrav.down, gyroAim );
       IN_GyroLaserRates( w, gyroGrav.down, gyroAim, &yawRate, &pitchRate );
+      if ( handle == 3 )
+        yawRate = IN_GyroHandheldYaw( w, gyroGrav.down, yawRate );
     }
 
     // the laser's height can be read off gravity, so the pointer doesn't have to
@@ -2859,6 +2879,8 @@ void IN_ProcessGyro( void )
         const float before = asinf( Com_Clamp( -1.0f, 1.0f, -DotProduct( gyroGrav.down, gyroAim ) ) );
 
         IN_GyroLaserRates( missing, gyroGrav.down, gyroAim, &yaw, &pitch );
+        if ( handle == 3 )
+          yaw = IN_GyroHandheldYaw( missing, gyroGrav.down, yaw );
         IN_MotionTurnGravity( gyroGrav.down, missing );
         elevAngle += ( asinf( Com_Clamp( -1.0f, 1.0f, -DotProduct( gyroGrav.down, gyroAim ) ) ) - before ) / 6.2831853f;
       }
@@ -2872,8 +2894,6 @@ void IN_ProcessGyro( void )
   // positive yaw is left and positive pitch is up, the wheel's x and y are not
   if( wheel ) {
     CL_WeaponWheelGyro( (float)( -yawAngle * 360.0 ), (float)( -pitchAngle * 360.0 ) );
-    if( !CL_GyroOn() )
-      return;
   }
 
   // angle is in turns; the speed cvars are per frame at 60fps, so the feel

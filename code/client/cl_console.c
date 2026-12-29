@@ -27,7 +27,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 int g_console_field_width = 78;
 
 
-#define	NUM_CON_TIMES 4
+#define	NUM_CON_TIMES 4			// messages on screen
+#define	NUM_CON_NOTIFY 64		// recent lines remembered, to find that many of each kind
+
+// where messages at the bottom go, on the 480 high screen
+#define	NOTIFY_BOTTOM			376		// above the status bar and the item picked up
+#define	NOTIFY_BOTTOM_NO_HUD	472
+#define	NOTIFY_BOTTOM_TOP		264		// clear of the crosshair, whatever the text size
 
 #define		CON_TEXTSIZE	32768
 typedef struct {
@@ -48,8 +54,9 @@ typedef struct {
 
 	int		vislines;		// in scanlines
 
-	int		times[NUM_CON_TIMES];	// cls.realtime time the line was generated
+	int		times[NUM_CON_NOTIFY];	// cls.realtime time the line was generated
 								// for transparent notify lines
+	qboolean	chat[NUM_CON_NOTIFY];	// the line is something a player said
 	vec4_t	color;
 } console_t;
 
@@ -59,7 +66,12 @@ cvar_t		*con_conspeed;
 cvar_t		*con_autoclear;
 cvar_t		*con_notifytime;
 static cvar_t	*con_scale;
+static cvar_t	*con_chatPosition;	// 0: at the top, 1: at the bottom, 2: hidden
+static cvar_t	*con_killPosition;	// the same for kills, and everything else that is not chat
+static qboolean	con_printingChat;
 static cvar_t	*con_autoKeyboard;	// the on-screen keyboard comes up with the console
+#define AUTO_KEYBOARD_MS	200		// after it has been open this long
+static int		con_keyboardTime;	// when to bring it up, 0 if it isn't on its way
 static float	con_textSize = 1.0f;	// con_scale as it applies, set every frame
 
 #define	DEFAULT_CONSOLE_WIDTH	78
@@ -86,9 +98,10 @@ void Con_ToggleConsole_f (void) {
 	Key_SetCatcher( Key_GetCatcher( ) ^ KEYCATCH_CONSOLE );
 
 	// "nx_osk" is 0 while a real keyboard is being used
+	con_keyboardTime = 0;
 	if ( con_autoKeyboard->integer && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
 		&& Cvar_VariableIntegerValue( "nx_osk" ) ) {
-		Cbuf_AddText( "showosk\n" );
+		con_keyboardTime = cls.realtime + AUTO_KEYBOARD_MS;
 	}
 }
 
@@ -273,9 +286,21 @@ Con_ClearNotify
 void Con_ClearNotify( void ) {
 	int		i;
 	
-	for ( i = 0 ; i < NUM_CON_TIMES ; i++ ) {
+	for ( i = 0 ; i < NUM_CON_NOTIFY ; i++ ) {
 		con.times[i] = 0;
+		con.chat[i] = qfalse;
 	}
+}
+
+/*
+================
+Con_SetChat
+
+Whether what is printed next is something a player said
+================
+*/
+void Con_SetChat( qboolean chat ) {
+	con_printingChat = chat;
 }
 
 						
@@ -397,6 +422,8 @@ void Con_Init (void) {
 	con_conspeed = Cvar_Get ("scr_conspeed", "3", CVAR_ARCHIVE);
 	con_autoclear = Cvar_Get("con_autoclear", "1", CVAR_ARCHIVE);
 	con_scale = Cvar_Get("con_scale", "1", CVAR_ARCHIVE);
+	con_chatPosition = Cvar_Get("con_chatPosition", "0", CVAR_ARCHIVE);
+	con_killPosition = Cvar_Get("con_killPosition", "0", CVAR_ARCHIVE);
 	con_autoKeyboard = Cvar_Get("con_autoKeyboard", "0", CVAR_ARCHIVE);
 
 	Field_Clear( &g_consoleField );
@@ -448,15 +475,17 @@ void Con_Linefeed (qboolean skipnotify)
 	if (con.current >= 0)
 	{
     if (skipnotify)
-		  con.times[con.current % NUM_CON_TIMES] = 0;
+		  con.times[con.current % NUM_CON_NOTIFY] = 0;
     else
-		  con.times[con.current % NUM_CON_TIMES] = cls.realtime;
+		  con.times[con.current % NUM_CON_NOTIFY] = cls.realtime;
 	}
 
 	con.x = 0;
 	if (con.display == con.current)
 		con.display++;
 	con.current++;
+	con.times[con.current % NUM_CON_NOTIFY] = 0;
+	con.chat[con.current % NUM_CON_NOTIFY] = qfalse;
 	for(i=0; i<con.linewidth; i++)
 		con.text[(con.current%con.totallines)*con.linewidth+i] = (ColorIndex(COLOR_WHITE)<<8) | ' ';
 }
@@ -535,6 +564,7 @@ void CL_ConsolePrint( char *txt ) {
 		default:	// display character and advance
 			y = con.current % con.totallines;
 			con.text[y*con.linewidth+con.x] = (color << 8) | c;
+			con.chat[con.current % NUM_CON_NOTIFY] = con_printingChat;
 			con.x++;
 			if(con.x >= con.linewidth)
 				Con_Linefeed(skipnotify);
@@ -547,14 +577,14 @@ void CL_ConsolePrint( char *txt ) {
 	if (con.current >= 0) {
 		// NERVE - SMF
 		if ( skipnotify ) {
-			prev = con.current % NUM_CON_TIMES - 1;
+			prev = con.current % NUM_CON_NOTIFY - 1;
 			if ( prev < 0 )
-				prev = NUM_CON_TIMES - 1;
+				prev = NUM_CON_NOTIFY - 1;
 			con.times[prev] = 0;
 		}
 		else
 		// -NERVE - SMF
-			con.times[con.current % NUM_CON_TIMES] = cls.realtime;
+			con.times[con.current % NUM_CON_NOTIFY] = cls.realtime;
 	}
 }
 
@@ -596,39 +626,76 @@ void Con_DrawInput (void) {
 
 /*
 ================
-Con_DrawNotify
+Con_NotifyPosition
 
-Draws the last few lines of output transparently over the game top
+Urban Terror has its own chat and kill messages, and is left as it is
 ================
 */
-void Con_DrawNotify (void)
-{
-	int		x, v;
-	short	*text;
-	int		i;
-	int		time;
-	int		skip;
+enum { NOTIFY_AT_TOP, NOTIFY_AT_BOTTOM, NOTIFY_HIDDEN };
+
+static int Con_NotifyPosition( const cvar_t *position ) {
+	if ( !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" ) ) {
+		return NOTIFY_AT_TOP;
+	}
+	return Com_Clamp( NOTIFY_AT_TOP, NOTIFY_HIDDEN, position->integer );
+}
+
+/*
+================
+Con_FindNotify
+
+Finds the lines still to be shown, oldest first, and returns how many. When chat
+and kills are apart, only the last few of one kind: the other can't push them out
+================
+*/
+static int Con_FindNotify( int lines[NUM_CON_TIMES], int max, qboolean apart, qboolean chat, qboolean bottom ) {
+	const int	range = apart ? NUM_CON_NOTIFY : NUM_CON_TIMES;
+	int			found[NUM_CON_TIMES];
+	int			i, line, time, seen, count;
+
+	seen = count = 0;
+	line = con.current;
+	if ( bottom && con.x == 0 ) {
+		line--;		// nothing on it yet, and it would leave a gap underneath
+	}
+	for ( i = 0; i < range && line >= 0 && seen < max; i++, line-- ) {
+		if ( apart && con.chat[line % NUM_CON_NOTIFY] != chat ) {
+			continue;
+		}
+		seen++;
+		time = con.times[line % NUM_CON_NOTIFY];
+		if ( time == 0 || cls.realtime - time > con_notifytime->value * 1000 ) {
+			continue;
+		}
+		found[count++] = line;
+	}
+	for ( i = 0; i < count; i++ ) {
+		lines[i] = found[count - 1 - i];
+	}
+	return count;
+}
+
+/*
+================
+Con_DrawNotifyLines
+
+Returns where the next line would go
+================
+*/
+static int Con_DrawNotifyLines( const int *lines, int count, int y ) {
+	int		i, x;
 	int		currentColor;
+	short	*text;
+
+	if ( cl.snap.ps.pm_type != PM_INTERMISSION && Key_GetCatcher( ) & (KEYCATCH_UI | KEYCATCH_CGAME) ) {
+		return y;
+	}
 
 	currentColor = 7;
 	re.SetColor( g_color_table[currentColor] );
 
-	v = 0;
-	for (i= con.current-NUM_CON_TIMES+1 ; i<=con.current ; i++)
-	{
-		if (i < 0)
-			continue;
-		time = con.times[i % NUM_CON_TIMES];
-		if (time == 0)
-			continue;
-		time = cls.realtime - time;
-		if (time > con_notifytime->value*1000)
-			continue;
-		text = con.text + (i % con.totallines)*con.linewidth;
-
-		if (cl.snap.ps.pm_type != PM_INTERMISSION && Key_GetCatcher( ) & (KEYCATCH_UI | KEYCATCH_CGAME) ) {
-			continue;
-		}
+	for ( i = 0; i < count; i++, y += Con_CharHeight() ) {
+		text = con.text + (lines[i] % con.totallines)*con.linewidth;
 
 		for (x = 0 ; x < con.linewidth ; x++) {
 			if ( ( text[x] & 0xff ) == ' ' ) {
@@ -638,27 +705,84 @@ void Con_DrawNotify (void)
 				currentColor = ColorIndexForNumber( text[x]>>8 );
 				re.SetColor( g_color_table[currentColor] );
 			}
-			SCR_DrawSmallChar( cl_conXOffset->integer + con.xadjust + (x+1)*Con_CharWidth(), v, text[x] & 0xff );
+			SCR_DrawSmallChar( cl_conXOffset->integer + con.xadjust + (x+1)*Con_CharWidth(), y, text[x] & 0xff );
 		}
-
-		v += Con_CharHeight();
 	}
 
 	re.SetColor( NULL );
+	return y;
+}
 
-	if (Key_GetCatcher( ) & (KEYCATCH_UI | KEYCATCH_CGAME) ) {
-		return;
+/*
+================
+Con_DrawNotifyAt
+
+Draws one kind of message, or both when they are together, down from the top or
+up from the bottom. Returns where the chat line goes, which is below them
+================
+*/
+static int Con_DrawNotifyAt( int position, qboolean apart, qboolean chat, float chatLine ) {
+	int		lines[NUM_CON_TIMES] = { 0 };
+	int		v, max;
+	float	bottom;
+
+	if ( position == NOTIFY_HIDDEN ) {
+		return 0;
+	}
+	if ( position == NOTIFY_AT_TOP ) {
+		max = Con_FindNotify( lines, NUM_CON_TIMES, apart, chat, qfalse );
+		v = Con_DrawNotifyLines( lines, max, 0 );
+		// the messages are placed in screen pixels
+		return MAX( (int)( v / con_textSize ), v * SCREEN_HEIGHT / cls.glconfig.vidHeight );
+	}
+
+	bottom = cl.snap.ps.pm_type == PM_INTERMISSION ? NOTIFY_BOTTOM_NO_HUD : NOTIFY_BOTTOM;
+	bottom -= chatLine;
+	max = ( bottom - NOTIFY_BOTTOM_TOP ) * cls.glconfig.vidHeight / SCREEN_HEIGHT / Con_CharHeight();
+	max = Com_Clamp( 1, NUM_CON_TIMES, max );
+	max = Con_FindNotify( lines, max, apart, chat, qtrue );
+	Con_DrawNotifyLines( lines, max,
+		bottom * cls.glconfig.vidHeight / SCREEN_HEIGHT - max * Con_CharHeight() );
+	return bottom;
+}
+
+/*
+================
+Con_DrawNotify
+
+Draws the last few lines of output transparently over the game, at the top or
+bottom as con_chatPosition and con_killPosition say
+================
+*/
+void Con_DrawNotify (void)
+{
+	const int		chatPosition = Con_NotifyPosition( con_chatPosition );
+	const int		killPosition = Con_NotifyPosition( con_killPosition );
+	const qboolean	apart = chatPosition != killPosition;
+	const qboolean	typing = ( Key_GetCatcher( ) & KEYCATCH_MESSAGE )
+		&& !( Key_GetCatcher( ) & ( KEYCATCH_UI | KEYCATCH_CGAME ) );
+	int		v = 0, skip;
+	float	stretch;
+
+	// The chat line is big already. It only gets taller once the console's
+	// text is, and stays as wide, so as much still fits
+	stretch = MAX( 1.0f, Con_CharHeight() * (float)SCREEN_HEIGHT
+		/ ( cls.glconfig.vidHeight * BIGCHAR_HEIGHT ) );
+
+	if ( apart ) {
+		v = Con_DrawNotifyAt( killPosition, qtrue, qfalse, 0 );
+	}
+	// with chat hidden the line is still at the top, below any kills there
+	if ( chatPosition != NOTIFY_HIDDEN ) {
+		v = Con_DrawNotifyAt( chatPosition, apart, qtrue, typing ? BIGCHAR_HEIGHT * stretch : 0 );
+	} else if ( killPosition != NOTIFY_AT_TOP ) {
+		v = 0;
 	}
 
 	// draw the chat line
-	if ( Key_GetCatcher( ) & KEYCATCH_MESSAGE )
+	if ( typing )
 	{
-		// The chat line is big already. It only gets taller once the console's
-		// text is, and stays as wide, so as much still fits
-		scr_charStretch = MAX( 1.0f, Con_CharHeight() * (float)SCREEN_HEIGHT
-			/ ( cls.glconfig.vidHeight * BIGCHAR_HEIGHT ) );
-		// below the messages, which are placed in screen pixels
-		v = MAX( (int)( v / con_textSize ), v * SCREEN_HEIGHT / cls.glconfig.vidHeight );
+		scr_charStretch = stretch;
 
 		if (chat_team)
 		{
@@ -829,6 +953,13 @@ Scroll it up or down
 ==================
 */
 void Con_RunConsole (void) {
+	if ( con_keyboardTime && cls.realtime >= con_keyboardTime ) {
+		con_keyboardTime = 0;
+		if ( ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && Cvar_VariableIntegerValue( "nx_osk" ) ) {
+			Cbuf_AddText( "showosk\n" );
+		}
+	}
+
 	// decide on the destination height of the console
 	if ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
 		con.finalFrac = 0.5;		// half screen

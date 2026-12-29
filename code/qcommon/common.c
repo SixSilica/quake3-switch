@@ -2578,6 +2578,8 @@ void Com_GameRestart(int checksumFeed, qboolean disconnect)
 		Com_BaseGameNetwork();
 		// whether it has the controller layout is up to each game's config
 		Cvar_Set("nx_padbinds", "0");
+		if(Cvar_VariableIntegerValue("nx_padbinds_urt"))
+			Cvar_Set("nx_padbinds_urt", "0");
 #endif
 		Com_ExecuteCfg();
 

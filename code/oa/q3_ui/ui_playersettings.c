@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define ID_BACK			14
 #define ID_MODEL		15
 #define ID_HEADS		16
+#define ID_RAILGUN		17
 
 #define MAX_NAMELENGTH	20
 
@@ -66,6 +67,7 @@ typedef struct {
 	menubitmap_s		back;
 	menubitmap_s		model;
 	menutext_s			heads;
+	menutext_s			railgun;
 	menubitmap_s		item_null;
 
 	qhandle_t			fxBasePic;
@@ -331,6 +333,32 @@ static sfxHandle_t PlayerSettings_MenuKey( int key ) {
 }
 
 
+// the colors can be changed on the Railgun page as well
+static void PlayerSettings_ReadColors( void ) {
+	int		c;
+
+	c = trap_Cvar_VariableValue( "color1" ) - 1;
+	if( c < 0 || c > 6 ) {
+		c = 6;
+	}
+	s_playersettings.effects.curvalue = gamecodetoui[c];
+
+	c = trap_Cvar_VariableValue( "color2" ) - 1;
+	if( c < 0 || c > 6 ) {
+		c = 6;
+	}
+	s_playersettings.effects2.curvalue = gamecodetoui[c];
+}
+
+static void PlayerSettings_Draw( void ) {
+	// back from another page
+	if( uis.firstdraw ) {
+		PlayerSettings_ReadColors();
+	}
+	Menu_Draw( &s_playersettings.menu );
+}
+
+
 /*
 =================
 PlayerSettings_SetMenuItems
@@ -395,6 +423,11 @@ static void PlayerSettings_MenuEvent( void* ptr, int event ) {
 		UI_PlayerModelMenu();
 		break;
 
+	case ID_RAILGUN:
+		PlayerSettings_SaveChanges();
+		UI_RailgunMenu();
+		break;
+
 	case ID_HEADS:
 		PlayerSettings_SaveChanges();
 		UI_PlayerHeadMenu();
@@ -431,6 +464,7 @@ static void PlayerSettings_MenuInit( void ) {
 
 	s_playersettings.menu.key        = PlayerSettings_MenuKey;
 	s_playersettings.menu.wrapAround = qtrue;
+	s_playersettings.menu.draw       = PlayerSettings_Draw;
 	s_playersettings.menu.fullscreen = qtrue;
 
 	s_playersettings.banner.generic.type  = MTYPE_BTEXT;
@@ -456,7 +490,7 @@ static void PlayerSettings_MenuInit( void ) {
 	s_playersettings.framer.width         = 256;
 	s_playersettings.framer.height        = 334;
 
-	y = 144;
+	y = 110;
 	s_playersettings.name.generic.type			= MTYPE_FIELD;
 	s_playersettings.name.generic.flags			= QMF_NODEFAULTINIT;
 	s_playersettings.name.generic.ownerdraw		= PlayerSettings_DrawName;
@@ -506,7 +540,7 @@ static void PlayerSettings_MenuInit( void ) {
 	s_playersettings.effects2.generic.left		= 192 - 8;
 	s_playersettings.effects2.generic.top		= y - 8;
 	s_playersettings.effects2.generic.right		= 192 + 200;
-	s_playersettings.effects2.generic.bottom		= y + 2* PROP_HEIGHT;
+	s_playersettings.effects2.generic.bottom		= y + PROP_HEIGHT;
 	s_playersettings.effects2.numitems			= 7;
 
 	s_playersettings.model.generic.type			= MTYPE_BITMAP;
@@ -529,6 +563,16 @@ static void PlayerSettings_MenuInit( void ) {
 	s_playersettings.heads.string				= "HEADS";
 	s_playersettings.heads.color				= color_red;
 	s_playersettings.heads.style				= UI_CENTER|UI_SMALLFONT;
+
+	s_playersettings.railgun.generic.type		= MTYPE_PTEXT;
+	s_playersettings.railgun.generic.flags		= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
+	s_playersettings.railgun.generic.id			= ID_RAILGUN;
+	s_playersettings.railgun.generic.callback	= PlayerSettings_MenuEvent;
+	s_playersettings.railgun.generic.x			= 192;
+	s_playersettings.railgun.generic.y			= 358;
+	s_playersettings.railgun.string				= "RAILGUN";
+	s_playersettings.railgun.color				= color_red;
+	s_playersettings.railgun.style				= UI_LEFT|UI_SMALLFONT;
 
 	s_playersettings.player.generic.type		= MTYPE_BITMAP;
 	s_playersettings.player.generic.flags		= QMF_INACTIVE;
@@ -564,6 +608,7 @@ static void PlayerSettings_MenuInit( void ) {
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.handicap );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.effects );
         Menu_AddItem( &s_playersettings.menu, &s_playersettings.effects2 );
+	Menu_AddItem( &s_playersettings.menu, &s_playersettings.railgun );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.heads );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.model );
 	Menu_AddItem( &s_playersettings.menu, &s_playersettings.back );

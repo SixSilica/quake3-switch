@@ -40,6 +40,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define	PROGRAM_STACK_SIZE	0x10000
 #define	PROGRAM_STACK_MASK	(PROGRAM_STACK_SIZE-1)
 
+// Some mods use more stack than is set aside in them. The interpreter never
+// noticed, but compiled code stops with an error at the end of it, so there is
+// always at least this much more (as in Quake3e), and up to the second if a
+// module's memory has it to spare
+#define	PROGRAM_STACK_EXTRA		(32*1024)
+#define	PROGRAM_STACK_EXTRA_MAX	(128*1024)
+
 typedef enum {
 	OP_UNDEF, 
 

@@ -1675,6 +1675,7 @@ $(B)/$(AUTOUPDATER_BIN): $(Q3AUTOUPDATEROBJ)
 Q3OBJ = \
   $(B)/client/cl_cgame.o \
   $(B)/client/cl_cin.o \
+  $(B)/client/cl_commandwheel.o \
   $(B)/client/cl_console.o \
   $(B)/client/cl_input.o \
   $(B)/client/cl_keys.o \
@@ -2618,6 +2619,7 @@ Q3UIOBJ_ = \
   $(B)/$(BASEGAME)/ui/ui_servers2.o \
   $(B)/$(BASEGAME)/ui/ui_serveroptions.o \
   $(B)/$(BASEGAME)/ui/ui_qr.o \
+  $(B)/$(BASEGAME)/ui/ui_railgun.o \
   $(B)/$(BASEGAME)/ui/ui_setup.o \
   $(B)/$(BASEGAME)/ui/ui_sound.o \
   $(B)/$(BASEGAME)/ui/ui_sparena.o \
@@ -2659,7 +2661,7 @@ OAUIFILES = \
   ui_cinematics ui_confirm ui_connect ui_controls2 ui_credits ui_demo2 \
   ui_display ui_firstconnect ui_gameinfo ui_ingame ui_loadconfig ui_menu \
   ui_maps ui_mfield ui_mods ui_network ui_options ui_password ui_playermodel \
-  ui_players ui_playersettings ui_preferences ui_qmenu ui_qr \
+  ui_players ui_playersettings ui_preferences ui_qmenu ui_qr ui_railgun \
   ui_removebots ui_saveconfig ui_serverinfo ui_serveroptions ui_servers2 \
   ui_setup ui_sound ui_sparena ui_specifyserver ui_splevel ui_splitscreen ui_sppostgame \
   ui_spreset ui_spskill ui_startserver ui_team ui_teamorders ui_video \
@@ -2676,6 +2678,7 @@ endef
 
 $(B)/baseoa/ui/ui_maps.asm: $(Q3UIDIR)/ui_maps.c
 $(B)/baseoa/ui/ui_splitscreen.asm: $(Q3UIDIR)/ui_splitscreen.c
+$(B)/baseoa/ui/ui_railgun.asm: $(Q3UIDIR)/ui_railgun.c
 
 $(B)/baseoa/ui/%.asm: $(OADIR)/q3_ui/%.c $(Q3LCC)
 	$(DO_OA_UI_Q3LCC)

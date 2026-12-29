@@ -514,7 +514,7 @@ they came to thousands of pieces a frame for each player
 
 typedef enum {
 	CIRCLE_WHEEL,	// the band the weapons are on
-	CIRCLE_DISC,
+	CIRCLE_DISC,	// (and the middle of the command wheel)
 	CIRCLE_RING		// around the weapon in hand
 } circle_t;
 
@@ -674,7 +674,7 @@ static void SCR_DrawTurnDots( void ) {
 	x = Com_Clamp( -1.0f, 1.0f, cl_pointerX );
 	y = Com_Clamp( -1.0f, 1.0f, cl_pointerY );
 	r = sqrt( x * x + y * y );
-	if ( r < 0.02f || CL_WeaponWheelOpen() ) {
+	if ( r < 0.02f || CL_WheelOpen() ) {
 		return;
 	}
 
@@ -843,6 +843,80 @@ static void SCR_DrawWeaponWheel( void ) {
 
 /*
 =================
+SCR_DrawCommandWheel
+
+Shown while +commandwheel is held: what there is to say, in words around the
+middle of the screen, each growing outwards from where the stick picks it
+=================
+*/
+static void SCR_DrawCommandWheel( void ) {
+	const vec4_t	back = { 0.0f, 0.0f, 0.0f, 0.55f };
+	const vec4_t	box = { 0.1f, 0.1f, 0.1f, 0.75f };
+	const vec4_t	picked = { 1.0f, 0.75f, 0.1f, 0.9f };
+	const vec4_t	white = { 1.0f, 1.0f, 1.0f, 1.0f };
+	const vec4_t	grey = { 0.7f, 0.7f, 0.7f, 1.0f };
+	const vec4_t	black = { 0.0f, 0.0f, 0.0f, 1.0f };
+	const char		*labels[WHEEL_SLOTS], *title;
+	const float		unit = cls.glconfig.vidHeight / 720.0f;
+	const float		midX = cls.glconfig.vidWidth * 0.5f;
+	const float		midY = cls.glconfig.vidHeight * 0.5f;
+	const float		letter = 15.0f * unit, boxH = 34.0f * unit, pad = 10.0f * unit;
+	float			x, y, w;
+	int				i, count, page, choice;
+	qboolean		opens;
+
+	if ( !CL_CommandWheelOpen( &page, &choice ) ) {
+		return;
+	}
+	count = CL_CommandWheelSlots( page, labels, &title );
+
+	SCR_DrawCircle( CIRCLE_DISC, midX, midY, 130.0f * unit, back );
+
+	for ( i = 0; i < count; i++ ) {
+		const float	angle = i * 2.0f * M_PI / count;
+		const float	side = sin( angle );
+		char		text[32];
+
+		Q_strncpyz( text, labels[i], sizeof( text ) );
+		w = strlen( text ) * letter + pad * 2.0f;
+		y = midY - cos( angle ) * 200.0f * unit;
+		if ( side > 0.1f ) {
+			x = midX + side * 190.0f * unit;
+		} else if ( side < -0.1f ) {
+			x = midX + side * 190.0f * unit - w;
+		} else {
+			x = midX - w * 0.5f;
+		}
+
+		re.SetColor( i == choice ? picked : box );
+		re.DrawStretchPic( x, y - boxH * 0.5f, w, boxH, 0, 0, 0, 0, cls.whiteShader );
+		if ( i == choice ) {
+			SCR_DrawToastString( text, x + pad, y - letter * 0.5f, letter, letter, black );
+		} else {
+			SCR_DrawWheelText( text, x + w * 0.5f, y - letter * 0.5f, letter, white );
+		}
+	}
+
+	// where the gyro has moved to
+	if ( CL_WeaponWheelCursor( &x, &y ) ) {
+		SCR_DrawCircle( CIRCLE_DISC, midX + x * 120.0f * unit, midY + y * 120.0f * unit, 7.0f * unit, white );
+	}
+
+	// what the trigger does. A page has to be opened first, and a command is also
+	// sent by letting go of the button
+	opens = choice >= 0 && CL_CommandWheelOpens( page, choice ) >= 0;
+	SCR_DrawWheelText( title, midX, midY - 20.0f * unit, 14.0f * unit, white );
+	if ( opens ) {
+		SCR_DrawWheelText( page && !CL_CommandWheelOpens( page, choice ) ? "fire to go back" : "fire to open", midX, midY + 8.0f * unit, 12.0f * unit, grey );
+	} else if ( choice >= 0 ) {
+		SCR_DrawWheelText( CL_CommandWheelCommand( page, choice ) ? "fire to send" : "fire to close",
+			midX, midY + 8.0f * unit, 12.0f * unit, grey );
+	}
+	re.SetColor( NULL );
+}
+
+/*
+=================
 SCR_DrawMotionInfo
 
 What the gyro connection is losing, while testing it (in_gyromouse_info)
@@ -994,6 +1068,7 @@ void SCR_DrawPlayerOverlays( void ) {
 	SCR_DrawAimAssistInfo();
 	SCR_DrawMotionInfo();
 	SCR_DrawWeaponWheel();
+	SCR_DrawCommandWheel();
 }
 
 /*

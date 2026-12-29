@@ -11,9 +11,10 @@ Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
 1. On your SD card, create the folder `sd:/switch/quake3`.
 2. Extract `ioquake3nx.zip` into that folder.
-3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. If you have Team Arena and/or OpenArena, copy `missionpack` and `baseoa` alongside it (and `q3ut4` for [Urban Terror](#urban-terror)).
-4. If you have issues, delete `q3config.cfg` (back up its `g_sp*` lines first to keep single-player progress).
-5. Launch it from the Homebrew Menu or from a forwarder.
+3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. For Team Arena, OpenArena or [Urban Terror](#urban-terror), also copy `missionpack`, `baseoa` or `q3ut4`.
+4. Launch it from the Homebrew Menu or from a forwarder.
+
+If you have issues, delete `q3config.cfg` (back up its `g_sp*` lines first to keep your single-player progress).
 
 ```
 sd:/switch/quake3/
@@ -40,6 +41,8 @@ sd:/switch/quake3/
 - **Aim assist:** Call of Duty style. Off by default; toggle with right Joy-Con `SR`. Disabled while gyro aiming is on. Server-enforced limits.
 - **180° turn:** Spins you around smoothly (right stick click).
 - **Weapon wheel:** Hold `D-pad up`, or tap the screen to show the weapon bar. Includes mod weapons.
+- **Command wheel:** Hold `D-pad down` for orders in team games, or the radio in Urban Terror. You can also make your own.
+- **SHIFT:** Hold `A` to give the D-pad (and optionally A/B/X/Y) a second set of binds.
 - **Menu navigation:** More intuitive, with touchscreen support.
 - **Joy-Con pointer:** Move the menu cursor like a Wii Remote. Toggle with `R` in menus.
 - **Controller improvements:** Joy-Con SL/SR binds, rumble, straighter walking (stops you from drifting off ledges).
@@ -47,10 +50,10 @@ sd:/switch/quake3/
 - **Head models:** Pick any model's head in Setup > Player > Heads.
 - **Custom maps:** Browse, install and manage maps in game. See [Custom maps](#custom-maps).
 - **Custom music and sounds:** Play your own WAV, OGG, Opus, MP3 and FLAC files.
-- **Chat scale:** Larger console and message text.
+- **Chat and kill feed:** Make the text larger, and show each at the top or bottom of the screen, or hide it.
 - Crash fixes and upstream ioquake3 fixes.
 
-Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between the three games; binds are per game. In mods with their own menus, press `−` in a menu for the Switch settings.
+Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, pointer, aim assist, rumble and touch settings are shared between Quake 3, Team Arena and OpenArena; binds are per game. In mods with their own menus, press `−` in a menu to open the Switch settings.
 
 ## Default controls (in game)
 
@@ -64,7 +67,9 @@ Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, 
 | Next weapon | `D-pad right`, `Right SL` |
 | Previous weapon | `D-pad left`, `Left SR` |
 | Zoom (hold) | `Left stick click` |
-| Weapon wheel (hold) | `D-pad up`, pick with the `Right stick` |
+| Weapon wheel (hold) | `D-pad up`: point with the `Right stick`, then press `ZR` or let go |
+| Command wheel (hold) | `D-pad down`: works the same way |
+| SHIFT (hold) | `A` |
 | 180° turn | `Right stick click` |
 | Use held item | `X` |
 | Gesture / taunt | `Y` |
@@ -74,9 +79,27 @@ Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, 
 | Toggle gyro aiming | `R` |
 | Toggle aim assist | `Right SR` |
 | Open console | `−` + `Y` (`Y` closes it) |
-| Unbound | `A`, `D-pad down`, `Left SL` |
+| Unbound | `Left SL` |
 
-Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds force` to re-bind any controller keys you have unbound.
+Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds force` to restore the default bind on any controller button that has none.
+
+To set a second bind, choose the action in Controls, then hold SHIFT and press the button.
+
+### Urban Terror
+
+Copy the whole `q3ut4` folder from the full Urban Terror download, then load it from Mods. It needs more memory than album mode allows, so launch the game from a forwarder.
+
+These controls are different:
+
+| Action | Buttons |
+|---|---|
+| Reload | `Y` |
+| Interact / pick up | `X` |
+| Sprint | `Left stick click` |
+| Bandage | `A` + `D-pad up` |
+| Weapon mode | `A` + `D-pad right` |
+| Gear menu | `A` + `D-pad down` |
+| Laser on/off | `A` + `D-pad left` |
 
 ## Menu and console controls
 
@@ -85,7 +108,7 @@ Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds f
 | D-pad | Navigate | Left/right move the cursor, up/down go through earlier commands |
 | `A` | Enter | Enter |
 | `B` | Back | Space |
-| `X` | Backspace in text boxes, unbind a key, server options, otherwise center pointer cursor | Backspace |
+| `X` | Backspace in text boxes, unbind a key, server options; otherwise, center the pointer | Backspace |
 | `Y` | Open console | Close console |
 | `L` | On-screen keyboard | On-screen keyboard |
 | `R` | Toggle Joy-Con pointer | |
@@ -98,7 +121,7 @@ Side buttons are `AUX13` to `AUX16`: left SL/SR, right SL/SR. Run `nx_padbinds f
 - **Gyro:** Toggle with `R` in a match. If twisting your wrist moves the aim, try `in_joycon_aim_angle 20` or `-20`.
 - **Wii-style turning:** On by default with gyro. The closer you point to the screen edge, the faster you turn. Sensitivity, speed and dead zone each have yaw and pitch sliders, with presets. `B` re-centers.
 - **Wii-style aiming:** Off by default. Point at the screen to shoot in that direction.
-- **Weapon wheel:** The gyro can pick weapons too (on by default).
+- **Wheels:** The gyro can point on the weapon and command wheels too, while gyro aiming is on.
 - **Motion binds:** Twist or flick a detached Joy-Con.
 - **Touchscreen:** Tap menu items. In a match, tap to show the weapon bar, then tap a weapon. If taps land to one side, set `in_touchBias 0`.
 - **Pointer:** Point with the right Joy-Con detached, or a Pro Controller. Toggle with `R` in menus, click with `ZR`.
@@ -122,7 +145,7 @@ In Quake 3 and OpenArena, open the server setup screen and choose **Get Maps**.
 - **Upload Map:** Send any map `.zip` or `.pk3` to the Switch.
 - **Installed Maps:** View, share or delete your custom maps.
 
-Sending and sharing files needs the phone or PC on the same network as the Switch. LvL maps are made for Quake 3, so some may show missing textures in OpenArena.
+Sending and sharing files needs the phone or PC on the same network as the Switch. LvL maps are made for Quake 3, so some may have missing textures in OpenArena.
 
 ## Custom music and sounds
 
@@ -138,6 +161,8 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `toggleaimassist` | `AUX16` (right `SR`) | Toggles aim assist |
 | `turn180` | Right stick click | Spins you around 180° |
 | `+weaponwheel` | `D-pad up` | Holds the weapon wheel open |
+| `+commandwheel` | `D-pad down` | Holds the command wheel open |
+| `+padshift [command]` | `A` | SHIFT while held; the command runs when it is only tapped |
 | `weaplast` | | Switches to your last weapon |
 | `togglegyro` | `R` | Toggles gyro aiming |
 | `+gyroaim` | | Gyro aiming while held |
@@ -149,7 +174,7 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `nx_profile use <player> <name>` | | Loads a profile for a player (1 to 4) |
 | `nx_profile save <player> <name>` | | Saves a player's settings as a profile |
 | `nx_profile delete <name>` | | Deletes a profile |
-| `nx_padbinds force` | | Re-binds controller keys you have unbound |
+| `nx_padbinds force` | | Restores the default bind on controller buttons that have none |
 | `nx_settings` | `−` (in mod menus) | Opens the Switch settings for mods with their own menus |
 | `copytoclipboard <text>` | | Copies text for the game's "paste" button |
 | `rumbletest [damage]` | | Plays the damage rumble, for example `rumbletest 50` |
@@ -173,6 +198,7 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `j_pitch` / `j_yaw` | `0.005` / `-0.0065` | Right stick pitch / yaw sensitivity |
 | `joy_threshold` | `0.15` | Stick dead zone |
 | `j_zoomScale` | `0.5` | Right stick look speed while zoomed (`1` = no change) |
+| `in_padshift_dpad` / `_face` | `1` / `0` | `1` gives the D-pad / A/B/X/Y second binds while SHIFT is held |
 | `in_joystickSnap` | `15` | Left stick snap-to-straight in degrees (`0` = off) |
 | `in_rumble` | `1` | Damage rumble strength, 0 to 1 |
 | `in_rumble_fire` | `0.5` | Weapon fire rumble strength, 0 to 1 |
@@ -188,7 +214,7 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_gyromouse_turnsens_yaw` / `_pitch` | `0.8` | Turning sensitivity |
 | `in_gyromouse_turnspeed_yaw` / `_pitch` | `260` | Turn speed at the edge, degrees per second |
 | `in_gyromouse_zoomscale` | `0.78` | Turn speed while zoomed (`1` = no change) |
-| `in_gyromouse_wheel` | `1` | Pick weapons in the wheel with the gyro |
+| `in_gyromouse_wheel` | `1` | Point on the wheels with the gyro, while gyro aiming is on |
 | `in_gyromouse_preset` | `0` | Preset shown in the menu: `0` gyro turn, `1` wii turn, `2` saved, `3` custom |
 | `in_gyromouse_saved` | `80 80 260 260 26 26 78` | Saved preset: yaw/pitch sens, speed and dead zone, then zoom turn speed |
 | `in_gyromouse_custom` | | Custom preset, same order |
@@ -200,7 +226,7 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_gyromouse_info` | `0` | `1` shows connection and center info |
 | `in_gyromouse_debug` | `0` | `1` prints gyro readings |
 | `in_joycon_aim_angle` | `0` | Tilts the Joy-Con laser, degrees (-45 to 45) |
-| `in_twist_left` / `_right` | `0` | `1` = twist turn on that Joy-Con |
+| `in_twist_left` / `_right` | `0` | `1` turns on twist turning for that Joy-Con |
 | `in_twist_speed` | `196` | Twist turn speed, degrees per second |
 | `in_twist_sens_left` / `_right` | `1` | Twist sensitivity (0.7 to 2) |
 | `in_twist_offset_left` / `_right` | `15` | Twist center offset for your resting wrist, degrees |
@@ -209,6 +235,10 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `in_flick_speed_left` / `_right` | `300` / `420` | Flick speed needed (lower = more sensitive) |
 | `con_autoKeyboard` | `0` | `1` opens the on-screen keyboard with the console |
 | `con_scale` | `1` | Console and message text size, 1 to 4 (not in Urban Terror) |
+| `con_chatPosition` / `con_killPosition` | `0` | Chat / kill feed: `0` top, `1` bottom, `2` hidden (not in Urban Terror) |
+| `cl_commandWheel1` to `cl_commandWheel9` | | Your own command wheel, as `label\|command` |
+| `cg_oldRail` | `1` | Railgun: `0` spiral, `1` plain beam |
+| `color1` / `color2` | `4` / `5` | Railgun beam / spiral color, 1 to 7 |
 | `s_userMusic` | `0` | `1` plays your own music |
 | `s_userSounds` | `0` | `1` uses your own sounds |
 | `cg_fov` | `90` | Field of view |
@@ -223,12 +253,8 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `cl_showTimes` | `0` | `1` shows the fps and where each frame's time goes |
 | `vm_cgame` / `vm_game` / `vm_ui` | `2` | `1` interprets the game code instead of compiling it |
 | `sv_allowDownload` | `1` | Sends missing maps to players who join you (not saved) |
-| `con_scale` | `1` | Console and message text size, 1 to 4 (not in Urban Terror) |
-| `s_userMusic` | `0` | `1` plays your own music |
-| `s_userSounds` | `0` | `1` uses your own sounds |
-| `cg_fov` | `90` | Field of view |
-| `cg_zoomfov` | `22.5` | Zoomed field of view (lower = more zoom) |
 | `in_touchBias` | `1` | Set to `0` if touch taps land off to one side |
+| `in_touchDebug` | `0` | `1` prints touch positions |
 | `in_pointer` | `0` | `1` turns the Joy-Con pointer on |
 | `in_pointer_yaw` / `in_pointer_pitch` | `10400` | Pointer speed (flip the sign to invert) |
 | `in_pointer_deadzone` | `0.01` | Ignores slow drift |
@@ -251,12 +277,11 @@ sets sv_aimAssistBubble 1
 sets sv_aimAssistStrength 0.5   // classic only
 sets sv_aimAssistAngle 15       // classic only
 sets sv_aimAssistRange 1550
-sets sv_turn180time -1          // optional: -1 disables turn180, 0 is instant, otherwise ms
 ```
 
 ## Joy-Con key codes
 
-Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that `PAD0_A` is the `B` button and `PAD0_X` is `Y` (and the other way round).
+Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that A/B and X/Y are swapped in the names: `PAD0_A` is the `B` button, and `PAD0_X` is `Y`.
 
 **Left Joy-Con**
 
@@ -268,7 +293,7 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that `PAD0_
 | `PAD0_LEFTSTICK_RIGHT` | Left stick right | `+moveright` |
 | `PAD0_LEFTSTICK_CLICK` | Left stick click | `+zoom` |
 | `PAD0_DPAD_UP` | D-pad up | `+weaponwheel` |
-| `PAD0_DPAD_DOWN` | D-pad down | Unbound (opens console) |
+| `PAD0_DPAD_DOWN` | D-pad down | `+commandwheel` |
 | `PAD0_DPAD_LEFT` | D-pad left | `weapprev` |
 | `PAD0_DPAD_RIGHT` | D-pad right | `weapnext` |
 | `PAD0_LEFTSHOULDER` | `L` | `+movedown` |
@@ -286,7 +311,7 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that `PAD0_
 | `PAD0_RIGHTSTICK_LEFT` | Right stick left | `+left` |
 | `PAD0_RIGHTSTICK_RIGHT` | Right stick right | `+right` |
 | `PAD0_RIGHTSTICK_CLICK` | Right stick click | `turn180` |
-| `PAD0_B` | `A` | Unbound |
+| `PAD0_B` | `A` | `+padshift` |
 | `PAD0_A` | `B` | `centerview; gyrorecenter` |
 | `PAD0_Y` | `X` | `+button2` (use item) |
 | `PAD0_X` | `Y` | `+button3` (gesture) |
@@ -295,6 +320,13 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that `PAD0_
 | `PAD0_START` | `+` | `togglemenu` |
 | `AUX15` | `SL` | `weapnext` |
 | `AUX16` | `SR` | `toggleaimassist` |
+
+**With SHIFT held** (unbound by default, except in Urban Terror)
+
+| Key code | Button |
+|---|---|
+| `PAD0_SHIFT_DPAD_UP` / `DOWN` / `LEFT` / `RIGHT` | D-pad |
+| `PAD0_SHIFT_B` / `A` / `Y` / `X` | `A` / `B` / `X` / `Y` |
 
 **Motion** (detached Joy-Cons only, unbound by default)
 

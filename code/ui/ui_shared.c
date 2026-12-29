@@ -3636,7 +3636,9 @@ static bind_t g_bindings[] =
 	{"gyrorecenter",		-1,				-1,		-1, -1},
 	{"centerview; gyrorecenter",	-1,		-1,		-1, -1},
 	{"+weaponwheel",		-1,				-1,		-1, -1},
-	{"weaplast",			-1,				-1,		-1, -1}
+	{"weaplast",			-1,				-1,		-1, -1},
+	{"+padshift",			-1,				-1,		-1, -1},
+	{"+commandwheel",		-1,				-1,		-1, -1}
 };
 
 
@@ -3811,7 +3813,7 @@ int BindingIDFromName(const char *name) {
 	return -1;
 }
 
-char g_nameBind1[32];
+char g_nameBind1[80];	// room for two
 char g_nameBind2[32];
 
 void BindingFromName(const char *cvar) {

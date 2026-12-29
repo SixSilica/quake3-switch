@@ -90,6 +90,9 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_JOYCON, NX_SLIDER, "Explosion Rumble %:",	"in_rumble_explosion",	100,	0, 100, 10,	NXF_RUMBLE, "explosion" },
 	{ PAGE_JOYCON, NX_SLIDER, "Hit Rumble %:",			"in_rumble_hit",		100,	0, 100, 10,	NXF_RUMBLE, "hit" },
 	{ PAGE_JOYCON, NX_TOGGLE, "Joy-Con Pointer:",		"in_pointer" },
+	{ PAGE_JOYCON, NX_BIND,	"Shift (Hold):",			"+padshift" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift D-Pad:",			"in_padshift_dpad", 0, 0, 0, 0, 0, "while SHIFT is held, the d-pad has its own binds" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift A/B/X/Y:",			"in_padshift_face", 0, 0, 0, 0, 0, "while SHIFT is held, A/B/X/Y have their own binds" },
 
 	{ PAGE_GYRO, NX_TOGGLE, "Gyro Aiming:",				"in_gyromouse" },
 	{ PAGE_GYRO, NX_BIND,	"Toggle Gyro Aim:",			"togglegyro" },
@@ -138,6 +141,7 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_LOOK, NX_SLIDER, "Zoom %:",					"cg_zoomfov",			1,		20, 300, 5,	NXF_ZOOM, NULL },
 	{ PAGE_LOOK, NX_SLIDER, "Field of View:",			"cg_fov",				1,		60, 130, 1,	NXF_FOV, NULL },
 
+	{ PAGE_SHOOT, NX_BIND,	"Command Wheel:",			"+commandwheel" },
 	{ PAGE_SHOOT, NX_BIND,	"Weapon Wheel:",			"+weaponwheel" },
 	{ PAGE_SHOOT, NX_BIND,	"Last Weapon:",				"weaplast" },
 
@@ -719,6 +723,103 @@ static void UI_NX_AddPick( menuDef_t *menu, float x, float y, float w, float h, 
 	Menu_UpdatePosition( menu );
 }
 
+// Spiral and the two colors, in a pop-up of our own
+static void UI_NX_AddRailMenu( void )
+{
+	static const char	*labels[] = { "Spiral:", "Beam Color:", "Spiral Color:" };
+	static const char	*cvars[] = { "cg_oldRail", "color1", "color2" };
+	static const char	*spiral[] = { "On", "Off" };
+	static const char	*colors[] = { "Red", "Yellow", "Green", "Cyan", "Blue", "Magenta", "White" };
+	static const int	codes[] = { 4, 6, 2, 3, 1, 5, 7 };
+	menuDef_t			*menu;
+	itemDef_t			*item;
+	multiDef_t			*multi;
+	int					i, n;
+
+	if ( Menus_FindByName( "nx_rail" ) )
+		return;
+	menu = UI_NX_Popup( "nx_rail", 170, 130, 300, 220 );
+	if ( !menu )
+		return;
+	// the game only makes this once a match starts
+	trap_Cvar_Create( "cg_oldRail", "1", CVAR_ARCHIVE );
+
+	UI_NX_Label( menu, 0, 14, 300, 22, "Railgun" );
+	for ( i = 0; i < ARRAY_LEN( cvars ); i++ ) {
+		item = UI_NX_Item( menu, ITEM_TYPE_MULTI, 20, 50 + i * 26, 260, 20, labels[i] );
+		if ( !item )
+			return;
+		item->cvar = String_Alloc( cvars[i] );
+		item->textalignment = ITEM_ALIGN_RIGHT;
+		item->textalignx = 135;
+		multi = item->typeData;
+		memset( multi, 0, sizeof( *multi ) );
+		multi->count = i ? ARRAY_LEN( colors ) : ARRAY_LEN( spiral );
+		for ( n = 0; n < multi->count; n++ ) {
+			multi->cvarList[n] = String_Alloc( i ? colors[n] : spiral[n] );
+			multi->cvarValue[n] = i ? codes[n] : n;
+		}
+	}
+	item = UI_NX_Label( menu, 0, 140, 300, 16, "Others see your colors" );
+	if ( item )
+		item->textscale = 0.2f;
+	UI_NX_Button( menu, 100, 175, 100, 24, "Back", "nxBack" );
+	Menu_PostParse( menu );
+}
+
+// is there nothing on the menu where a new row would go?
+static qboolean UI_NX_RowIsFree( menuDef_t *menu, float x, float y, float w, float h )
+{
+	const rectDef_t	*r;
+	itemDef_t		*item;
+	int				i;
+
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		// frames and backgrounds are behind everything
+		if ( ( item->window.flags & WINDOW_DECORATION ) && !item->text && !item->window.ownerDraw )
+			continue;
+		r = &item->window.rectClient;
+		if ( x < r->x + r->w && r->x < x + w && y < r->y + r->h && r->y < y + h )
+			return qfalse;
+	}
+	return qtrue;
+}
+
+// a "Railgun" button on a Player screen, in the first space under "Pick"
+static void UI_NX_AddRailButton( menuDef_t *menu )
+{
+	itemDef_t	*pick, *item;
+	float		x, y, w, h;
+
+	if ( !menu || Menu_FindItemByName( menu, "nx_railgun" ) )
+		return;
+	pick = Menu_FindItemByName( menu, "nx_pick" );
+	if ( !pick )
+		return;
+	w = 100;
+	h = pick->window.rectClient.h;
+	x = pick->window.rectClient.x + 10;
+	for ( y = pick->window.rectClient.y + h; y + h <= menu->window.rect.h; y += 2 ) {
+		if ( UI_NX_RowIsFree( menu, x, y, w, h ) )
+			break;
+	}
+	// nowhere below it, so look above
+	if ( y + h > menu->window.rect.h ) {
+		for ( y = pick->window.rectClient.y - h; y > 0; y -= 2 ) {
+			if ( UI_NX_RowIsFree( menu, x, y, w, h ) )
+				break;
+		}
+	}
+	item = UI_NX_Button( menu, x, y, w, h - 2, "Railgun", "nxRail" );
+	if ( item ) {
+		item->window.name = String_Alloc( "nx_railgun" );
+		item->textscale = pick->textscale;
+		item->textaligny = pick->textaligny - 1;
+		Menu_UpdatePosition( menu );
+	}
+}
+
 // Keyboard with Console goes under Auto Download on the Game Options, which close
 // up to make room for it
 static void UI_NX_AddAutoKeyboard( menuDef_t *menu )
@@ -855,14 +956,16 @@ static void UI_NX_AddUserAudio( menuDef_t *menu )
 	Menu_UpdatePosition( menu );
 }
 
-// Widescreen HUD and Wider View go under Chat Scale, as Yes/No choices like Doppler.
-// All of that tab closes up to make room for them
+// Chat at Bottom, Kills at Bottom, Widescreen HUD and Wider View go under Chat Scale,
+// as Yes/No choices like Doppler. All of that tab closes up to make room for them
 static void UI_NX_AddWidescreen( menuDef_t *menu )
 {
-	static const char	*cvars[] = { "cl_widescreenHud", "cl_widescreenFov" };
-	static const char	*labels[] = { "Widescreen HUD:", "Wider View:" };
+	static const char	*cvars[] = { "con_chatPosition", "con_killPosition", "cl_widescreenHud", "cl_widescreenFov" };
+	static const char	*positions[] = { "Top", "Bottom", "Hidden" };
+	static const char	*labels[] = { "Chat:", "Kill Feed:", "Widescreen HUD:", "Wider View:" };
 	itemDef_t			*rows[24], *frames[4], *added[ARRAY_LEN( cvars )];
 	itemDef_t			*item, *size = NULL, *doppler = NULL;
+	multiDef_t			*multi;
 	float				top, bottom, pitch;
 	int					i, j, count, after, numFrames;
 
@@ -915,6 +1018,19 @@ static void UI_NX_AddWidescreen( menuDef_t *menu )
 		added[i]->cvar = String_Alloc( cvars[i] );
 		added[i]->text = String_Alloc( labels[i] );
 		added[i]->textRect.w = added[i]->textRect.h = 0;		// measured again
+		if ( i > 1 )
+			continue;		// Yes or No
+		multi = UI_Alloc( sizeof( multiDef_t ) );
+		if ( !multi )
+			return;
+		memset( multi, 0, sizeof( *multi ) );
+		multi->count = ARRAY_LEN( positions );
+		for ( j = 0; j < multi->count; j++ ) {
+			multi->cvarList[j] = String_Alloc( positions[j] );
+			multi->cvarValue[j] = j;
+		}
+		added[i]->type = ITEM_TYPE_MULTI;
+		added[i]->typeData = multi;
 	}
 	top = rows[0]->window.rectClient.y;
 	bottom = rows[count - 1]->window.rectClient.y;
@@ -2256,6 +2372,9 @@ void UI_NX_AddMenus( void )
 
 	UI_NX_AddPick( Menus_FindByName( "player_menu" ), 0, 265, 215, 31, 0.333f );
 	UI_NX_AddPick( Menus_FindByName( "ingame_player" ), 20, 82, 256, 18, 0.25f );
+	UI_NX_AddRailMenu();
+	UI_NX_AddRailButton( Menus_FindByName( "player_menu" ) );
+	UI_NX_AddRailButton( Menus_FindByName( "ingame_player" ) );
 	UI_NX_AddAutoKeyboard( Menus_FindByName( "options_menu" ) );
 	UI_NX_AddAutoKeyboard( Menus_FindByName( "ingame_options" ) );
 	UI_NX_AddChatScale( Menus_FindByName( "system_menu" ) );
@@ -2469,6 +2588,11 @@ qboolean UI_NX_MenuScript( const char *name, char **args )
 	} else if ( !Q_stricmp( name, "nxBack" ) ) {
 		if ( UI_NX_IsOurs( menu ) )
 			UI_NX_Back( menu );
+	} else if ( !Q_stricmp( name, "nxRail" ) ) {
+		menuDef_t	*popup = Menus_FindByName( "nx_rail" );
+
+		if ( popup )
+			UI_NX_Show( popup );
 	} else if ( !Q_stricmp( name, "nxUnbind" ) ) {
 		Controls_Unbind( nxUnbindCommand );
 		if ( UI_NX_IsOurs( menu ) )
@@ -2752,6 +2876,9 @@ void UI_NX_Frame( void )
 
 	UI_NX_PanelFrame();
 	UI_NX_SplitFrame();
+	// Effects on the Player screen follows a color picked in the pop-up
+	if ( UI_NX_SplitShowing( "nx_rail" ) )
+		UI_NX_RefreshPlayer();
 	UI_NX_ShowVideoMode();
 
 	menu = Menu_GetFocused();

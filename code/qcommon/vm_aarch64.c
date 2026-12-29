@@ -1202,7 +1202,7 @@ static void __attribute__((__noreturn__)) BadJump( void )
 
 static void __attribute__((__noreturn__)) ErrBadProgramStack( void )
 {
-	Com_Error( ERR_DROP, "program tried to overflow programStack" );
+	Com_Error( ERR_DROP, "%s tried to overflow programStack", currentVM ? currentVM->name : "program" );
 }
 
 

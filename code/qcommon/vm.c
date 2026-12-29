@@ -384,6 +384,7 @@ Load a .qvm file
 vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc, qboolean unpure)
 {
 	int					dataLength;
+	int					spare;
 	int					i;
 	char				filename[MAX_QPATH];
 	union {
@@ -467,7 +468,18 @@ vmHeader_t *VM_LoadQVM( vm_t *vm, qboolean alloc, qboolean unpure)
 		header.h->bssLength;
 	for ( i = 0 ; dataLength > ( 1 << i ) ; i++ ) {
 	}
+
+	// the stack is at the very end, so what that adds is spare room for it
+	spare = ( 1 << i ) - dataLength;
+	if ( spare < PROGRAM_STACK_EXTRA ) {
+		spare += 1 << i;
+		i++;
+	}
 	dataLength = 1 << i;
+	vm->stackBottom = dataLength - PROGRAM_STACK_SIZE - MIN( spare, PROGRAM_STACK_EXTRA_MAX );
+	if ( vm->stackBottom < 0 ) {
+		vm->stackBottom = 0;
+	}
 
 	if(alloc)
 	{
@@ -730,9 +742,8 @@ vm_t *VM_Create( const char *module, intptr_t (*systemCalls)(intptr_t *),
 	// load the map file
 	VM_LoadSymbols( vm );
 
-	// the stack is implicitly at the end of the image
+	// the stack is implicitly at the end of the image. VM_LoadQVM set where it stops
 	vm->programStack = vm->dataMask + 1;
-	vm->stackBottom = vm->programStack - PROGRAM_STACK_SIZE;
 
 	VM_PrintFor( vm )("%s loaded in %d bytes on the hunk\n", module, remaining - Hunk_MemoryRemaining());
 

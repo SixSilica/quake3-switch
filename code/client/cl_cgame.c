@@ -263,6 +263,70 @@ static char	bigConfigString[BIG_INFO_STRING];
 
 /*
 ===================
+CL_NoteChat, CL_IsChat
+
+Picks out what players say from everything else the game prints, for
+con_chatPosition and con_killPosition. The game prints chat just after reading it from the server, so
+this works with any game code. A game may leave it out (cg_teamChatsOnly), so the
+text has to match too, or the next kill would be taken for it
+===================
+*/
+#define CHAT_MATCH	64		// games cut long messages short
+
+static char	cl_chatText[CHAT_MATCH];
+
+static void CL_NoteChat( const char *cmd ) {
+	char	text[MAX_STRING_CHARS];
+
+	cl_chatText[0] = '\0';
+	if ( !strcmp( cmd, "chat" ) || !strcmp( cmd, "tchat" ) ) {
+		Q_strncpyz( text, Cmd_Argv( 1 ), sizeof( text ) );
+		Q_strncpyz( cl_chatText, Q_CleanStr( text ), sizeof( cl_chatText ) );
+	}
+}
+
+static qboolean CL_IsChat( const char *print ) {
+	char		text[MAX_STRING_CHARS];
+	const char	*name, *s;
+	int			i, len;
+
+	if ( cl_chatText[0] ) {
+		Q_strncpyz( text, print, sizeof( text ) );
+		if ( strstr( Q_CleanStr( text ), cl_chatText ) ) {
+			cl_chatText[0] = '\0';
+			return qtrue;
+		}
+	}
+
+	// Team Arena's voice chat waits its turn to be heard, and is printed then:
+	// "name: ^5text", with the name in () for the team or [] for one player
+	if ( Q_stricmp( Cvar_VariableString( "fs_game" ), "missionpack" ) || !strstr( print, ": ^" ) ) {
+		return qfalse;
+	}
+	for ( i = 0; i < MAX_CLIENTS; i++ ) {
+		s = cl.gameState.stringData + cl.gameState.stringOffsets[CS_PLAYERS + i];
+		if ( !s[0] ) {
+			continue;
+		}
+		name = Info_ValueForKey( s, "n" );
+		len = strlen( name );
+		s = print + ( print[0] == '(' || print[0] == '[' );
+		if ( !len || strncmp( s, name, len ) ) {
+			continue;
+		}
+		s += len;
+		if ( *s == ')' || *s == ']' ) {
+			s++;
+		}
+		if ( !strncmp( s, ": ^", 3 ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
+/*
+===================
 CL_GetServerCommand
 
 Set up argc/argv for the given command
@@ -297,6 +361,11 @@ rescan:
 	Cmd_TokenizeString( s );
 	cmd = Cmd_Argv(0);
 	argc = Cmd_Argc();
+
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() <= 1 )	// only player 1's game prints
+#endif
+	CL_NoteChat( cmd );
 
 #ifdef __SWITCH__	// split screen
 	if ( !strcmp( cmd, "disconnect" ) && CL_Local_Current() > 1 ) {
@@ -1105,7 +1174,9 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 
 	switch( args[0] ) {
 	case CG_PRINT:
+		Con_SetChat( CL_IsChat( VMA(1) ) );
 		Com_Printf( "%s", (const char*)VMA(1) );
+		Con_SetChat( qfalse );
 		return 0;
 	case CG_ERROR:
 		Com_Error( ERR_DROP, "%s", (const char*)VMA(1) );

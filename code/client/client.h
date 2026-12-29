@@ -680,6 +680,8 @@ qboolean	CL_NxMenu_MouseEvent( int dx, int dy );
 void		CL_NxMenu_Draw( void );
 void		CL_NxMenu_Stick( int y );
 qboolean	CL_NxMenu_IsOpen( void );
+qboolean	CL_NxMenu_ModMenus( void );			// a mod's own menus are in use
+qboolean	CL_NxMenu_WaitingForKey( void );	// this one or the game's own
 qboolean	CL_NxMenu_Stretched( void );
 void		CL_NxMenu_f( void );
 #endif
@@ -727,12 +729,26 @@ void CL_ResetWeapons( void );
 int CL_WheelWeapons( const clWeapon_t *list[MAX_WEAPONS] );
 void CL_TrackWeapon( const playerState_t *ps );
 qboolean CL_WeaponWheelOpen( void );
+qboolean CL_CommandWheelOpen( int *page, int *choice );
+qboolean CL_WheelOpen( void );
+qboolean CL_WheelTrigger( int key, const char *binding, qboolean down );
+void CL_PlayerCommand( const char *command );	// for whoever's turn it is
 qboolean CL_WheelUsesGyro(void);
 void CL_WeaponWheelGyro(float x, float y);
 qboolean CL_WeaponWheelCursor(float *x, float *y);
 void CL_WeaponWheelStick( float x, float y );
+float CL_WheelStickLook( float x, float y );	// how much of it looks around, 0 to 1
 int CL_WeaponWheelChoice( void );
 int CL_OwnedWeapons( void );
+
+// cl_commandwheel.c: what the command wheel has on it
+#define WHEEL_SLOTS		10	// with the one that cancels
+
+void CL_CommandWheelInit( void );
+qboolean CL_CommandWheelReady( void );
+int CL_CommandWheelSlots( int page, const char *labels[WHEEL_SLOTS], const char **title );
+int CL_CommandWheelOpens( int page, int slot );
+const char *CL_CommandWheelCommand( int page, int slot );
 void CL_WeaponBarTap( float x, float y );
 void CL_WeaponBarFrame( void );
 
@@ -801,6 +817,7 @@ void Con_Clear_f (void);
 void Con_ToggleConsole_f (void);
 void Con_DrawNotify (void);
 void Con_ClearNotify (void);
+void Con_SetChat( qboolean chat );	// what is printed next was said by a player
 void Con_RunConsole (void);
 void Con_DrawConsole (void);
 void Con_PageUp( void );

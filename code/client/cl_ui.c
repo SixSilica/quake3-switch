@@ -715,6 +715,38 @@ static int FloatAsInt( float f ) {
 	return fi.i;
 }
 
+#ifdef __SWITCH__	// mod menus
+/*
+====================
+CLUI_FixMenuToken
+
+In some versions of Urban Terror the X on the screens for picking a sidearm or a
+secondary weapon closes the main gear menu, which isn't open, and not its own.
+Correcting it as it is read also works on pure servers
+====================
+*/
+static void CLUI_FixMenuToken( int handle, pc_token_t *token ) {
+	static qboolean	closing;	// the last word was "close"
+	const qboolean	name = closing && !strcmp( token->string, "ingame_ut_select_gear" );
+	char			filename[1024], *kind, *end;
+	int				line;
+
+	closing = !Q_stricmp( token->string, "close" );
+	if ( !name || Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" )
+		|| !botlib_export->PC_SourceFileAndLine( handle, filename, &line ) ) {
+		return;
+	}
+	// ui/ingame_select_gear_sidearm.menu has ingame_ut_select_gear_sidearm
+	kind = strstr( filename, "ingame_select_gear_" );
+	end = kind ? strstr( kind, ".menu" ) : NULL;
+	if ( end ) {
+		*end = '\0';
+		Com_sprintf( token->string, sizeof( token->string ), "ingame_ut_select_gear_%s",
+			kind + strlen( "ingame_select_gear_" ) );
+	}
+}
+#endif
+
 /*
 ====================
 CL_UISystemCalls
@@ -880,15 +912,28 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return 0;
 
 	case UI_KEY_KEYNUMTOSTRINGBUF:
+#ifdef __SWITCH__	// mod menus
+		args[1] = Key_FromModMenu( args[1] );
+#endif
 		Key_KeynumToStringBuf( args[1], VMA(2), args[3] );
 		return 0;
 
 	case UI_KEY_GETBINDINGBUF:
+#ifdef __SWITCH__	// mod menus
+		if ( CL_NxMenu_ModMenus() ) {
+			Key_ModMenuBinding( args[1], VMA(2), args[3] );
+			return 0;
+		}
+#endif
 		Key_GetBindingBuf( args[1], VMA(2), args[3] );
 		return 0;
 
 	case UI_KEY_SETBINDING:
+#ifdef __SWITCH__	// mod menus
+		Key_ModMenuBind( args[1], VMA(2) );
+#else
 		Key_SetBinding( args[1], VMA(2) );
+#endif
 #ifdef __SWITCH__	// mod menus
 		if ( CL_Local_Current() == 1 )
 			CL_NxMenu_Bound();
@@ -896,6 +941,9 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return 0;
 
 	case UI_KEY_ISDOWN:
+#ifdef __SWITCH__	// mod menus
+		args[1] = Key_FromModMenu( args[1] );
+#endif
 		return Key_IsDown( args[1] );
 
 	case UI_KEY_GETOVERSTRIKEMODE:
@@ -1057,7 +1105,18 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 	case UI_PC_FREE_SOURCE:
 		return botlib_export->PC_FreeSourceHandle( args[1] );
 	case UI_PC_READ_TOKEN:
+#ifdef __SWITCH__	// mod menus
+		{
+			const int	read = botlib_export->PC_ReadTokenHandle( args[1], VMA(2) );
+
+			if ( read ) {
+				CLUI_FixMenuToken( args[1], VMA(2) );
+			}
+			return read;
+		}
+#else
 		return botlib_export->PC_ReadTokenHandle( args[1], VMA(2) );
+#endif
 	case UI_PC_SOURCE_FILE_AND_LINE:
 		return botlib_export->PC_SourceFileAndLine( args[1], VMA(2), VMA(3) );
 

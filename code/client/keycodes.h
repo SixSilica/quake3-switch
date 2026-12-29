@@ -308,6 +308,17 @@ typedef enum {
 	K_RJC_TWIST_LEFT,
 	K_RJC_TWIST_RIGHT,
 
+	// The second binds of these controller buttons, for while a button bound to
+	// "+padshift" is held. In the order of K_PAD0_A to Y, then K_PAD0_DPAD_*
+	K_PAD0_SHIFT_A,
+	K_PAD0_SHIFT_B,
+	K_PAD0_SHIFT_X,
+	K_PAD0_SHIFT_Y,
+	K_PAD0_SHIFT_DPAD_UP,
+	K_PAD0_SHIFT_DPAD_DOWN,
+	K_PAD0_SHIFT_DPAD_LEFT,
+	K_PAD0_SHIFT_DPAD_RIGHT,
+
 	MAX_KEYS
 } keyNum_t;
 

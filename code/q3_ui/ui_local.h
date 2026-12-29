@@ -413,6 +413,9 @@ extern void PlayerModel_Cache( void );
 // ui_playersettings.c
 //
 extern void UI_PlayerSettingsMenu( void );
+
+// ui_railgun.c
+void UI_RailgunMenu( void );
 extern void PlayerSettings_Cache( void );
 
 //
