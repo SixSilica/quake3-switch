@@ -780,6 +780,102 @@ static void UI_NX_AddUserAudio( menuDef_t *menu )
 	Menu_UpdatePosition( menu );
 }
 
+// Widescreen HUD and Wider View go under Chat Scale, as Yes/No choices like Doppler.
+// All of that tab closes up to make room for them
+static void UI_NX_AddWidescreen( menuDef_t *menu )
+{
+	static const char	*cvars[] = { "cl_widescreenHud", "cl_widescreenFov" };
+	static const char	*labels[] = { "Widescreen HUD:", "Wider View:" };
+	itemDef_t			*rows[24], *frames[4], *added[ARRAY_LEN( cvars )];
+	itemDef_t			*item, *size = NULL, *doppler = NULL;
+	float				top, bottom, pitch;
+	int					i, j, count, after, numFrames;
+
+	if ( !menu )
+		return;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( !item->cvar )
+			continue;
+		if ( !Q_stricmp( item->cvar, cvars[0] ) )
+			return;		// already there
+		if ( !Q_stricmp( item->cvar, "cg_viewsize" ) )
+			size = item;
+		else if ( !Q_stricmp( item->cvar, "s_doppler" ) )
+			doppler = item;
+	}
+	if ( !size || !doppler || !size->window.name )
+		return;
+
+	// everything on the tab, kept in the order it is on screen
+	count = numFrames = 0;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( !item->window.name || Q_stricmp( item->window.name, size->window.name )
+			|| item->type == ITEM_TYPE_BUTTON )
+			continue;
+		if ( !item->text || !item->text[0] ) {
+			// the main menu has a frame around each part, listed from the top
+			if ( item->window.border && numFrames < ARRAY_LEN( frames ) )
+				frames[numFrames++] = item;
+			continue;
+		}
+		if ( count + ARRAY_LEN( cvars ) >= ARRAY_LEN( rows ) )
+			return;
+		for ( j = count; j > 0 && rows[j - 1]->window.rectClient.y > item->window.rectClient.y; j-- )
+			rows[j] = rows[j - 1];
+		rows[j] = item;
+		count++;
+	}
+	for ( after = 0; after < count && rows[after] != size; after++ )
+		;
+	after++;
+	if ( after < count && UI_NX_SettingOf( rows[after] ) >= 0 )
+		after++;		// Chat Scale
+
+	for ( i = 0; i < ARRAY_LEN( cvars ); i++ ) {
+		added[i] = UI_NX_Clone( menu, doppler, NULL );
+		if ( !added[i] )
+			return;
+		added[i]->cvar = String_Alloc( cvars[i] );
+		added[i]->text = String_Alloc( labels[i] );
+		added[i]->textRect.w = added[i]->textRect.h = 0;		// measured again
+	}
+	top = rows[0]->window.rectClient.y;
+	bottom = rows[count - 1]->window.rectClient.y;
+	for ( i = count - 1; i >= after; i-- )
+		rows[i + ARRAY_LEN( cvars )] = rows[i];
+	for ( i = 0; i < ARRAY_LEN( cvars ); i++ )
+		rows[after + i] = added[i];
+	count += ARRAY_LEN( cvars );
+
+	// the in-match menu is smaller, but has some room left at the bottom
+	if ( bottom - top < 250 )
+		bottom += 15;
+	pitch = ( bottom - top ) / ( count - 1 );
+	for ( i = 0; i < count; i++ ) {
+		rows[i]->window.rectClient.y = top + pitch * i;
+		if ( rows[i]->window.rectClient.h > pitch )
+			rows[i]->window.rectClient.h = pitch;
+		if ( rows[i]->textaligny > pitch - 2 )
+			rows[i]->textaligny = pitch - 2;
+		rows[i]->textRect.w = rows[i]->textRect.h = 0;		// measured again
+	}
+	// each frame starts at its part's title
+	for ( i = 0, j = 0; i < count && j < numFrames; i++ ) {
+		if ( rows[i]->cvar || !( rows[i]->window.flags & WINDOW_DECORATION ) )
+			continue;
+		if ( j ) {
+			top = rows[i]->window.rectClient.y + 1;
+			frames[j]->window.rectClient.h += frames[j]->window.rectClient.y - top;
+			frames[j]->window.rectClient.y = top;
+			frames[j - 1]->window.rectClient.h = top - 2 - frames[j - 1]->window.rectClient.y;
+		}
+		j++;
+	}
+	Menu_UpdatePosition( menu );
+}
+
 // Frame Pacing and Merge Lightmaps go under the Graphics settings, which close
 // up to make room for them. "Apply" there restarts the video, so it says that
 static void UI_NX_AddGraphics( menuDef_t *menu )
@@ -2087,6 +2183,8 @@ void UI_NX_AddMenus( void )
 	UI_NX_AddChatScale( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "ingame_system" ) );
+	UI_NX_AddWidescreen( Menus_FindByName( "system_menu" ) );
+	UI_NX_AddWidescreen( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddGraphics( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddGraphics( Menus_FindByName( "ingame_system" ) );
 

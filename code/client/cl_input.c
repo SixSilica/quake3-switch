@@ -2105,10 +2105,10 @@ static void CL_UrTBarTap( float x, float y ) {
 
 	weapon = cl.cgameUserCmdValue;
 	if ( barShownTime && cls.realtime - barShownTime < BAR_FADE_MS ) {
-		// its boxes are 80 wide across the middle of a stretched 640x480, with
+		// its boxes are 80 wide across the middle of its 640x480, with
 		// the weapon's name above them
 		count = CL_UrTWeapons( &cl.snap.ps, numbers );
-		x = x * 640.0f / cls.glconfig.vidWidth - ( 320 - count * 40 );
+		x = CL_HudX( x ) - ( 320 - count * 40 );
 		y *= 480.0f / cls.glconfig.vidHeight;
 		if ( y >= 385 && y <= 440 && x >= 0 && x < count * 80 ) {
 			weapon = numbers[(int)x / 80];
@@ -2145,7 +2145,7 @@ void CL_WeaponBarTap( float x, float y ) {
 		}
 	} else if ( barShownTime && cls.realtime - barShownTime < BAR_FADE_MS ) {
 		// no icons it knows are on screen: go by where Quake 3 lays them out
-		x *= 640.0f / cls.glconfig.vidWidth;
+		x = CL_HudX( x );
 		y *= 480.0f / cls.glconfig.vidHeight;
 		if ( y >= 366 && y <= 428 ) {
 			owned = CL_OwnedWeapons();

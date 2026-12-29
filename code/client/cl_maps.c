@@ -31,6 +31,7 @@ everything already fetched is kept on the SD card (baseq3/mapcache).
 #define MAX_PAKS		8			// in one zip
 #define MAX_MINE		512			// installed maps
 #define MAX_PAK_BSPS	16			// maps listed for one installed pak
+#define MAX_WEB_SHOTS	64			// screenshots on one LvL page
 #define RECORD_FILE		"mapcache/installed.txt"	// pak and LvL number
 #define INDEX_AGE		( 12 * 60 * 60 )
 #define DETAIL_AGE		( 7 * 24 * 60 * 60 )
@@ -62,7 +63,9 @@ typedef enum {
 	XF_THUMB,
 	XF_LARGE,
 	XF_REVIEW,		// a map's page, for its rating and details
-	XF_META			// the names of the maps inside a zip
+	XF_META,		// the names of the maps inside a zip
+	XF_SHOTS,		// a map's page of screenshots
+	XF_SHOT			// one of those
 } xfer_t;
 
 typedef struct {
@@ -121,6 +124,15 @@ static struct {
 	int			openMine;			// the one whose page is open, or -1
 	char		shots[MAX_PAK_BSPS][64];	// the open pack's maps that have a picture
 	int			numShots;
+
+	// LvL's screenshots of the open map, fetched one at a time as they are looked at
+	char		web[MAX_WEB_SHOTS][64];	// file names without the size
+	int			webCount;
+	qboolean	wantWeb;			// the list hasn't been asked for
+	qboolean	webSmall;			// there are only small ones
+	int			webShown;			// the one on the page, or -1
+	int			webPicture;			// 0 unknown, 1 ready, -1 on its way, -2 none
+	int			webAsked;			// the one being fetched
 	int			deletes;
 
 	// the map page
@@ -729,6 +741,102 @@ static qboolean Maps_LoadDetails( void ) {
 
 /*
 =======================================================================
+SCREENSHOTS
+
+A pack's page only has one picture, but LvL has a page of screenshots for most
+maps, which show the rest of them. The list is kept as shots1, time, small only,
+file names: tabs between
+=======================================================================
+*/
+
+static void Maps_SaveWebShots( void ) {
+	char	text[MAX_WEB_SHOTS * sizeof( maps.web[0] ) + 64];
+	int		i;
+
+	Com_sprintf( text, sizeof( text ), "shots1\t%d\t%d", Maps_Now(), maps.webSmall ? 1 : 0 );
+	for( i = 0; i < maps.webCount; i++ ) {
+		Q_strcat( text, sizeof( text ), "\t" );
+		Q_strcat( text, sizeof( text ), maps.web[i] );
+	}
+	FS_WriteFile( va( "mapcache/%d_s.txt", maps.detail.id ), text, strlen( text ) );
+}
+
+// qfalse if the list has to be asked for
+static qboolean Maps_LoadWebShots( void ) {
+	char	*text, *field, *next;
+	int		i, when = 0;
+
+	if( FS_ReadFile( va( "mapcache/%d_s.txt", maps.detail.id ), (void **)&text ) <= 0 ) {
+		return qfalse;
+	}
+	if( !Q_strncmp( text, "shots1\t", 7 ) ) {
+		for( i = 0, field = text; field; i++, field = next ) {
+			next = strchr( field, '\t' );
+			if( next ) {
+				*next++ = 0;
+			}
+			if( i == 1 ) {
+				when = atoi( field );
+			} else if( i == 2 ) {
+				maps.webSmall = atoi( field ) != 0;
+			} else if( i > 2 && maps.webCount < MAX_WEB_SHOTS ) {
+				Q_strncpyz( maps.web[maps.webCount++], field, sizeof( maps.web[0] ) );
+			}
+		}
+	}
+	FS_FreeFile( text );
+	// the pictures are kept by their place in the list, so it stays as it is
+	return maps.webCount || Maps_Now() - when < DETAIL_AGE;
+}
+
+// the small pictures along the page are named "/levels/<zip>/<name>320x240.jpg"
+static void Maps_ParseWebShots( const char *body ) {
+	static const char	size[] = "320x240.jpg";
+	const char			*p, *name, *folder;
+	char				zip[128], text[64];
+	int					i, length, zipLength;
+
+	Q_strncpyz( zip, Maps_Escape( maps.detail.zip ), sizeof( zip ) );
+	maps.webCount = 0;
+	for( p = strstr( body, size ); p && maps.webCount < MAX_WEB_SHOTS; p = strstr( p + 1, size ) ) {
+		for( name = p; name > body && ( isalnum( (byte)name[-1] ) || strchr( "._-+!()[]%~", name[-1] ) ); name-- ) {
+		}
+		length = p - name;
+		if( length < 1 || length >= sizeof( text ) || name - body < 10 || name[-1] != '/' ) {
+			continue;
+		}
+		// not a picture of another map
+		zipLength = strlen( zip );
+		folder = name - 1 - zipLength;
+		if( folder - body < 8 || Q_strncmp( folder, zip, zipLength ) ) {
+			zipLength = strlen( maps.detail.zip );
+			folder = name - 1 - zipLength;
+			if( folder - body < 8 || Q_strncmp( folder, maps.detail.zip, zipLength ) ) {
+				continue;
+			}
+		}
+		if( Q_strncmp( folder - 8, "/levels/", 8 ) ) {
+			continue;
+		}
+		Q_strncpyz( text, name, length + 1 );
+		// nor the one that is on the map's page already
+		if( !Q_stricmp( text, zip ) || !Q_stricmp( text, maps.detail.zip ) || strstr( text, ".." ) ) {
+			continue;
+		}
+		for( i = 0; i < maps.webCount && strcmp( maps.web[i], text ); i++ ) {
+		}
+		if( i == maps.webCount ) {
+			Q_strncpyz( maps.web[maps.webCount++], text, sizeof( maps.web[0] ) );
+		}
+	}
+}
+
+static const char *Maps_WebShotFile( int shot ) {
+	return va( "mapcache/%d_s%d.jpg", maps.detail.id, shot );
+}
+
+/*
+=======================================================================
 REQUESTS
 =======================================================================
 */
@@ -900,6 +1008,9 @@ static void Maps_Finished( CURLcode result ) {
 		if( type == XF_LARGE && mine ) {
 			maps.large = 0;
 		}
+		if( type == XF_SHOT && mine && maps.webPicture < 0 ) {
+			maps.webPicture = 0;
+		}
 		Maps_EndTransfer();
 		return;
 	}
@@ -954,6 +1065,39 @@ static void Maps_Finished( CURLcode result ) {
 			}
 		}
 		maps.installed = Maps_Installed();
+		break;
+
+	case XF_SHOTS:
+		if( !mine ) {
+			break;
+		}
+		maps.wantWeb = qfalse;
+		// a map without any has no such page
+		if( ok || ( result == CURLE_OK && code == 404 ) ) {
+			Maps_ParseWebShots( body );
+			Maps_SaveWebShots();
+		}
+		break;
+
+	case XF_SHOT:
+		if( !mine ) {
+			break;
+		}
+		if( ok && xf.length > 3 && xf.data[0] == 0xFF && xf.data[1] == 0xD8 ) {
+			FS_WriteFile( Maps_WebShotFile( maps.webAsked ), xf.data, xf.length );
+			if( maps.webShown == maps.webAsked ) {
+				maps.webPicture = 1;
+			}
+		} else if( result == CURLE_OK && !maps.webSmall ) {
+			// not in that size, then
+			maps.webSmall = qtrue;
+			Maps_SaveWebShots();
+			if( maps.webShown == maps.webAsked ) {
+				maps.webPicture = 0;
+			}
+		} else if( maps.webShown == maps.webAsked ) {
+			maps.webPicture = -2;
+		}
 		break;
 
 	default:
@@ -1365,6 +1509,13 @@ static void Maps_Next( void ) {
 			Maps_StartSite( XF_LARGE, va( "levels/%s/%slg.jpg", zip, zip ), maps.detail.id );
 		} else if( maps.wantDetails == XF_REVIEW ) {
 			Maps_StartSite( XF_REVIEW, va( "review/id:%d", maps.detail.id ), maps.detail.id );
+		} else if( maps.webShown >= 0 && !maps.webPicture ) {
+			maps.webPicture = -1;	// until it arrives
+			maps.webAsked = maps.webShown;
+			Maps_StartSite( XF_SHOT, va( "levels/%s/%s%s.jpg", zip, maps.web[maps.webShown],
+				maps.webSmall ? "320x240" : "lg" ), maps.detail.id );
+		} else if( maps.wantWeb ) {
+			Maps_StartSite( XF_SHOTS, va( "shot/id:%d", maps.detail.id ), maps.detail.id );
 		} else if( maps.wantDetails == XF_META ) {
 			Maps_StartSite( XF_META, va( "switchdata/zip:%s", zip ), maps.detail.id );
 		}
@@ -1786,6 +1937,7 @@ static void Maps_Publish( void ) {
 		Maps_Set( "maps_info2", "" );
 		Maps_Set( "maps_info3", "" );
 		Maps_Set( "maps_pics", "0" );
+		Maps_Set( "maps_shots", "0" );
 		return;
 	}
 
@@ -1793,6 +1945,8 @@ static void Maps_Publish( void ) {
 		Maps_Set( va( "maps_pic%d", i ), maps.shots[i] );
 	}
 	Maps_Set( "maps_pics", va( "%d", maps.numShots ) );
+	Maps_Set( "maps_shots", va( "%d", maps.webCount ) );
+	Maps_Set( "maps_shotpic", va( "\\n\\%d\\p\\%d", maps.webShown, maps.webPicture ) );
 
 	// about the file, for an installed map
 	value[0] = 0;
@@ -1936,9 +2090,27 @@ static void Maps_Open_f( void ) {
 	}
 	maps.installed = Maps_Installed();
 	Maps_FindShots();
+	// a pack that is here has pictures of its own, with the maps' names
+	maps.webCount = 0;
+	maps.webSmall = qfalse;
+	maps.webShown = -1;
+	maps.webPicture = 0;
+	maps.wantWeb = maps.detail.id && maps.numShots < 2 && !Maps_LoadWebShots();
 	maps.received = qfalse;
 	Maps_Status( "" );
 	Maps_Message( "" );
+	maps.dirty = qtrue;
+}
+
+// maps_shot <number>: one of LvL's screenshots is being looked at, or -1 for none
+static void Maps_Shot_f( void ) {
+	int shot = atoi( Cmd_Argv( 1 ) );
+
+	if( !maps.open || shot >= maps.webCount ) {
+		return;
+	}
+	maps.webShown = shot;
+	maps.webPicture = shot >= 0 && FS_FileExists( Maps_WebShotFile( shot ) ) ? 1 : 0;
 	maps.dirty = qtrue;
 }
 
@@ -2042,6 +2214,7 @@ void CL_Maps_Init( void ) {
 
 	Cmd_AddCommand( "maps_list", Maps_List_f );
 	Cmd_AddCommand( "maps_search", Maps_Search_f );
+	Cmd_AddCommand( "maps_shot", Maps_Shot_f );
 	Cmd_AddCommand( "maps_installed", Maps_Installed_f );
 	Cmd_AddCommand( "maps_delete", Maps_Delete_f );
 	Cmd_AddCommand( "maps_open", Maps_Open_f );
@@ -2057,6 +2230,7 @@ void CL_Maps_Shutdown( void ) {
 
 	Cmd_RemoveCommand( "maps_list" );
 	Cmd_RemoveCommand( "maps_search" );
+	Cmd_RemoveCommand( "maps_shot" );
 	Cmd_RemoveCommand( "maps_installed" );
 	Cmd_RemoveCommand( "maps_delete" );
 	Cmd_RemoveCommand( "maps_open" );

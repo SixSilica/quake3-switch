@@ -109,6 +109,9 @@ typedef struct {
 	menubitmap_s	nextpic;
 	int				pic;				// which of its pictures is shown
 	int				numPics;
+	int				shots;				// how many of those are LvL's screenshots
+	int				askedShot;			// the last one asked for
+	byte			shotSeen[16];		// which have been drawn, for counting them
 	char			info[MAX_CVAR_VALUE_STRING];
 	char			info2[MAX_CVAR_VALUE_STRING];
 	char			info3[MAX_CVAR_VALUE_STRING];	// about an installed map's file
@@ -416,10 +419,35 @@ static void Maps_Deleted( void ) {
 	Maps_Request();
 }
 
+// one of LvL's screenshots, once it has arrived
+static qhandle_t MapPage_Shot( int id, int shot, char *caption, int size ) {
+	char	info[MAX_CVAR_VALUE_STRING];
+	int		state;
+
+	trap_Cvar_VariableStringBuffer( "maps_shotpic", info, sizeof( info ) );
+	state = atoi( Info_ValueForKey( info, "n" ) ) == shot ? atoi( Info_ValueForKey( info, "p" ) ) : 0;
+	if( state <= 0 ) {
+		Q_strncpyz( caption, state < -1 ? "Not available" : "Loading...", size );
+		return 0;
+	}
+	if( shot < ARRAY_LEN( s_mappage.shotSeen ) * 8 && !( s_mappage.shotSeen[shot / 8] & ( 1 << ( shot & 7 ) ) ) ) {
+		if( pictures >= MAX_PICTURES ) {
+			return 0;
+		}
+		s_mappage.shotSeen[shot / 8] |= 1 << ( shot & 7 );
+		pictures++;
+	}
+	return trap_R_RegisterShaderNoMip( va( "mapcache/%d_s%d", id, shot ) );
+}
+
 // round to the start again after the last picture
 static void MapPage_Turn( int by ) {
 	if( s_mappage.numPics > 1 ) {
 		s_mappage.pic = ( s_mappage.pic + by + s_mappage.numPics ) % s_mappage.numPics;
+		if( s_mappage.shots ) {
+			s_mappage.askedShot = s_mappage.pic - 1;
+			trap_Cmd_ExecuteText( EXEC_APPEND, va( "maps_shot %d\n", s_mappage.askedShot ) );
+		}
 	}
 }
 
@@ -509,7 +537,11 @@ static void Maps_DrawPage( void ) {
 	}
 	// a pack of maps: LvL's picture if it has one, then each map's own
 	text[0] = 0;
-	if( s_mappage.numPics > 1 ) {
+	if( s_mappage.shots ) {
+		if( s_mappage.pic > 0 ) {
+			pic = MapPage_Shot( id, s_mappage.pic - 1, text, sizeof( text ) );
+		}
+	} else if( s_mappage.numPics > 1 ) {
 		int map = s_mappage.pic - ( id ? 1 : 0 );
 
 		if( map >= 0 ) {
@@ -599,6 +631,11 @@ static void MapPage_Draw( void ) {
 		int lvl = atoi( Info_ValueForKey( s_mappage.info, "i" ) ) ? 1 : 0;
 
 		s_mappage.numPics = maps > 1 ? maps + lvl : 0;
+		// or LvL's screenshots, when the maps' own pictures aren't here
+		s_mappage.shots = lvl && maps < 2 ? trap_Cvar_VariableValue( "maps_shots" ) : 0;
+		if( s_mappage.shots ) {
+			s_mappage.numPics = 1 + s_mappage.shots;
+		}
 		if( s_mappage.pic >= s_mappage.numPics ) {
 			s_mappage.pic = 0;
 		}

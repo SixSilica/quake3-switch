@@ -429,6 +429,8 @@ extern	cvar_t	*cl_aviMotionJpeg;
 extern	cvar_t	*cl_activeAction;
 
 extern	cvar_t	*cl_allowDownload;
+extern	cvar_t	*cl_widescreenHud;
+extern	cvar_t	*cl_widescreenFov;
 extern  cvar_t  *cl_downloadMethod;
 extern	cvar_t	*cl_conXOffset;
 extern	cvar_t	*cl_inGameVideo;
@@ -718,6 +720,7 @@ typedef struct {
 
 int CL_GameWeapons( const clWeapon_t **list );
 qboolean CL_WeaponIconAt( float x, float y, int *weapon );
+float		CL_HudX( float x );
 
 // the weapon wheel and last weapon
 void CL_ResetWeapons( void );

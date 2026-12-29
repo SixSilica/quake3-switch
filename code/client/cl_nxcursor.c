@@ -126,6 +126,10 @@ static qboolean CL_Cursor_Out( int player ) {
 	if ( player == 1 && ( Cvar_VariableIntegerValue( "in_splitKeyboard" ) || IN_MouseInUse() ) ) {
 		return qtrue;
 	}
+	// and so does a finger on the touchscreen, for a while
+	if ( player == 1 && ( Cvar_VariableIntegerValue( "nx_touch" ) || cursors[1].shownUntil > Sys_Milliseconds() ) ) {
+		return qtrue;
+	}
 	// in a match the others are playing, and have menus of their own
 	if ( player > 1 && CL_Local_Shared() ) {
 		return qfalse;
@@ -325,6 +329,7 @@ void CL_Cursor_MouseEvent( void ) {
 		return;
 	}
 	CL_Cursor_Give( 1 );
+	CL_Cursor_Show( 1, qtrue );
 	cursors[1].moved = Sys_Milliseconds();
 	cursors[1].keys = qfalse;
 }

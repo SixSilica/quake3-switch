@@ -583,11 +583,21 @@ int CL_GameWeapons( const clWeapon_t **list ) {
 	return numGameWeapons;
 }
 
+static qhandle_t	backTileShader;		// goes around the view when cg_viewsize is under 100
+static qhandle_t	plainShaders[2];	// a flat color, such as a team's behind the HUD
+
 static qhandle_t CL_NoteShader( const char *name, qhandle_t handle ) {
 	char	stripped[MAX_QPATH];
 	int		i;
 
 	COM_StripExtension( name, stripped, sizeof( stripped ) );
+	if ( !Q_stricmp( stripped, "gfx/2d/backtile" ) ) {
+		backTileShader = handle;
+	} else if ( !Q_stricmp( stripped, "white" ) ) {
+		plainShaders[0] = handle;
+	} else if ( !Q_stricmp( stripped, "gfx/2d/colorbar" ) ) {
+		plainShaders[1] = handle;
+	}
 	for ( i = 0; i < numGameWeapons; i++ ) {
 		if ( gameWeapons[i].number < MAX_WEAPONS && !Q_stricmp( stripped, gameWeapons[i].icon ) ) {
 			weaponShaders[gameWeapons[i].number] = handle;
@@ -874,6 +884,161 @@ static void CL_PointerRespatialize( int entityNum, const vec3_t origin, vec3_t a
 	S_Respatialize( entityNum, origin, axis, inwater );
 }
 
+/*
+====================
+Widescreen: the game was made for 4:3 and stretches its HUD to any other shape.
+It is told that the screen is 4:3 instead, and what it draws is moved to the
+middle of the real one (cl_widescreenHud). That needs nothing from the game's
+own code, which servers with sv_pure 1 insist on, and suits mods that already
+correct their HUD. The world still fills the screen, and can keep its 4:3 height
+and show more to the sides (cl_widescreenFov)
+====================
+*/
+#define	MAX_WIDE_GAMES	5		// each local player runs a copy of the game
+
+static struct {
+	float	width;			// of the screen it was told about, in pixels
+	float	zoomScale;		// how much less it sees up and down than it thinks
+} wideGames[MAX_WIDE_GAMES];
+
+static int CL_WideGame( void ) {
+#ifdef __SWITCH__	// split screen
+	return Com_Clamp( 0, MAX_WIDE_GAMES - 1, CL_Local_Current() );
+#else
+	return 0;
+#endif
+}
+
+// the width of a 4:3 screen of this height, or the real one if it is no wider
+static float CL_NarrowWidth( void ) {
+	return MIN( cls.glconfig.vidWidth, cls.glconfig.vidHeight * 4 / 3 );
+}
+
+static float CL_GameWidth( void ) {
+	const float width = wideGames[CL_WideGame()].width;
+
+	return width > 0.0f ? width : cls.glconfig.vidWidth;
+}
+
+static void CL_GetGameGlconfig( glconfig_t *config ) {
+	CL_GetGlconfig( config );
+	if ( cl_widescreenHud->integer && CL_NarrowWidth() < config->vidWidth ) {
+		config->vidWidth = CL_NarrowWidth();
+		config->windowAspect = (float)config->vidWidth / config->vidHeight;
+	}
+	wideGames[CL_WideGame()].width = config->vidWidth;
+	wideGames[CL_WideGame()].zoomScale = 1.0f;
+}
+
+// where something the game places on its screen goes on the real one. The setting
+// can change during a match, so either may be the wider
+static void CL_WidePlace( float *x, float *w, qboolean fill ) {
+	const float	full = cls.glconfig.vidWidth;
+	const float	from = CL_GameWidth();
+	const float	to = cl_widescreenHud->integer ? CL_NarrowWidth() : full;
+
+	if ( fill ) {
+		*x *= full / from;
+		*w *= full / from;
+		return;
+	}
+	*x = full * 0.5f + ( *x - from * 0.5f ) * to / from;
+	*w *= to / from;
+}
+
+// from the real screen to the game's 640 across, for telling what a touch is on
+float CL_HudX( float x ) {
+	return 320.0f + ( x - cls.glconfig.vidWidth * 0.5f ) * 640.0f
+		/ ( cl_widescreenHud->integer ? CL_NarrowWidth() : cls.glconfig.vidWidth );
+}
+
+static void CL_WidePic( float x, float y, float w, float h,
+		float s1, float t1, float s2, float t2, qhandle_t shader ) {
+	const float	full = cls.glconfig.vidWidth;
+	const float	from = CL_GameWidth();
+	const float	left = x, right = x + w;
+	qboolean	fill;
+	float		cut;
+
+	// a picture of the level or a plain bar still goes right across, but not the
+	// frame of a status bar, which has to fit what is in it
+	fill = shader && ( shader == backTileShader || ( w >= from * 0.95f
+		&& ( h >= cls.glconfig.vidHeight * 0.5f || shader == plainShaders[0] || shader == plainShaders[1] ) ) );
+
+	if ( !fill && w > 0.0f && cl_widescreenHud->integer && CL_NarrowWidth() < full ) {
+		// what hangs over the edge of the game's screen was never seen
+		if ( left < 0.0f ) {
+			cut = MIN( -left, w );
+			s1 += ( s2 - s1 ) * cut / w;
+			x += cut;
+			w -= cut;
+		}
+		if ( right > from && w > 0.0f ) {
+			cut = MIN( right - from, w );
+			s2 -= ( s2 - s1 ) * cut / w;
+			w -= cut;
+		}
+		if ( w <= 0.0f ) {
+			return;
+		}
+	}
+	CL_WidePlace( &x, &w, fill );
+	// the sides of a scope and the like reach the edges of the real screen
+	if ( !fill && h >= cls.glconfig.vidHeight * 0.95f ) {
+		if ( left <= 1.0f ) {
+			w += x;
+			x = 0.0f;
+		}
+		if ( right >= from - 1.0f ) {
+			w = full - x;
+		}
+	}
+
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() == 1 )	// only player 1 can tap them
+#endif
+	CL_NoteIconDraw( x, y, w, h, shader );
+	re.DrawStretchPic( x, y, w, h, s1, t1, s2, t2, shader );
+}
+
+static float CL_ScaleFov( float fov, float scale ) {
+	return RAD2DEG( 2.0f * atan( tan( DEG2RAD( fov ) * 0.5f ) * scale ) );
+}
+
+static void CL_WideRefdef( refdef_t *fd ) {
+	const float	full = cls.glconfig.vidWidth, narrow = CL_NarrowWidth();
+	const float	from = CL_GameWidth();
+	const float	fovY = fd->fov_y;
+	float		x = fd->x, w = fd->width;
+
+	if ( narrow >= full ) {
+		return;
+	}
+	CL_WidePlace( &x, &w, !( fd->rdflags & RDF_NOWORLDMODEL ) );
+	fd->x = (int)( x + 0.5f );
+	fd->width = (int)( x + w + 0.5f ) - fd->x;
+	if ( fd->rdflags & RDF_NOWORLDMODEL ) {
+		return;		// a head or an item on the HUD
+	}
+
+	if ( cl_widescreenFov->integer ) {
+		fd->fov_x = CL_ScaleFov( fd->fov_x, full / narrow );
+		fd->fov_y = CL_ScaleFov( fd->fov_y, from / narrow );
+	} else {
+		fd->fov_y = CL_ScaleFov( fd->fov_y, from / full );
+	}
+	if ( fovY > 0.0f ) {
+		wideGames[CL_WideGame()].zoomScale = fd->fov_y / fovY;
+	}
+}
+
+// the game slows aiming down by how little it sees from top to bottom when zoomed
+static float CL_WideSensitivity( float scale ) {
+	const float zoomScale = wideGames[CL_WideGame()].zoomScale;
+
+	return scale != 1.0f && zoomScale > 0.0f ? scale * zoomScale : scale;
+}
+
 // cg_drawCrosshair is read every frame; hand the game a zero while the cursor
 // stands in for its crosshair, without touching the player's setting
 static void CL_PointerCrosshair( vmCvar_t *cvar ) {
@@ -1113,22 +1278,24 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 			// into this player's part of the screen
 			refdef_t fd = *(refdef_t *)VMA(1);
 
+			CL_WideRefdef( &fd );
 			CL_Local_Refdef( &fd );
 			CL_PointerRenderScene( &fd );
 		}
 #else
-		CL_PointerRenderScene( VMA(1) );
+		{
+			refdef_t fd = *(refdef_t *)VMA(1);
+
+			CL_WideRefdef( &fd );
+			CL_PointerRenderScene( &fd );
+		}
 #endif
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMA(1) );
 		return 0;
 	case CG_R_DRAWSTRETCHPIC:
-#ifdef __SWITCH__	// split screen
-		if ( CL_Local_Current() == 1 )	// only player 1 can tap them
-#endif
-		CL_NoteIconDraw( VMF(1), VMF(2), VMF(3), VMF(4), args[9] );
-		re.DrawStretchPic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
+		CL_WidePic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
 		return 0;
 	case CG_R_MODELBOUNDS:
 		re.ModelBounds( args[1], VMA(2), VMA(3) );
@@ -1136,7 +1303,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_R_LERPTAG:
 		return re.LerpTag( VMA(1), args[2], args[3], args[4], VMF(5), VMA(6) );
 	case CG_GETGLCONFIG:
-		CL_GetGlconfig( VMA(1) );
+		CL_GetGameGlconfig( VMA(1) );
 		return 0;
 	case CG_GETGAMESTATE:
 		CL_GetGameState( VMA(1) );
@@ -1153,7 +1320,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_GETUSERCMD:
 		return CL_GetUserCmd( args[1], VMA(2) );
 	case CG_SETUSERCMDVALUE:
-		CL_SetUserCmdValue( args[1], VMF(2) );
+		CL_SetUserCmdValue( args[1], CL_WideSensitivity( VMF(2) ) );
 		return 0;
 	case CG_MEMORY_REMAINING:
 		return Hunk_MemoryRemaining();

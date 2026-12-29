@@ -132,6 +132,12 @@ static const row_t pageButtons[] = {
 	{ 0 }
 };
 
+static const row_t pageScreen[] = {
+	TOGGLE( "widescreen hud",	"cl_widescreenHud" ),
+	TOGGLE( "wider view",		"cl_widescreenFov" ),
+	{ 0 }
+};
+
 static const struct {
 	const char	*name;
 	const row_t	*rows;
@@ -142,6 +148,7 @@ static const struct {
 	{ "ASSIST", pageAssist },
 	{ "RUMBLE", pageRumble },
 	{ "BUTTONS", pageButtons },
+	{ "SCREEN", pageScreen },
 };
 
 #define NUM_PAGES		( (int)ARRAY_LEN( pages ) )

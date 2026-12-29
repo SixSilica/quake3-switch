@@ -44,6 +44,8 @@ DISPLAY OPTIONS MENU
 #define ID_SCREENSIZE		15
 #define ID_BACK				16
 #define ID_CHATSCALE		17
+#define ID_WIDEHUD			18
+#define ID_WIDEVIEW			19
 
 
 typedef struct {
@@ -61,6 +63,8 @@ typedef struct {
 	menuslider_s	brightness;
 	menuslider_s	screensize;
 	menuslider_s	chatscale;
+	menuradiobutton_s	widehud;
+	menuradiobutton_s	wideview;
 
 	menubitmap_s	back;
 } displayOptionsInfo_t;
@@ -107,6 +111,14 @@ static void UI_DisplayOptionsMenu_Event( void* ptr, int event ) {
 
 	case ID_CHATSCALE:
 		trap_Cvar_SetValue( "con_scale", displayOptionsInfo.chatscale.curvalue );
+		break;
+
+	case ID_WIDEHUD:
+		trap_Cvar_SetValue( "cl_widescreenHud", displayOptionsInfo.widehud.curvalue );
+		break;
+
+	case ID_WIDEVIEW:
+		trap_Cvar_SetValue( "cl_widescreenFov", displayOptionsInfo.wideview.curvalue );
 		break;
 
 	case ID_BACK:
@@ -231,6 +243,24 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.chatscale.maxvalue			= 4;
 	displayOptionsInfo.chatscale.step				= 0.25f;
 
+	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.widehud.generic.type			= MTYPE_RADIOBUTTON;
+	displayOptionsInfo.widehud.generic.name			= "Widescreen HUD:";
+	displayOptionsInfo.widehud.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.widehud.generic.callback		= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.widehud.generic.id			= ID_WIDEHUD;
+	displayOptionsInfo.widehud.generic.x			= 400;
+	displayOptionsInfo.widehud.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.wideview.generic.type		= MTYPE_RADIOBUTTON;
+	displayOptionsInfo.wideview.generic.name		= "Wider View:";
+	displayOptionsInfo.wideview.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.wideview.generic.callback	= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.wideview.generic.id			= ID_WIDEVIEW;
+	displayOptionsInfo.wideview.generic.x			= 400;
+	displayOptionsInfo.wideview.generic.y			= y;
+
 	displayOptionsInfo.back.generic.type		= MTYPE_BITMAP;
 	displayOptionsInfo.back.generic.name		= ART_BACK0;
 	displayOptionsInfo.back.generic.flags		= QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS;
@@ -252,11 +282,15 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.brightness );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.screensize );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.chatscale );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.widehud );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.wideview );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.back );
 
 	displayOptionsInfo.brightness.curvalue  = trap_Cvar_VariableValue("r_gamma") * 10;
 	displayOptionsInfo.screensize.curvalue  = trap_Cvar_VariableValue( "cg_viewsize")/10;
 	displayOptionsInfo.chatscale.curvalue   = Com_Clamp( 1, 4, trap_Cvar_VariableValue( "con_scale" ) );
+	displayOptionsInfo.widehud.curvalue     = trap_Cvar_VariableValue( "cl_widescreenHud" ) != 0;
+	displayOptionsInfo.wideview.curvalue    = trap_Cvar_VariableValue( "cl_widescreenFov" ) != 0;
 }
 
 
