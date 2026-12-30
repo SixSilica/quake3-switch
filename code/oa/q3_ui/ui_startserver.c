@@ -516,7 +516,11 @@ static sfxHandle_t StartServer_Key( int key ) {
 	}
 	// Next is beside this rather than under it, but down should still reach it
 	if( item == &s_startserver.autonextmap && ( key == K_DOWNARROW || key == K_KP_DOWNARROW ) ) {
-		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.next );
+		if ( s_startserver.nummaps ) {
+			Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.next );
+		} else {
+			Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.getmaps );
+		}
 		return menu_move_sound;
 	}
 	sound = Menu_PageKey( &s_startserver.menu, key, s_startserver.mapbuttons, MAX_MAPCOLS, MAX_MAPSPERPAGE,
@@ -783,6 +787,7 @@ typedef struct {
 	menuradiobutton_s	friendlyfire;
 	menufield_s			hostname;
 	menuradiobutton_s	pure;
+	menuradiobutton_s	controllerOnly;
         menuradiobutton_s	lan;
         menulist_s		pmove;
         //Here are the elimination stuff
@@ -1010,6 +1015,7 @@ static void ServerOptions_Start( void ) {
 	trap_Cvar_SetValue ("capturelimit", Com_Clamp( 0, flaglimit, flaglimit ) );
 	trap_Cvar_SetValue( "g_friendlyfire", friendlyfire );
 	trap_Cvar_SetValue( "sv_pure", pure );
+	trap_Cvar_SetValue( "sv_controllerOnly", s_serveroptions.multiplayer && s_serveroptions.controllerOnly.curvalue );
         trap_Cvar_SetValue( "sv_lanForceRate", lan );
         trap_Cvar_SetValue( "g_instantgib", instantgib );
         trap_Cvar_SetValue( "g_rockets", rockets );
@@ -1530,6 +1536,7 @@ static void ServerOptions_SetMenuItems( void ) {
 
 	Q_strncpyz( s_serveroptions.hostname.field.buffer, UI_Cvar_VariableString( "sv_hostname" ), sizeof( s_serveroptions.hostname.field.buffer ) );
 	s_serveroptions.pure.curvalue = Com_Clamp( 0, 1, trap_Cvar_VariableValue( "sv_pure" ) );
+	s_serveroptions.controllerOnly.curvalue = trap_Cvar_VariableValue( "sv_controllerOnly" ) != 0;
         s_serveroptions.lan.curvalue = Com_Clamp( 0, 1, trap_Cvar_VariableValue( "sv_lanforcerate" ) );
         s_serveroptions.instantgib.curvalue = Com_Clamp( 0, 1, trap_Cvar_VariableValue( "g_instantgib" ) );
         s_serveroptions.rockets.curvalue = Com_Clamp( 0, 1, trap_Cvar_VariableValue( "g_rockets" ) );
@@ -1670,7 +1677,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	s_serveroptions.picframe.height  			= 320;
 	s_serveroptions.picframe.focuspic			= GAMESERVER_SELECT;
 
-	y = 268;
+	y = 248;
 	if( s_serveroptions.gametype < GT_CTF || s_serveroptions.gametype== GT_LMS) {
 		s_serveroptions.fraglimit.generic.type       = MTYPE_FIELD;
 		s_serveroptions.fraglimit.generic.name       = "Frag Limit:";
@@ -1692,7 +1699,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 		s_serveroptions.flaglimit.field.maxchars     = 3;
 	}
 
-	y += BIGCHAR_HEIGHT+2;
+	y += SMALLCHAR_HEIGHT;
 	s_serveroptions.timelimit.generic.type       = MTYPE_FIELD;
 	s_serveroptions.timelimit.generic.name       = "Time Limit:";
 	s_serveroptions.timelimit.generic.flags      = QMF_NUMBERSONLY|QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -1703,7 +1710,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	s_serveroptions.timelimit.field.maxchars     = 3;
 
 	if( s_serveroptions.gametype >= GT_TEAM && s_serveroptions.gametype != GT_LMS && s_serveroptions.gametype != GT_ELIMINATION && s_serveroptions.gametype != GT_CTF_ELIMINATION) {
-		y += BIGCHAR_HEIGHT+2;
+		y += SMALLCHAR_HEIGHT;
 		s_serveroptions.friendlyfire.generic.type     = MTYPE_RADIOBUTTON;
 		s_serveroptions.friendlyfire.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 		s_serveroptions.friendlyfire.generic.x	      = OPTIONS_X;
@@ -1712,7 +1719,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	}
 
         if( s_serveroptions.gametype == GT_CTF_ELIMINATION) {
-            y += BIGCHAR_HEIGHT+2;
+            y += SMALLCHAR_HEIGHT;
             s_serveroptions.oneway.generic.type			= MTYPE_RADIOBUTTON;
             s_serveroptions.oneway.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
             s_serveroptions.oneway.generic.x				= OPTIONS_X;
@@ -1721,7 +1728,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
             s_serveroptions.oneway.generic.statusbar  = ServerOptions_StatusBar_Oneway;
         }
 
-	y += BIGCHAR_HEIGHT+2;
+	y += SMALLCHAR_HEIGHT;
 	s_serveroptions.pure.generic.type			= MTYPE_RADIOBUTTON;
 	s_serveroptions.pure.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_serveroptions.pure.generic.x				= OPTIONS_X;
@@ -1729,8 +1736,17 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	s_serveroptions.pure.generic.name			= "Pure Server:";
         s_serveroptions.pure.generic.statusbar  = ServerOptions_StatusBar_Pure;
 
+	if( s_serveroptions.multiplayer ) {
+		y += SMALLCHAR_HEIGHT;
+		s_serveroptions.controllerOnly.generic.type = MTYPE_RADIOBUTTON;
+		s_serveroptions.controllerOnly.generic.flags = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+		s_serveroptions.controllerOnly.generic.x = OPTIONS_X;
+		s_serveroptions.controllerOnly.generic.y = y;
+		s_serveroptions.controllerOnly.generic.name = "Controller Only:";
+	}
+
         if( s_serveroptions.multiplayer ) {
-        y += BIGCHAR_HEIGHT+2;
+        y += SMALLCHAR_HEIGHT;
 	s_serveroptions.lan.generic.type			= MTYPE_RADIOBUTTON;
 	s_serveroptions.lan.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_serveroptions.lan.generic.x				= OPTIONS_X;
@@ -1739,7 +1755,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
         }
         
         //Insantgib option
-        y += BIGCHAR_HEIGHT+2;
+        y += SMALLCHAR_HEIGHT;
 	s_serveroptions.instantgib.generic.type			= MTYPE_RADIOBUTTON;
 	s_serveroptions.instantgib.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_serveroptions.instantgib.generic.x				= OPTIONS_X;
@@ -1748,7 +1764,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
         s_serveroptions.instantgib.generic.statusbar  = ServerOptions_StatusBar_Instantgib; 
         
         //Rockets option
-        y += BIGCHAR_HEIGHT+2;
+        y += SMALLCHAR_HEIGHT;
 	s_serveroptions.rockets.generic.type			= MTYPE_RADIOBUTTON;
 	s_serveroptions.rockets.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
 	s_serveroptions.rockets.generic.x				= OPTIONS_X;
@@ -1757,7 +1773,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
         s_serveroptions.rockets.generic.statusbar  = ServerOptions_StatusBar_Allrockets;
         
         if( s_serveroptions.gametype == GT_LMS ) {
-            y += BIGCHAR_HEIGHT+2;
+            y += SMALLCHAR_HEIGHT;
             s_serveroptions.lmsMode.generic.type			= MTYPE_SPINCONTROL;
             s_serveroptions.lmsMode.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
             s_serveroptions.lmsMode.generic.name			= "Score mode:";
@@ -1768,7 +1784,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
             
         }
 
-        y += BIGCHAR_HEIGHT+2;
+        y += SMALLCHAR_HEIGHT;
             s_serveroptions.pmove.generic.type			= MTYPE_SPINCONTROL;
             s_serveroptions.pmove.generic.flags			= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
             s_serveroptions.pmove.generic.name			= "Physics:";
@@ -1778,7 +1794,7 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
             s_serveroptions.pmove.generic.statusbar  = ServerOptions_StatusBar_Pmove;
 
 	if( s_serveroptions.multiplayer ) {
-		y += BIGCHAR_HEIGHT+2;
+		y += SMALLCHAR_HEIGHT;
 		s_serveroptions.hostname.generic.type       = MTYPE_FIELD;
 		s_serveroptions.hostname.generic.name       = "Hostname:";
 		s_serveroptions.hostname.generic.flags      = QMF_SMALLFONT;
@@ -1899,18 +1915,21 @@ static void ServerOptions_MenuInit( qboolean multiplayer ) {
 	if( s_serveroptions.gametype >= GT_TEAM && s_serveroptions.gametype != GT_LMS && s_serveroptions.gametype != GT_ELIMINATION && s_serveroptions.gametype != GT_CTF_ELIMINATION) {
 		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.friendlyfire );
 	}
+	if( s_serveroptions.gametype == GT_CTF_ELIMINATION ) {
+		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.oneway );
+	}
 	Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.pure );
+	if( s_serveroptions.multiplayer ) {
+		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.controllerOnly );
+		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.lan );
+	}
         Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.instantgib );
         Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.rockets );
         if( s_serveroptions.gametype == GT_LMS) {
             Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.lmsMode );
         }
-        if( s_serveroptions.gametype == GT_CTF_ELIMINATION) {
-            Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.oneway );
-        }
         Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.pmove );
 	if( s_serveroptions.multiplayer ) {
-                Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.lan );
 		Menu_AddItem( &s_serveroptions.menu, &s_serveroptions.hostname );
 	}
 

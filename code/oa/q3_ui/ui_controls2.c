@@ -1665,6 +1665,18 @@ static sfxHandle_t Controls_MenuKey( int key )
 
 	if (!s_controls.waitingforkey)
 	{
+		// Enter the current tab at the top. A bind's Left returns to that
+		// tab, even when a different tab is closer to the row on screen.
+		menucommon_s *item = Menu_ItemAtCursor( &s_controls.menu );
+
+		if ( key == K_RIGHTARROW && item == &g_tabs[s_controls.section]->generic ) {
+			Menu_SetCursorToItem( &s_controls.menu, g_controls[s_controls.section][0] );
+			return menu_move_sound;
+		}
+		if ( key == K_LEFTARROW && item && item->ownerdraw == Controls_DrawKeyBinding ) {
+			Menu_SetCursorToItem( &s_controls.menu, g_tabs[s_controls.section] );
+			return menu_move_sound;
+		}
 		switch (key)
 		{
 			case K_BACKSPACE:

@@ -197,8 +197,9 @@ void SV_GetChallenge(netadr_t from)
 #endif
 
 	challenge->pingTime = svs.time;
-	NET_OutOfBandPrint(NS_SERVER, challenge->adr, "challengeResponse %d %d %d",
-			   challenge->challenge, clientChallenge, com_protocol->integer);
+	NET_OutOfBandPrint(NS_SERVER, challenge->adr, "challengeResponse %d %d %d%s",
+			   challenge->challenge, clientChallenge, com_protocol->integer,
+			sv_controllerOnly->integer ? " controllerOnly" : "" );
 }
 
 #ifndef STANDALONE
@@ -251,7 +252,8 @@ void SV_AuthorizeIpPacket( netadr_t from ) {
 	}
 	if ( !Q_stricmp( s, "accept" ) ) {
 		NET_OutOfBandPrint(NS_SERVER, challengeptr->adr,
-			"challengeResponse %d %d %d", challengeptr->challenge, challengeptr->clientChallenge, com_protocol->integer);
+			"challengeResponse %d %d %d%s", challengeptr->challenge, challengeptr->clientChallenge, com_protocol->integer,
+			sv_controllerOnly->integer ? " controllerOnly" : "" );
 		return;
 	}
 	if ( !Q_stricmp( s, "unknown" ) ) {
@@ -345,6 +347,57 @@ qboolean SV_MakeRoomForLocal( void ) {
 }
 #endif
 
+// Same numeric prefix and exact suffix as CL_Icons_ForTag. These are
+// self-reported device tags, not proof of the input hardware.
+static qboolean SV_ControllerTag( const char *s ) {
+	if ( *s < '0' || *s > '9' ) {
+		return qfalse;
+	}
+	while ( *s >= '0' && *s <= '9' ) {
+		s++;
+	}
+	return !strcmp( s, "gp" ) || !strcmp( s, "n" );
+}
+
+qboolean SV_ControllerAllowed( const char *userinfo ) {
+	const char *game, *s;
+
+	if ( !sv_controllerOnly->integer ) {
+		return qtrue;
+	}
+	game = FS_GetCurrentGameDir();
+	if ( !Q_stricmp( game, "cpma" ) ) {
+		s = Info_ValueForKey( userinfo, "color" );
+		return strlen( s ) > 5 && SV_ControllerTag( s + 5 );
+	}
+	if ( !Q_stricmp( game, "q3ut4" ) ) {
+		// Urban Terror relays up to three worn items per team instead.
+		static const char *const keys[] = { "funred", "funblue", "funfree" };
+		char value[MAX_INFO_VALUE], *item, *next;
+		int i, j;
+		qboolean found = qfalse;
+
+		for ( i = 0; i < ARRAY_LEN( keys ); i++ ) {
+			Q_strncpyz( value, Info_ValueForKey( userinfo, keys[i] ), sizeof( value ) );
+			item = value;
+			for ( j = 0; item && j < 3; j++, item = next ) {
+				next = strchr( item, ',' );
+				if ( next ) {
+					*next++ = '\0';
+				}
+				if ( *item >= '0' && *item <= '9' ) {
+					if ( !SV_ControllerTag( item ) ) {
+						return qfalse;
+					}
+					found = qtrue;
+				}
+			}
+		}
+		return found;
+	}
+	return SV_ControllerTag( Info_ValueForKey( userinfo, "color1" ) );
+}
+
 /*
 ==================
 SV_DirectConnect
@@ -398,6 +451,11 @@ void SV_DirectConnect( netadr_t from ) {
 			Com_DPrintf("    rejected connect from version %i\n", version);
 			return;
 		}
+	}
+
+	if ( !SV_ControllerAllowed( userinfo ) ) {
+		NET_OutOfBandPrint( NS_SERVER, from, "print\n%s\n", CONTROLLER_ONLY_REASON );
+		return;
 	}
 
 	challenge = atoi( Info_ValueForKey( userinfo, "challenge" ) );
@@ -1535,6 +1593,10 @@ SV_UpdateUserinfo_f
 ==================
 */
 static void SV_UpdateUserinfo_f( client_t *cl ) {
+	if ( cl->netchan.remoteAddress.type != NA_BOT && !SV_ControllerAllowed( Cmd_Argv(1) ) ) {
+		SV_DropClient( cl, CONTROLLER_ONLY_REASON );
+		return;
+	}
 	Q_strncpyz( cl->userinfo, Cmd_Argv(1), sizeof(cl->userinfo) );
 
 	SV_UserinfoChanged( cl );

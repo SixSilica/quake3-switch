@@ -921,10 +921,10 @@ static void UI_NX_AddChatScale( menuDef_t *menu )
 }
 
 // "Voice Only" goes in a free place among the server list's filters, or under them
-static void UI_NX_AddVoiceFilter( menuDef_t *menu )
+static void UI_NX_AddServerFilter( menuDef_t *menu, const char *name, const char *cvar, const char *label, float w )
 {
 	itemDef_t	*item, *empty = NULL;
-	float		x, y, w, h;
+	float		x, y, h;
 	int			i;
 
 	if ( !menu )
@@ -933,14 +933,13 @@ static void UI_NX_AddVoiceFilter( menuDef_t *menu )
 		item = menu->items[i];
 		if ( !item->cvar )
 			continue;
-		if ( !Q_stricmp( item->cvar, "ui_browserVoiceOnly" ) )
+		if ( !Q_stricmp( item->cvar, cvar ) )
 			return;		// already there
 		if ( !Q_stricmp( item->cvar, "ui_browserShowEmpty" ) )
 			empty = item;
 	}
 	if ( !empty )
 		return;
-	w = 90;
 	h = empty->window.rectClient.h;
 	x = y = 0;
 	for ( i = 0; i < menu->itemCount; i++ ) {
@@ -961,11 +960,11 @@ static void UI_NX_AddVoiceFilter( menuDef_t *menu )
 		if ( y + h > menu->window.rect.h )
 			return;
 	}
-	item = UI_NX_Clone( menu, empty, "nx_voiceonly" );
+	item = UI_NX_Clone( menu, empty, name );
 	if ( !item )
 		return;
-	item->cvar = String_Alloc( "ui_browserVoiceOnly" );
-	item->text = String_Alloc( "Voice Only:" );
+	item->cvar = String_Alloc( cvar );
+	item->text = String_Alloc( label );
 	item->textRect.w = item->textRect.h = 0;		// measured again
 	item->window.rectClient.x = x;
 	item->window.rectClient.y = y;
@@ -2168,7 +2167,8 @@ static void UI_NX_SplitFrame( void )
 		return;
 	}
 
-	UI_NX_SplitText( menu, "nxkeyboard", trap_Cvar_VariableValue( "in_splitKeyboard" )
+	UI_NX_SplitText( menu, "nxkeyboard", trap_Cvar_VariableValue( "cl_controllerOnly" )
+		? "Player 1 Uses: Controller (locked)" : trap_Cvar_VariableValue( "in_splitKeyboard" )
 		? "Player 1 Uses: Keyboard and Mouse" : "Player 1 Uses: Controller" );
 	// highlighted things are Team Arena's color, except the players, who keep theirs
 	controls = Menus_FindByName( "control_menu" );
@@ -2202,7 +2202,9 @@ static qboolean UI_NX_SplitScript( const char *name, char **args )
 	if ( !Q_stricmp( name, "nxControllers" ) ) {
 		trap_Cmd_ExecuteText( EXEC_APPEND, "nx_controllers\n" );
 	} else if ( !Q_stricmp( name, "nxKeyboard" ) ) {
-		trap_Cvar_SetValue( "in_splitKeyboard", !trap_Cvar_VariableValue( "in_splitKeyboard" ) );
+		if ( !trap_Cvar_VariableValue( "cl_controllerOnly" ) ) {
+			trap_Cvar_SetValue( "in_splitKeyboard", !trap_Cvar_VariableValue( "in_splitKeyboard" ) );
+		}
 	} else if ( !Q_stricmp( name, "nxSplitPick" ) ) {
 		if ( Int_Parse( args, &number ) && number >= 1 && number <= SPLIT_PLAYERS
 			&& UI_NX_SplitDevice( number )[0] ) {
@@ -2448,7 +2450,8 @@ void UI_NX_AddMenus( void )
 	UI_NX_AddChatScale( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "ingame_system" ) );
-	UI_NX_AddVoiceFilter( Menus_FindByName( "joinserver" ) );
+	UI_NX_AddServerFilter( Menus_FindByName( "joinserver" ), "nx_voiceonly", "ui_browserVoiceOnly", "Voice Only:", 90 );
+	UI_NX_AddServerFilter( Menus_FindByName( "joinserver" ), "nx_controlleronly", "ui_browserControllerOnly", "Controller Only:", 130 );
 	UI_NX_AddWidescreen( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddWidescreen( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddGraphics( Menus_FindByName( "system_menu" ) );

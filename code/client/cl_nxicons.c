@@ -125,7 +125,7 @@ SENDING
 // whether player 1 is on a controller
 static qboolean CL_Icons_OnPad( void ) {
 #ifdef __SWITCH__	// split screen
-	return CL_Split_PlayerPad( 1 ) >= 0 && !IN_MouseInUse();
+	return CL_ControllerOnly() || ( CL_Split_PlayerPad( 1 ) >= 0 && !IN_MouseInUse() );
 #else
 	return qfalse;
 #endif
@@ -136,8 +136,8 @@ static const char *CL_Icons_Tag( void ) {
 		return "";
 	}
 #ifdef __SWITCH__	// split screen
-	if ( CL_Local_Current() > 1 ) {
-		return "n";		// the others always are
+	if ( CL_Local_Current() > 1 || CL_ControllerOnly() ) {
+		return "n";
 	}
 #endif
 	return taggedPad ? "n" : "km";
@@ -951,15 +951,26 @@ static qboolean CL_Icons_FontMenus( void ) {
 
 void CL_Icons_MenuFont( fontInfo_t *font ) {
 	if ( CL_Icons_FontMenus() ) {
+		CL_Icons_AddToFont( font, ICON_GAMEPAD, ICON_GAMEPAD );
 		CL_Icons_AddToFont( font, ICON_MICROPHONE, ICON_MICROPHONE );
 	}
 }
 
-const char *CL_Icons_ServerName( const char *name, qboolean voip ) {
-	if ( !voip || !iconShaders[ICON_MICROPHONE][0] || !CL_Icons_FontMenus() ) {
+const char *CL_Icons_ServerName( const char *name, qboolean voip, qboolean controllerOnly ) {
+	char icons[3];
+	int count = 0;
+
+	if ( !CL_Icons_FontMenus() ) {
 		return name;
 	}
-	return va( "%c%s", ICON_LETTERS_LOW + ICON_MICROPHONE - 1, name );
+	if ( controllerOnly && iconShaders[ICON_GAMEPAD][0] ) {
+		icons[count++] = ICON_LETTERS_LOW + ICON_GAMEPAD - 1;
+	}
+	if ( voip && iconShaders[ICON_MICROPHONE][0] ) {
+		icons[count++] = ICON_LETTERS_LOW + ICON_MICROPHONE - 1;
+	}
+	icons[count] = '\0';
+	return count ? va( "%s%s", icons, name ) : name;
 }
 
 /*
@@ -1129,6 +1140,7 @@ void CL_Icons_Reset( void ) {
 
 void CL_Icons_Init( void ) {
 	cl_controllerTag = Cvar_Get( "cl_controllerTag", "1", CVAR_ARCHIVE );
+	Cvar_Get( "ui_browserControllerOnly", "0", CVAR_ARCHIVE );
 	cl_controllerIcons = Cvar_Get( "cl_controllerIcons", "1", CVAR_ARCHIVE );
 	Cvar_CheckRange( cl_controllerIcons, SHOW_NONE, SHOW_NAMES, qtrue );
 	cl_controllerTag->modified = qfalse;

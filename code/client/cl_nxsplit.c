@@ -1034,6 +1034,33 @@ void CL_Split_Draw( void ) {
 	}
 }
 
+// One input policy for all players sharing this connection.
+static qboolean controllerOnly;
+static qboolean savedKeyboard;
+
+qboolean CL_ControllerOnly( void ) {
+	return controllerOnly;
+}
+
+void CL_SetControllerOnly( qboolean enabled ) {
+	if ( enabled == controllerOnly ) {
+		return;
+	}
+	Key_ClearStates();
+	Com_Memset( cl.mouseDx, 0, sizeof( cl.mouseDx ) );
+	Com_Memset( cl.mouseDy, 0, sizeof( cl.mouseDy ) );
+	if ( enabled ) {
+		savedKeyboard = Cvar_VariableIntegerValue( "in_splitKeyboard" ) != 0;
+		Cvar_Set( "in_splitKeyboard", "0" );
+		Cvar_Set( "nx_osk", "1" );
+	}
+	controllerOnly = enabled;
+	Cvar_Set( "cl_controllerOnly", enabled ? "1" : "0" );
+	if ( !enabled && savedKeyboard ) {
+		Cvar_Set( "in_splitKeyboard", "1" );
+	}
+}
+
 void CL_Split_Init( void ) {
 	static qboolean	launched;
 	int		player;
@@ -1041,6 +1068,7 @@ void CL_Split_Init( void ) {
 	// each launch starts with a controller as player 1, or an unplugged keyboard
 	// would leave nobody in charge. (This also runs when a mod is loaded)
 	Cvar_Get( "in_splitKeyboard", "0", CVAR_ARCHIVE );
+	Cvar_Get( "cl_controllerOnly", "0", CVAR_ROM );
 	if ( !launched ) {
 		Cvar_Set( "in_splitKeyboard", "0" );
 		launched = qtrue;

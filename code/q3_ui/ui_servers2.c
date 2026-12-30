@@ -76,6 +76,7 @@ MULTIPLAYER MENU (SERVER BROWSER)
 #define ID_CONNECT			22
 #define ID_REMOVE			23
 #define ID_VOICE_ONLY		26
+#define ID_CONTROLLER_ONLY	27
 #define ID_PUNKBUSTER 24
 
 #define GR_LOGO				30
@@ -160,6 +161,7 @@ static char* gamenames[] = {
 
 // made by the engine (cl_nxicons.c), for servers with voice chat
 #define ART_VOICECHAT	"*nxicon4_32"
+#define ART_CONTROLLER	"*nxicon2_32"
 #define VOICECHAT_SIZE	14
 
 static char* netnames[] = {
@@ -205,6 +207,7 @@ typedef struct servernode_s {
 	qboolean bPB;
 	int		order;		// place in the recent list
 	qboolean	voip;	// has voice chat
+	qboolean	controllerOnly;	// requires a controller
 
 } servernode_t; 
 
@@ -212,6 +215,7 @@ typedef struct {
 	char			buff[MAX_LISTBOXWIDTH];
 	servernode_t*	servernode;
 	qboolean		voip;
+	qboolean		controllerOnly;
 } table_t;
 
 typedef struct {
@@ -225,6 +229,7 @@ typedef struct {
 	menuradiobutton_s	showfull;
 	menuradiobutton_s	showempty;
 	menuradiobutton_s	voiceonly;
+	menuradiobutton_s	controlleronly;
 
 	menulist_s			list;
 	menubitmap_s		mappic;
@@ -261,6 +266,7 @@ typedef struct {
 	menubitmap_s	pblogo;
 
 	qhandle_t			voiceChatIcon;
+	qhandle_t			controllerIcon;
 } arenaservers_t;
 
 static arenaservers_t	g_arenaservers;
@@ -279,6 +285,7 @@ static int				g_gametype;
 static int				g_sortkey;
 static int				g_emptyservers;
 static int				g_voiceonly;
+static int				g_controlleronly;
 static int				g_fullservers;
 
 
@@ -484,6 +491,7 @@ static void ArenaServers_UpdateMenu( void ) {
 			g_arenaservers.sortkey.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.showempty.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.voiceonly.generic.flags	&= ~QMF_GRAYED;
+			g_arenaservers.controlleronly.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.showfull.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.list.generic.flags		&= ~QMF_GRAYED;
 			g_arenaservers.refresh.generic.flags	&= ~QMF_GRAYED;
@@ -511,6 +519,7 @@ static void ArenaServers_UpdateMenu( void ) {
 			g_arenaservers.sortkey.generic.flags	|= QMF_GRAYED;
 			g_arenaservers.showempty.generic.flags	|= QMF_GRAYED;
 			g_arenaservers.voiceonly.generic.flags	|= QMF_GRAYED;
+			g_arenaservers.controlleronly.generic.flags	|= QMF_GRAYED;
 			g_arenaservers.showfull.generic.flags	|= QMF_GRAYED;
 			g_arenaservers.list.generic.flags		|= QMF_GRAYED;
 			g_arenaservers.refresh.generic.flags	|= QMF_GRAYED;
@@ -539,6 +548,7 @@ static void ArenaServers_UpdateMenu( void ) {
 			g_arenaservers.sortkey.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.showempty.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.voiceonly.generic.flags	&= ~QMF_GRAYED;
+			g_arenaservers.controlleronly.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.showfull.generic.flags	&= ~QMF_GRAYED;
 			g_arenaservers.list.generic.flags		|= QMF_GRAYED;
 			g_arenaservers.refresh.generic.flags	&= ~QMF_GRAYED;
@@ -563,6 +573,7 @@ static void ArenaServers_UpdateMenu( void ) {
 		tableptr = &g_arenaservers.table[j];
 		tableptr->servernode = servernodeptr;
 		tableptr->voip = servernodeptr->voip;
+		tableptr->controllerOnly = servernodeptr->controllerOnly;
 		buff = tableptr->buff;
 
 		// can only cull valid results
@@ -570,7 +581,8 @@ static void ArenaServers_UpdateMenu( void ) {
 			continue;
 		}
 
-		if( g_voiceonly && !servernodeptr->voip ) {
+		if( ( g_voiceonly && !servernodeptr->voip )
+			|| ( g_controlleronly && !servernodeptr->controllerOnly ) ) {
 			continue;
 		}
 
@@ -631,6 +643,10 @@ static void ArenaServers_UpdateMenu( void ) {
 	}
 
 	g_arenaservers.list.numitems = j;
+	if( !j && !g_arenaservers.refreshservers ) {
+		g_arenaservers.list.generic.flags |= QMF_GRAYED;
+		g_arenaservers.go.generic.flags |= QMF_GRAYED;
+	}
 	g_arenaservers.list.curvalue = 0;
 	g_arenaservers.list.top      = 0;
 
@@ -749,6 +765,7 @@ static void ArenaServers_Insert( char* adrstr, char* info, int pingtime )
 	servernodeptr->maxclients = atoi( Info_ValueForKey( info, "sv_maxclients") );
 	servernodeptr->pingtime   = pingtime;
 	servernodeptr->voip       = *Info_ValueForKey( info, "voip" ) != 0;
+	servernodeptr->controllerOnly = atoi( Info_ValueForKey( info, "sv_controllerOnly" ) ) != 0;
 	servernodeptr->minPing    = atoi( Info_ValueForKey( info, "minPing") );
 	servernodeptr->maxPing    = atoi( Info_ValueForKey( info, "maxPing") );
 	servernodeptr->bPB = atoi( Info_ValueForKey( info, "punkbuster") );
@@ -1323,6 +1340,12 @@ static void ArenaServers_Event( void* ptr, int event ) {
 		ArenaServers_UpdateMenu();
 		break;
 
+	case ID_CONTROLLER_ONLY:
+		trap_Cvar_SetValue( "ui_browserControllerOnly", g_arenaservers.controlleronly.curvalue );
+		g_controlleronly = g_arenaservers.controlleronly.curvalue;
+		ArenaServers_UpdateMenu();
+		break;
+
 	case ID_LIST:
 		if( event == QM_GOTFOCUS ) {
 			ArenaServers_UpdatePicture();
@@ -1453,17 +1476,22 @@ void ArenaServers_ToggleFavourite( const char *adrstr ) {
 
 /*
 =================
-ArenaServers_DrawVoiceChat
+ArenaServers_DrawIcons
 
-A microphone to the left of the servers in the list that have voice chat
+Place the gamepad next to the microphone, or directly beside the name.
 =================
 */
-static void ArenaServers_DrawVoiceChat( void )
+static void ArenaServers_DrawIcons( void )
 {
 	const menulist_s	*list = &g_arenaservers.list;
 	int					i;
 
 	for( i = list->top; i < list->top + list->height && i < list->numitems; i++ ) {
+		if( g_arenaservers.table[i].controllerOnly ) {
+			UI_DrawHandlePic( list->generic.x - ( VOICECHAT_SIZE + 3 ) * ( g_arenaservers.table[i].voip ? 2 : 1 ),
+				list->generic.y + ( i - list->top ) * SMALLCHAR_HEIGHT + ( SMALLCHAR_HEIGHT - VOICECHAT_SIZE ) / 2,
+				VOICECHAT_SIZE, VOICECHAT_SIZE, g_arenaservers.controllerIcon );
+		}
 		if( g_arenaservers.table[i].voip ) {
 			UI_DrawHandlePic( list->generic.x - VOICECHAT_SIZE - 3,
 				list->generic.y + ( i - list->top ) * SMALLCHAR_HEIGHT + ( SMALLCHAR_HEIGHT - VOICECHAT_SIZE ) / 2,
@@ -1488,7 +1516,7 @@ static void ArenaServers_MenuDraw( void )
 	}
 
 	Menu_Draw( &g_arenaservers.menu );
-	ArenaServers_DrawVoiceChat();
+	ArenaServers_DrawIcons();
 }
 
 
@@ -1617,6 +1645,15 @@ static void ArenaServers_MenuInit( void ) {
 	g_arenaservers.voiceonly.generic.x			= 320;
 	g_arenaservers.voiceonly.generic.y			= y;
 
+	y += SMALLCHAR_HEIGHT;
+	g_arenaservers.controlleronly.generic.type		= MTYPE_RADIOBUTTON;
+	g_arenaservers.controlleronly.generic.name		= "Controller Only:";
+	g_arenaservers.controlleronly.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	g_arenaservers.controlleronly.generic.callback	= ArenaServers_Event;
+	g_arenaservers.controlleronly.generic.id			= ID_CONTROLLER_ONLY;
+	g_arenaservers.controlleronly.generic.x			= 320;
+	g_arenaservers.controlleronly.generic.y			= y;
+
 	y += 2 * SMALLCHAR_HEIGHT;
 	g_arenaservers.list.generic.type			= MTYPE_SCROLLLIST;
 	g_arenaservers.list.generic.flags			= QMF_HIGHLIGHT_IF_FOCUS;
@@ -1625,7 +1662,7 @@ static void ArenaServers_MenuInit( void ) {
 	g_arenaservers.list.generic.x				= 72;
 	g_arenaservers.list.generic.y				= y;
 	g_arenaservers.list.width					= MAX_LISTBOXWIDTH;
-	g_arenaservers.list.height					= 11;
+	g_arenaservers.list.height					= 10;
 	g_arenaservers.list.itemnames				= (const char **)g_arenaservers.items;
 	for( i = 0; i < MAX_LISTBOXITEMS; i++ ) {
 		g_arenaservers.items[i] = g_arenaservers.table[i].buff;
@@ -1776,6 +1813,7 @@ static void ArenaServers_MenuInit( void ) {
 	Menu_AddItem( &g_arenaservers.menu, (void*) &g_arenaservers.showfull);
 	Menu_AddItem( &g_arenaservers.menu, (void*) &g_arenaservers.showempty );
 	Menu_AddItem( &g_arenaservers.menu, (void*) &g_arenaservers.voiceonly );
+	Menu_AddItem( &g_arenaservers.menu, (void*) &g_arenaservers.controlleronly );
 
 	Menu_AddItem( &g_arenaservers.menu, (void*) &g_arenaservers.mappic );
 	Menu_AddItem( &g_arenaservers.menu, (void*) &g_arenaservers.status );
@@ -1812,7 +1850,9 @@ static void ArenaServers_MenuInit( void ) {
 	g_arenaservers.showempty.curvalue = g_emptyservers;
 
 	g_voiceonly = Com_Clamp( 0, 1, ui_browserVoiceOnly.integer );
+	g_controlleronly = Com_Clamp( 0, 1, ui_browserControllerOnly.integer );
 	g_arenaservers.voiceonly.curvalue = g_voiceonly;
+	g_arenaservers.controlleronly.curvalue = g_controlleronly;
 	
 	g_arenaservers.punkbuster.curvalue = Com_Clamp( 0, 1, trap_Cvar_VariableValue( "cl_punkbuster" ) );
 
@@ -1830,6 +1870,7 @@ ArenaServers_Cache
 */
 void ArenaServers_Cache( void ) {
 	g_arenaservers.voiceChatIcon = trap_R_RegisterShaderNoMip( ART_VOICECHAT );
+	g_arenaservers.controllerIcon = trap_R_RegisterShaderNoMip( ART_CONTROLLER );
 	trap_R_RegisterShaderNoMip( ART_BACK0 );
 	trap_R_RegisterShaderNoMip( ART_BACK1 );
 	trap_R_RegisterShaderNoMip( ART_CREATE0 );

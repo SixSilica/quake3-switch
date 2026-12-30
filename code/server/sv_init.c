@@ -402,6 +402,9 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 	char		systemInfo[16384];
 	const char	*p;
 
+	// Apply the latched rule before a local player starts connecting.
+	Cvar_Get( "sv_controllerOnly", "0", CVAR_SERVERINFO | CVAR_LATCH );
+
 	// shut down the existing game if it is running
 	SV_ShutdownGameProgs();
 
@@ -520,6 +523,11 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
 			}
 			else {
 				isBot = qfalse;
+			}
+
+			if ( !isBot && !SV_ControllerAllowed( svs.clients[i].userinfo ) ) {
+				SV_DropClient( &svs.clients[i], CONTROLLER_ONLY_REASON );
+				continue;
 			}
 
 			// connect the client again
@@ -650,6 +658,8 @@ void SV_Init (void)
 	Cvar_Get ("sv_cheats", "1", CVAR_SYSTEMINFO | CVAR_ROM );
 	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
 	sv_pure = Cvar_Get ("sv_pure", "1", CVAR_SYSTEMINFO );
+	sv_controllerOnly = Cvar_Get( "sv_controllerOnly", "0", CVAR_SERVERINFO | CVAR_LATCH );
+	Cvar_CheckRange( sv_controllerOnly, 0, 1, qtrue );
 #ifdef USE_VOIP
 	sv_voip = Cvar_Get("sv_voip", "1", CVAR_LATCH);
 	Cvar_CheckRange(sv_voip, 0, 1, qtrue);

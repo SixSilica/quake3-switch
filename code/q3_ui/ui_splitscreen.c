@@ -869,6 +869,10 @@ void UI_SplitScreenMenu( void ) {
 	s_split.keyboard.generic.y			= 146;
 	s_split.keyboard.itemnames			= split_devices;
 	s_split.keyboard.curvalue			= trap_Cvar_VariableValue( "in_splitKeyboard" ) != 0;
+	if ( trap_Cvar_VariableValue( "cl_controllerOnly" ) ) {
+		s_split.keyboard.curvalue = 0;
+		s_split.keyboard.generic.flags |= QMF_GRAYED;
+	}
 	Menu_AddItem( &s_split.menu, &s_split.keyboard );
 
 	for ( i = 0; i < PLAYERS; i++ ) {

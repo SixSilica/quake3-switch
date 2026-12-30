@@ -287,7 +287,11 @@ static void LAN_GetServerInfo( int source, int n, char *buf, int buflen ) {
 	}
 	if (server && buf) {
 		buf[0] = '\0';
-		Info_SetValueForKey( info, "hostname", CL_Icons_ServerName( server->hostName, server->ping > 0 && server->voip ) );
+		Info_SetValueForKey( info, "hostname", CL_Icons_ServerName( server->hostName,
+			server->ping > 0 && server->voip, server->ping > 0 && server->controllerOnly ) );
+		if ( server->ping > 0 && server->controllerOnly ) {
+			Info_SetValueForKey( info, "sv_controllerOnly", "1" );
+		}
 		Info_SetValueForKey( info, "mapname", server->mapName);
 		Info_SetValueForKey( info, "clients", va("%i",server->clients));
 		Info_SetValueForKey( info, "sv_maxclients", va("%i",server->maxClients));
@@ -464,6 +468,10 @@ static void LAN_ClearPing( int n ) {
 	CL_ClearPing( n );
 }
 
+static qboolean CL_ControllerServersOnly( void ) {
+	return Cvar_VariableIntegerValue( "ui_browserControllerOnly" ) != 0;
+}
+
 static qboolean CL_VoiceServersOnly( void ) {
 	return Cvar_VariableIntegerValue( "ui_browserVoiceOnly" ) != 0;
 }
@@ -477,12 +485,13 @@ static void LAN_GetPing( int n, char *buf, int buflen, int *pingtime ) {
 	CL_GetPing( n, buf, buflen, pingtime );
 
 #ifdef __SWITCH__	// mod menus
-	// "Voice Only" for mods with Quake 3's kind of menus: to them the others are too slow
-	if ( *pingtime > 0 && CL_VoiceServersOnly() && FS_ModMenus() ) {
+	// Quake 3 style mod menus discard slow servers.
+	if ( *pingtime > 0 && FS_ModMenus() && ( CL_VoiceServersOnly() || CL_ControllerServersOnly() ) ) {
 		char	info[MAX_INFO_STRING];
 
 		CL_GetPingInfo( n, info, sizeof( info ) );
-		if ( info[0] && !*Info_ValueForKey( info, "voip" ) ) {
+		if ( info[0] && ( ( CL_VoiceServersOnly() && !*Info_ValueForKey( info, "voip" ) )
+			|| ( CL_ControllerServersOnly() && !atoi( Info_ValueForKey( info, "sv_controllerOnly" ) ) ) ) ) {
 			*pingtime = 99999;
 		}
 	}
@@ -551,12 +560,12 @@ static void LAN_MarkServerVisible(int source, int n, qboolean visible ) {
 
 /*
 =======================
-LAN_ServerHasVoice
+LAN_ServerMatchesFilters
 
 and has answered
 =======================
 */
-static qboolean LAN_ServerHasVoice( int source, int n ) {
+static qboolean LAN_ServerMatchesFilters( int source, int n ) {
 	const serverInfo_t	*server = NULL;
 
 	switch ( source ) {
@@ -577,7 +586,8 @@ static qboolean LAN_ServerHasVoice( int source, int n ) {
 			}
 			break;
 	}
-	return server && server->ping > 0 && server->voip;
+	return server && server->ping > 0 && ( !CL_VoiceServersOnly() || server->voip )
+		&& ( !CL_ControllerServersOnly() || server->controllerOnly );
 }
 
 /*
@@ -586,8 +596,8 @@ LAN_ServerIsVisible
 =======================
 */
 static int LAN_ServerIsVisible(int source, int n ) {
-	// "Voice Only": Team Arena's and Urban Terror's lists skip the others
-	if ( CL_VoiceServersOnly() && !LAN_ServerHasVoice( source, n ) ) {
+	// Team Arena and Urban Terror skip servers outside the selected filters.
+	if ( ( CL_VoiceServersOnly() || CL_ControllerServersOnly() ) && !LAN_ServerMatchesFilters( source, n ) ) {
 		return qfalse;
 	}
 	switch (source) {
@@ -802,10 +812,9 @@ static void CLUI_FixMenuToken( int handle, pc_token_t *token ) {
 
 /*
 ====================
-CLUI_ReadServerMenu, CLUI_VoiceFilterToken
+CLUI_ReadServerMenu, CLUI_ServerFilterToken
 
-Urban Terror's server list gets a "Voice" filter next to its own, as the menu
-file is read. It goes in the free place level with "View Empty", if there is one
+Add filters to Urban Terror in free spaces level with "View Empty".
 ====================
 */
 #define MENU_ITEMS	96
@@ -825,7 +834,7 @@ static struct {
 	float		sign;
 	menuItem_t	items[MENU_ITEMS];
 	int			numItems;
-	char		text[1024];		// the new item, while it is being given
+	char		text[1024];		// the new items, while they are being given
 	char		*next;
 } serverMenu;
 
@@ -855,26 +864,38 @@ static qboolean CLUI_MenuPlaceIsFree( float x, float y, float w, float h ) {
 	return qtrue;
 }
 
-static void CLUI_AddVoiceFilter( const menuItem_t *empty ) {
+static void CLUI_AddServerFilter( const menuItem_t *empty, const char *name, const char *label, const char *cvar ) {
 	const float	w = 90;
-	int			i;
+	int			i, length;
 
 	for ( i = 0; i < serverMenu.numItems; i++ ) {
-		const menuItem_t	*item = &serverMenu.items[i];
-
-		if ( !Q_stricmp( item->cvar, "ui_browserVoiceOnly" ) ) {
+		if ( !Q_stricmp( serverMenu.items[i].cvar, cvar ) ) {
 			return;
 		}
+	}
+	for ( i = 0; i < serverMenu.numItems; i++ ) {
+		const menuItem_t *item = &serverMenu.items[i];
+		menuItem_t *slot;
+
 		if ( Q_stricmpn( item->cvar, "ui_browser", 10 ) || !CLUI_MenuPlaceIsFree( item->x, empty->y, w, empty->h - 1 ) ) {
 			continue;
 		}
-		// (type 12 is a list of choices)
-		Com_sprintf( serverMenu.text, sizeof( serverMenu.text ), "itemDef { name viewVoice type 12 text \"Voice:\" "
-			"cvar \"ui_browserVoiceOnly\" cvarFloatList { \"Any\" 0 \"Only\" 1 } textscale .25 rect %i %i %i %i textalignx 10 textaligny 16 "
+		if ( serverMenu.numItems >= MENU_ITEMS ) {
+			return;
+		}
+		slot = &serverMenu.items[serverMenu.numItems++];
+		*slot = *empty;
+		slot->x = item->x;
+		slot->w = w;
+		Q_strncpyz( slot->cvar, cvar, sizeof( slot->cvar ) );
+		length = strlen( serverMenu.text );
+		Com_sprintf( serverMenu.text + length, sizeof( serverMenu.text ) - length,
+			"itemDef { name %s type 12 text \"%s:\" "
+			"cvar \"%s\" cvarFloatList { \"Any\" 0 \"Only\" 1 } textscale .25 rect %i %i %i %i textalignx 10 textaligny 16 "
 			"backcolor 0 0 0 0 forecolor 1 1 1 1 visible 1 "
 			"action { uiScript RefreshFilter ; play \"sound/misc/kcaction.wav\" } "
-			"mouseEnter { setitemcolor backcolor 1.0 0.55 0.0 1 } mouseExit { setitemcolor backcolor 0 0 0 0 } }",
-			(int)item->x, (int)empty->y, (int)w, (int)empty->h );
+			"mouseEnter { setitemcolor backcolor 1.0 0.55 0.0 1 } mouseExit { setitemcolor backcolor 0 0 0 0 } } ",
+			name, label, cvar, (int)slot->x, (int)slot->y, (int)slot->w, (int)slot->h );
 		serverMenu.next = serverMenu.text;
 		return;
 	}
@@ -907,7 +928,8 @@ static void CLUI_ReadServerMenu( int handle, const pc_token_t *token ) {
 				serverMenu.items[serverMenu.numItems++] = *item;
 			}
 			if ( !Q_stricmp( item->cvar, "ui_browserShowEmpty" ) ) {
-				CLUI_AddVoiceFilter( item );
+				CLUI_AddServerFilter( item, "viewVoice", "Voice", "ui_browserVoiceOnly" );
+				CLUI_AddServerFilter( item, "viewController", "Pad", "ui_browserControllerOnly" );
 			}
 		}
 	} else if ( serverMenu.itemDepth < 0 ) {
@@ -926,7 +948,7 @@ static void CLUI_ReadServerMenu( int handle, const pc_token_t *token ) {
 }
 
 // the next word of the new item, if it's being given
-static qboolean CLUI_VoiceFilterToken( int handle, pc_token_t *token ) {
+static qboolean CLUI_ServerFilterToken( int handle, pc_token_t *token ) {
 	const char	*word;
 
 	if ( !serverMenu.next || handle != serverMenu.handle ) {
@@ -1334,7 +1356,7 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		{
 			int		read;
 
-			if ( CLUI_VoiceFilterToken( args[1], VMA(2) ) ) {
+			if ( CLUI_ServerFilterToken( args[1], VMA(2) ) ) {
 				return qtrue;
 			}
 			read = botlib_export->PC_ReadTokenHandle( args[1], VMA(2) );

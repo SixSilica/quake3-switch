@@ -1423,6 +1423,7 @@ void CL_Disconnect( qboolean showMainMenu ) {
 		return;
 	}
 	CL_Local_Disconnect();
+	CL_SetControllerOnly( qfalse );
 #endif
 
 	// shutting down the client so enter full screen ui mode
@@ -2449,6 +2450,10 @@ void CL_CheckForResend( void ) {
 #endif
 
 #ifdef __SWITCH__	// split screen
+		// Loopback skips the challenge exchange.
+		if ( CL_Local_Current() == 1 && clc.serverAddress.type == NA_LOOPBACK ) {
+			CL_SetControllerOnly( Cvar_VariableIntegerValue( "sv_controllerOnly" ) != 0 );
+		}
 		Q_strncpyz( info, CL_Local_Userinfo(), sizeof( info ) );
 #else
 		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
@@ -2533,6 +2538,7 @@ void CL_InitServerInfo( serverInfo_t *server, netadr_t *address ) {
 	server->punkbuster = 0;
 	server->g_humanplayers = 0;
 	server->voip = qfalse;
+	server->controllerOnly = qfalse;
 	server->g_needpass = 0;
 }
 
@@ -2799,6 +2805,11 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 		// take this address as the new server address.  This allows
 		// a server proxy to hand off connections to multiple servers
 		clc.serverAddress = from;
+#ifdef __SWITCH__	// split screen
+		if ( CL_Local_Current() == 1 ) {
+			CL_SetControllerOnly( !strcmp( Cmd_Argv(4), "controllerOnly" ) );
+		}
+#endif
 		Com_DPrintf ("challengeResponse: %d\n", clc.challenge);
 		return;
 	}
@@ -2899,6 +2910,15 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 		if ( NET_CompareAdr( from, clc.serverAddress ) || NET_CompareAdr( from, cls.rconAddress ) ) {
 			s = MSG_ReadString( msg );
 
+#ifdef __SWITCH__	// split screen
+			// A refused connection must release the temporary input lock.
+			if ( clc.state == CA_CHALLENGING && NET_CompareAdr( from, clc.serverAddress )
+				&& !strcmp( s, CONTROLLER_ONLY_REASON "\n" ) ) {
+				Com_Printf( "%s\n", CONTROLLER_ONLY_REASON );
+				Com_Error( ERR_SERVERDISCONNECT, "%s", CONTROLLER_ONLY_REASON );
+				return;
+			}
+#endif
 			Q_strncpyz( clc.serverMessage, s, sizeof( clc.serverMessage ) );
 			Com_Printf( "%s", s );
 		}
@@ -4084,6 +4104,7 @@ static void CL_SetServerInfo(serverInfo_t *server, const char *info, int ping) {
 			server->g_humanplayers = atoi(Info_ValueForKey(info, "g_humanplayers"));
 			server->g_needpass = atoi(Info_ValueForKey(info, "g_needpass"));
 			server->voip = *Info_ValueForKey(info, "voip") != '\0';
+			server->controllerOnly = atoi( Info_ValueForKey( info, "sv_controllerOnly" ) ) != 0;
 		}
 		server->ping = ping;
 	}

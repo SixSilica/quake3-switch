@@ -605,6 +605,15 @@ static void UI_SPLevelMenu_MenuDraw( void ) {
 
 	// standard menu drawing
 	Menu_Draw( &levelMenuInfo.menu );
+	// The player portrait and earned medals have no separate focus artwork.
+	{
+		const menucommon_s *focus = Menu_ItemAtCursor( &levelMenuInfo.menu );
+
+		if ( focus && focus->id >= ID_PLAYERPIC && focus->id <= ID_AWARD6 ) {
+			UI_DrawRect( focus->left - 2, focus->top - 2, focus->right - focus->left + 4,
+				focus->bottom - focus->top + 4, color_yellow );
+		}
+	}
 
 	// draw player award levels
 	y = AWARDS_Y;
@@ -844,7 +853,7 @@ static void UI_SPLevelMenu_Init( void ) {
 	PlayerIcon( levelMenuInfo.playerModel, levelMenuInfo.playerPicName, sizeof(levelMenuInfo.playerPicName) );
 	levelMenuInfo.item_player.generic.type			= MTYPE_BITMAP;
 	levelMenuInfo.item_player.generic.name			= levelMenuInfo.playerPicName;
-	levelMenuInfo.item_player.generic.flags			= QMF_LEFT_JUSTIFY|QMF_MOUSEONLY;
+	levelMenuInfo.item_player.generic.flags			= QMF_LEFT_JUSTIFY;
 	levelMenuInfo.item_player.generic.x				= 288;
 	levelMenuInfo.item_player.generic.y				= AWARDS_Y;
 	levelMenuInfo.item_player.generic.id			= ID_PLAYERPIC;
@@ -870,7 +879,7 @@ static void UI_SPLevelMenu_Init( void ) {
 
 			levelMenuInfo.item_awards[count].generic.type		= MTYPE_BITMAP;
 			levelMenuInfo.item_awards[count].generic.name		= ui_medalPicNames[n];
-			levelMenuInfo.item_awards[count].generic.flags		= QMF_LEFT_JUSTIFY|QMF_SILENT|QMF_MOUSEONLY;
+			levelMenuInfo.item_awards[count].generic.flags		= QMF_LEFT_JUSTIFY|QMF_SILENT;
 			levelMenuInfo.item_awards[count].generic.x			= x;
 			levelMenuInfo.item_awards[count].generic.y			= y;
 			levelMenuInfo.item_awards[count].generic.id			= ID_AWARD1 + n;

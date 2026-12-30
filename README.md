@@ -72,6 +72,7 @@ Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, 
 | Command wheel (hold) | `D-pad down`: works the same way |
 | SHIFT (hold) | `A` |
 | Voice chat (hold) | `A` + `X` |
+| Voice chat (toggle) | Unbound |
 | 180° turn | `Right stick click` |
 | Use held item | `X` |
 | Gesture / taunt | `Y` |
@@ -150,7 +151,7 @@ Host a match, and every connected Joy-Con pair or Pro Controller joins as its ow
 
 Works on ioquake3 servers with voice chat, and in matches you host. A microphone in the server list shows which servers have it, and "Voice Only" lists only those.
 
-- **Talk:** Plug a headset with a microphone into the headphone jack and hold `A` + `X`. It only records while held.
+- **Talk:** Plug a headset with a microphone into the headphone jack and hold `A` + `X`.
 - **Test:** `nx_mictest` records 3 seconds and plays them back.
 - **Who is talking:** A speaker shows next to their name, and in a list on the left.
 
@@ -187,6 +188,7 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `+zoomhold` | | Zooms in while held, also in Urban Terror |
 | `togglezoom` | | Toggles zoom, also in Urban Terror |
 | `+voiprecord` | `A` + `X` | Voice chat while held |
+| `togglevoiprecord` | Unbound | Starts or stops voice transmission |
 | `nx_mictest` | | Tests the microphone |
 | `togglegyro` | `R` | Toggles gyro aiming |
 | `+gyroaim` | | Gyro aiming while held |
@@ -206,7 +208,7 @@ Both are off by default. Turn them on in Setup > System > Sound.
 
 ## Settings (cvars)
 
-Many of these are in Setup > Controls. All can be set in the console or in `autoexec.cfg` in `baseq3`.
+Many of these are in Setup > Controls. You can change writable settings in the console or in `autoexec.cfg` in `baseq3`.
 
 | Cvar | Default | What it does |
 |---|---|---|
@@ -269,17 +271,20 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `s_userSounds` | `0` | `1` uses your own sounds |
 | `s_alFalloff` | `1` | Sounds fade with distance as in the original game |
 | `cl_voip` | `1` | `0` turns voice chat off |
+| `cl_voipUseVAD` | `0` | `1` enables voice activation and disables the manual toggle |
 | `cl_voipVolume` | `1` | Voice volume, 0 to 4 |
 | `cl_voipShowTalkers` | `1` | Who is talking: `0` off, `1` all, `2` list only, `3` next to names only |
 | `ui_browserVoiceOnly` | `0` | `1` only lists servers with voice chat |
+| `ui_browserControllerOnly` | `0` | `1` only lists controller-only servers |
 | `cl_controllerIcons` | `1` | Controller icons: `0` off, `1` all, `2` scoreboard only, `3` names only |
-| `cl_controllerTag` | `1` | Shows your icon to others |
+| `cl_controllerTag` | `1` | Sends your input device tag. Required on controller-only servers |
+| `cl_controllerOnly` | `0` | Read-only. `1` while the controller-only rule is active |
 | `cg_fov` | `90` | Field of view |
 | `cg_zoomfov` | `22.5` | Zoomed field of view (lower = more zoom) |
 | `cl_widescreenHud` | `1` | Keeps the HUD's shape (`0` stretches it) |
 | `cl_widescreenFov` | `1` | Shows more to the sides (`0` crops the top and bottom instead) |
 | `model` / `headmodel` | `sarge` | Player model and head, for example `headmodel visor/blue` |
-| `in_splitKeyboard` | `0` | `1` makes the keyboard and mouse player 1 (off at every launch) |
+| `in_splitKeyboard` | `0` | `1` assigns keyboard and mouse to player 1. Off at launch and locked off on controller-only servers |
 | `r_smp` | `1` | Draws on another CPU core: `0` off, `1` split-screen and heavy maps, `2` always |
 | `cl_framePacing` | `1` | Starts frames with the screen's refresh: `0` off, `1` split-screen, `2` always |
 | `r_mergeLightmaps` | `1` | Packs lightmaps together for speed (needs `vid_restart` or a new map) |
@@ -289,6 +294,7 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `vm_cgame` / `vm_game` / `vm_ui` | `2` | `1` interprets the game code instead of compiling it |
 | `sv_allowDownload` | `1` | Sends missing maps to players who join you (not saved) |
 | `sv_voip` | `1` | Voice chat in matches you host |
+| `sv_controllerOnly` | `0` | `1` requires controller tags. Takes effect on the next map or map restart |
 | `cl_maxpackets` / `snaps` | `125` / `40` | Updates per second to / from the server |
 | `nx_keepRunning` | `1` | Keeps online matches running behind the HOME menu and keyboard |
 | `in_touchBias` | `1` | Set to `0` if touch taps land off to one side |
@@ -304,8 +310,6 @@ In multiplayer, the server sets the most aim assist you can use. On servers with
 
 ### For server admins
 
-Set the maximums in `server.cfg`. These are the defaults:
-
 ```
 sets sv_aimAssist 1             // 0 off, 1 allowed, 2 only while zoomed
 sets sv_aimAssistAllowWeaker 1  // 0 makes everyone use these values
@@ -315,6 +319,7 @@ sets sv_aimAssistBubble 1
 sets sv_aimAssistStrength 0.5   // classic only
 sets sv_aimAssistAngle 15       // classic only
 sets sv_aimAssistRange 1550
+sets sv_controllerOnly 0
 ```
 
 ## Joy-Con key codes
@@ -359,7 +364,7 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that A/B an
 | `AUX15` | `SL` | `weapnext` |
 | `AUX16` | `SR` | `toggleaimassist` |
 
-**With SHIFT held** (unbound by default, except `PAD0_SHIFT_X` for voice chat, and in Urban Terror)
+**With SHIFT held**
 
 | Key code | Button |
 |---|---|
@@ -392,7 +397,11 @@ Other Quake 3 ports are welcome to use the same tags. Add one after the number i
 | `4gp` | Gamepad |
 | `4n` | Nintendo Switch |
 
-Servers pass it on to every player as `c1`, and games that don't know the tag only read the number. Only change what is sent, not the saved cvar. In Urban Terror, add the tag to `funred`, `funblue` and `funfree` instead, if they have fewer than three items: `ninja,4n`. It arrives as `f0`, `f1` or `f2`. Tags can be faked, so only use them for display.
+Servers pass it on to every player as `c1`, and games that don't know the tag only read the number. Only change what is sent, not the saved cvar.
+
+In Urban Terror, add the tag to `funred`, `funblue` and `funfree` instead, if they have fewer than three items: `ninja,4n`. It arrives as `f0`, `f1` or `f2`. Tags can be faked, so only use them for display.
+
+In CPMA, keep the first five characters of `color` and append the tagged number, such as `4gp`.
 
 ## Building
 

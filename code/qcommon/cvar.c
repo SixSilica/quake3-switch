@@ -535,6 +535,13 @@ cvar_t *Cvar_Set2( const char *var_name, const char *value, qboolean force ) {
 		value = var->resetString;
 	}
 
+#ifdef __SWITCH__	// split screen
+	// UI VMs can issue forced writes too. Keep pad numbering fixed for the match.
+	if ( !Q_stricmp( var_name, "in_splitKeyboard" ) && Cvar_VariableIntegerValue( "cl_controllerOnly" ) ) {
+		return var;
+	}
+#endif
+
 	value = Cvar_Validate(var, value, qtrue);
 
 	if((var->flags & CVAR_LATCH) && var->latchedString)

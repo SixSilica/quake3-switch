@@ -639,6 +639,11 @@ static void CL_ParseServerInfo(void)
 	serverInfo = cl.gameState.stringData
 		+ cl.gameState.stringOffsets[ CS_SERVERINFO ];
 
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() == 1 && !clc.demoplaying ) {
+		CL_SetControllerOnly( atoi( Info_ValueForKey( serverInfo, "sv_controllerOnly" ) ) != 0 );
+	}
+#endif
 	clc.sv_allowDownload = atoi(Info_ValueForKey(serverInfo,
 		"sv_allowDownload"));
 	Q_strncpyz(clc.sv_dlURL,

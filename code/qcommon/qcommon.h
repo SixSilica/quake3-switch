@@ -256,6 +256,7 @@ PROTOCOL
 */
 
 #define	PROTOCOL_VERSION	71
+#define CONTROLLER_ONLY_REASON "Controller-only server. Enable controller tags (cl_controllerTag 1) and use a gamepad."
 #define PROTOCOL_LEGACY_VERSION	68
 // 1.31 - 67
 

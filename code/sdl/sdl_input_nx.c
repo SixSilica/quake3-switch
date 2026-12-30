@@ -1057,6 +1057,10 @@ static qboolean IN_KeyboardHere( void )
 	qboolean connected;
 
 	memset( &state, 0, sizeof( state ) );
+	if ( CL_ControllerOnly() ) {
+		used = mouse = in_kbmActive = qfalse;
+		return qfalse;
+	}
 	connected = hidGetMouseStates( &state, 1 ) && ( state.attributes & HidMouseAttribute_IsConnected );
 	if ( mouse && !connected ) {
 		used = qfalse;	// unplugged, as when undocking
@@ -2135,6 +2139,16 @@ static void IN_PollTouch( void )
 	}
 }
 
+// Filter at the device boundary. Pads, gyro, touch and the software
+// keyboard can still generate their normal engine key and mouse events.
+static qboolean IN_ControllerOnlyEventBlocked( Uint32 type )
+{
+	return CL_ControllerOnly() && ( type == SDL_KEYDOWN || type == SDL_KEYUP
+		|| type == SDL_TEXTINPUT || type == SDL_TEXTEDITING
+		|| type == SDL_MOUSEMOTION || type == SDL_MOUSEBUTTONDOWN
+		|| type == SDL_MOUSEBUTTONUP || type == SDL_MOUSEWHEEL );
+}
+
 /*
 ===============
 IN_ProcessEvents
@@ -2149,8 +2163,15 @@ static void IN_ProcessEvents( void )
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
 			return;
 
+	if ( CL_ControllerOnly() ) {
+		in_kbmActive = qfalse;
+		lastKeyDown = 0;
+	}
 	while( SDL_PollEvent( &e ) )
 	{
+		if ( IN_ControllerOnlyEventBlocked( e.type ) ) {
+			continue;
+		}
 		switch( e.type )
 		{
 			case SDL_KEYDOWN:

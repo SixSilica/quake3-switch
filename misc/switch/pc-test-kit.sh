@@ -653,7 +653,7 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +static void Test_Key_f( void )
 +{
 +	const int key = Key_StringToKeynum( Cmd_Argv( 1 ) );
-+	if( key > 0 ) Com_QueueEvent( in_eventTime, SE_KEY, key, atoi( Cmd_Argv( 2 ) ) != 0, 0, NULL );
++	if( key > 0 && ( !CL_ControllerOnly() || key >= K_PAD0_A ) ) Com_QueueEvent( in_eventTime, SE_KEY, key, atoi( Cmd_Argv( 2 ) ) != 0, 0, NULL );
 +}
 +
 +static void Test_NxFrame( void )
@@ -759,7 +759,7 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +#else
 +static void Test_NxFrame( void ) {}
 +#endif
-+qboolean IN_MouseInUse( void ) { return Cvar_VariableIntegerValue( "test_mouse" ) != 0; }
++qboolean IN_MouseInUse( void ) { return !CL_ControllerOnly() && Cvar_VariableIntegerValue( "test_mouse" ) != 0; }
 +void IN_SplitDisconnect( int pad )
 +{
 +	char list[256], out[256] = "", *p, *next;
@@ -948,6 +948,13 @@ def edit(path, *pairs):
         if a not in s: print('NOT FOUND in', path, ':', a[:50])
         s = s.replace(a, b, 1)
     open(path, 'w', encoding='latin-1', newline='').write(s)
+# Exercise the same SDL device filter as the Switch, including in the menus.
+nx = open('code/sdl/sdl_input_nx.c', encoding='latin-1').read()
+start = nx.index('static qboolean IN_ControllerOnlyEventBlocked(')
+gate = nx[start:nx.index('\n}', start) + 2]
+edit('code/sdl/sdl_input.c',
+     ('static void IN_ProcessEvents( void )\n{', gate + '\n\nstatic void IN_ProcessEvents( void )\n{'),
+     ('while( SDL_PollEvent( &e ) )\n\t{', 'while( SDL_PollEvent( &e ) )\n\t{\n\t\tif( IN_ControllerOnlyEventBlocked( e.type ) ) continue;'))
 edit('code/sdl/sdl_input.c', ('Cmd_AddCommand( "showosk", Test_ShowOSK ); Cvar_Get( "nx_osk", "1", 0 );', 'Cvar_Get( "nx_osk", "1", 0 ); Cmd_AddCommand( "test_homemenu", Test_HomeMenu ); Cmd_AddCommand( "test_mic", Test_Mic );'),
      ('void IN_Init( void *windowData )\n', 'static void Test_HomeMenu( void ); static void Test_Mic( void );\nvoid IN_Init( void *windowData )\n'),
      ('void IN_Frame( void )\n{\n', 'void IN_Frame( void )\n{\n\tif( CL_AwayFrame() ) { SDL_PumpEvents(); return; }\n'))

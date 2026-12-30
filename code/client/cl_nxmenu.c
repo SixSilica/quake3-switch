@@ -162,6 +162,7 @@ static const row_t pageScreen[] = {
 static const row_t pageMisc[] = {
 	BIND( "voice chat (hold)",	"+voiprecord" ),
 	BIND( "voice chat (toggle)", "togglevoiprecord" ),
+	TOGGLE( "controller-only servers", "ui_browserControllerOnly" ),
 	{ 0 }
 };
 

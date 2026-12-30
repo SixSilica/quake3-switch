@@ -316,7 +316,8 @@ typedef struct {
 	qboolean	visible;
 	int			punkbuster;
 	short		g_humanplayers;
-	short		voip;			// has voice chat (this shares an int, so saved favorites still fit)
+	byte		voip;			// share the old short so saved favorites still fit
+	byte		controllerOnly;
 	int			g_needpass;
 } serverInfo_t;
 
@@ -513,6 +514,8 @@ qboolean CL_CheckPaused(void);
 #ifdef __SWITCH__	// split screen
 void		CL_Split_Init( void );
 void		CL_Split_Frame( void );
+qboolean	CL_ControllerOnly( void );
+void		CL_SetControllerOnly( qboolean enabled );
 void		CL_Split_End( void );
 void		CL_Split_Draw( void );
 int			CL_Split_Pad( void );
@@ -715,7 +718,7 @@ qboolean	CL_Icons_Pic( float gameWidth, float *x, float *y, float *w, float *h,
 void		CL_Icons_Scene( float gameWidth, refdef_t *fd );
 void		CL_Icons_Font( fontInfo_t *font );
 void		CL_Icons_MenuFont( fontInfo_t *font );
-const char	*CL_Icons_ServerName( const char *name, qboolean voip );
+const char	*CL_Icons_ServerName( const char *name, qboolean voip, qboolean controllerOnly );
 
 //
 // cl_nxmasters.c
