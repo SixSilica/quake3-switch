@@ -76,7 +76,7 @@ void Key_PadUpgrade( char **binds, int version );	// binds saved before the layo
 
 // a mod's menus only know the first 256 keys, and the controller's come after
 // them. There the controller has the numbers of keys the Switch doesn't use
-#define PADBINDS_VERSION	15
+#define PADBINDS_VERSION	16
 int Key_ToModMenu( int key );
 int Key_FromModMenu( int key );
 void Key_ModMenuBinding( int key, char *buf, int size );

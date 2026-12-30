@@ -71,7 +71,7 @@ Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, 
 | Weapon wheel (hold) | `D-pad up`: point with the `Right stick`, then press `ZR` or let go |
 | Command wheel (hold) | `D-pad down`: works the same way |
 | SHIFT (hold) | `A` |
-| Voice chat (hold) | `A` + `Y` |
+| Voice chat (hold) | `A` + `X` |
 | 180° turn | `Right stick click` |
 | Use held item | `X` |
 | Gesture / taunt | `Y` |
@@ -150,7 +150,7 @@ Host a match, and every connected Joy-Con pair or Pro Controller joins as its ow
 
 Works on ioquake3 servers with voice chat, and in matches you host. A microphone in the server list shows which servers have it, and "Voice Only" lists only those.
 
-- **Talk:** Plug a headset with a microphone into the headphone jack and hold `A` + `Y`. It only records while held.
+- **Talk:** Plug a headset with a microphone into the headphone jack and hold `A` + `X`. It only records while held.
 - **Test:** `nx_mictest` records 3 seconds and plays them back.
 - **Who is talking:** A speaker shows next to their name, and in a list on the left.
 
@@ -186,7 +186,7 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `weaplast` | | Switches to your last weapon |
 | `+zoomhold` | | Zooms in while held, also in Urban Terror |
 | `togglezoom` | | Toggles zoom, also in Urban Terror |
-| `+voiprecord` | `A` + `Y` | Voice chat while held |
+| `+voiprecord` | `A` + `X` | Voice chat while held |
 | `nx_mictest` | | Tests the microphone |
 | `togglegyro` | `R` | Toggles gyro aiming |
 | `+gyroaim` | | Gyro aiming while held |

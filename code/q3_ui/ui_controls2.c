@@ -133,6 +133,8 @@ typedef struct
 #define ID_HOLDGYRO		42
 #define ID_PADSHIFT		43
 #define ID_COMMANDWHEEL	44
+#define ID_VOIP_TALK	45
+#define ID_VOIP_TOGGLE	46
 
 // all others
 #define ID_FREELOOK		131
@@ -151,7 +153,7 @@ typedef struct
 #define ID_SHIFTSTICK	151
 #define ID_AUTOSWITCH	141
 #define ID_MOUSESPEED	142
-#define ID_JOYTHRESHOLD	46
+#define ID_JOYTHRESHOLD	143
 #define ID_SMOOTHMOUSE	47
 #define ID_GYROENABLE	48
 #define ID_STICKYAW		50
@@ -329,6 +331,8 @@ typedef struct
 	menuaction_s		centerboth;
 	menuaction_s		weaponwheel;
 	menuaction_s		commandwheel;
+	menuaction_s		voip_talk;
+	menuaction_s		voip_toggle;
 	menuaction_s		lastweapon;
 	menuaction_s		holdgyro;
 	menuslider_s		rumblefire;
@@ -408,6 +412,8 @@ static bind_t g_bindings[] =
 	{"+gyroaim",		"hold gyro aim",	ID_HOLDGYRO,	ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"+padshift",		"shift (hold)",		ID_PADSHIFT,	ANIM_IDLE,		-1,				-1,		-1, -1},
 	{"+commandwheel",	"command wheel",	ID_COMMANDWHEEL,	ANIM_CHAT,	-1,				-1,		-1, -1},
+	{"+voiprecord",		"voice chat (hold)",	ID_VOIP_TALK,	ANIM_CHAT,	-1,				-1,		-1, -1},
+	{"togglevoiprecord", "voice chat (toggle)", ID_VOIP_TOGGLE, ANIM_CHAT,	-1,				-1,		-1, -1},
 	{(char*)NULL,		(char*)NULL,		0,				0,				-1,				-1,		-1,	-1},
 };
 
@@ -604,6 +610,8 @@ static menucommon_s *g_misc_controls[] = {
 	(menucommon_s *)&s_controls.chat3,
 	(menucommon_s *)&s_controls.chat4,
 	(menucommon_s *)&s_controls.commandwheel,
+	(menucommon_s *)&s_controls.voip_talk,
+	(menucommon_s *)&s_controls.voip_toggle,
 	(menucommon_s *)&s_controls.togglemenu,
 	NULL,
 };
@@ -2636,6 +2644,8 @@ static void Controls_MenuInit( void )
 	Controls_InitAction( &s_controls.centerboth, ID_CENTERBOTH );
 	Controls_InitAction( &s_controls.weaponwheel, ID_WEAPONWHEEL );
 	Controls_InitAction( &s_controls.commandwheel, ID_COMMANDWHEEL );
+	Controls_InitAction( &s_controls.voip_talk, ID_VOIP_TALK );
+	Controls_InitAction( &s_controls.voip_toggle, ID_VOIP_TOGGLE );
 	Controls_InitAction( &s_controls.lastweapon, ID_LASTWEAPON );
 	Controls_InitAction( &s_controls.holdgyro, ID_HOLDGYRO );
 	Controls_InitAction( &s_controls.padshift, ID_PADSHIFT );
@@ -2767,6 +2777,8 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.chat3 );
 	Menu_AddItem( &s_controls.menu, &s_controls.chat4 );
 	Menu_AddItem( &s_controls.menu, &s_controls.commandwheel );
+	Menu_AddItem( &s_controls.menu, &s_controls.voip_talk );
+	Menu_AddItem( &s_controls.menu, &s_controls.voip_toggle );
 	Menu_AddItem( &s_controls.menu, &s_controls.togglemenu );
 
 	Menu_AddItem( &s_controls.menu, &s_controls.back );

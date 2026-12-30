@@ -345,7 +345,36 @@ static void CL_MicTest_Play( void ) {
 	}
 }
 
+// Use the same send flag as push-to-talk. Releasing the hold button or
+// disconnecting also stops a transmission started with the toggle.
+static void CL_ToggleVoipRecord_f( void ) {
+	if ( CL_Local_Current() > 1 ) {
+		return;
+	}
+	if ( cl_voipUseVAD->integer ) {
+		SCR_ShowToastInfo( "Voice activation is on" );
+		return;
+	}
+	if ( cl_voipSend->integer ) {
+		Cvar_Set( "cl_voipSend", "0" );
+		SCR_ShowToastInfo( "Microphone off" );
+		return;
+	}
+	if ( clc.state != CA_ACTIVE || clc.demoplaying || CL_Away()
+		|| !CL_Voip_Enabled() || !clc.voipCodecInitialized || !cl_voipCaptureMult->value
+		|| !Cvar_VariableString( "cl_voipProtocol" )[0] ) {
+		SCR_ShowToastError( "Voice chat unavailable" );
+		return;
+	}
+	Cvar_Set( "cl_voipSend", "1" );
+	SCR_ShowToastInfo( "Microphone on" );
+}
+
 void CL_Voip_Frame( void ) {
+	// An online match can keep running behind HOME or the system keyboard.
+	if ( CL_Away() && cl_voipSend->integer && !cl_voipUseVAD->integer ) {
+		Cvar_Set( "cl_voipSend", "0" );
+	}
 	CL_Voip_Update();
 	if ( test.state != TEST_OFF && cl_voipSend->integer ) {
 		CL_MicTest_Stop();
@@ -362,11 +391,13 @@ void CL_Voip_Init( void ) {
 	Cvar_CheckRange( cl_voipShowTalkers, TALKERS_NONE, TALKERS_NAMES, qtrue );
 	Cvar_Get( "ui_browserVoiceOnly", "0", CVAR_ARCHIVE );	// for the server lists (cl_ui.c)
 	Cmd_AddCommand( "nx_mictest", CL_MicTest_f );
+	Cmd_AddCommand( "togglevoiprecord", CL_ToggleVoipRecord_f );
 }
 
 void CL_Voip_Shutdown( void ) {
 	CL_MicTest_Stop();
 	Cmd_RemoveCommand( "nx_mictest" );
+	Cmd_RemoveCommand( "togglevoiprecord" );
 }
 
 #endif

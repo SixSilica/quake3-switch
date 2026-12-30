@@ -159,6 +159,12 @@ static const row_t pageScreen[] = {
 	{ 0 }
 };
 
+static const row_t pageMisc[] = {
+	BIND( "voice chat (hold)",	"+voiprecord" ),
+	BIND( "voice chat (toggle)", "togglevoiprecord" ),
+	{ 0 }
+};
+
 static const row_t pageSound[] = {
 	TOGGLE( "custom music",		"s_userMusic" ),
 	TOGGLE( "custom sounds",	"s_userSounds" ),
@@ -179,6 +185,7 @@ static const struct {
 	{ "BUTTONS", pageButtons },
 	{ "SCREEN", pageScreen },
 	{ "SOUND", pageSound },
+	{ "MISC", pageMisc },
 };
 
 #define NUM_PAGES		( (int)ARRAY_LEN( pages ) )
@@ -196,7 +203,7 @@ static const int presetWiiTurn[PRESET_VALUES] = { 160, 160, 320, 300, 16, 16, 78
 
 // layout, in a 640x480 screen centred on the real one
 #define TAB_Y			50
-#define TAB_W			94
+#define TAB_W			80
 #define ROW_Y			88
 #define ROW_H			24		// less if they wouldn't fit
 #define LABEL_X			60
@@ -1682,12 +1689,12 @@ void CL_NxMenu_Draw( void ) {
 
 /*
 =================
-The same settings, for a split-screen player's pause menu (cl_nxpause.c). All
-but the last page: their buttons are set in the Split-Screen menu
+The same settings, for a split-screen player's pause menu (cl_nxpause.c). The
+last two pages, Sound and Misc, are for player 1 only.
 =================
 */
 int CL_NxMenu_NumPages( void ) {
-	return NUM_PAGES - 1;
+	return NUM_PAGES - 2;
 }
 
 const char *CL_NxMenu_PageName( int page ) {

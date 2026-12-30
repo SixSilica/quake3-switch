@@ -1042,6 +1042,9 @@ DRAWSURF SORTING
 ==========================================================================================
 */
 
+// Both sorts finish on the front end before the next one starts, even for portal views.
+static drawSurf_t sortScratch[MAX_DRAWSURFS];
+
 /*
 ===============
 R_Radix
@@ -1079,17 +1082,16 @@ Radix sort with 4 byte size buckets
 */
 static void R_RadixSort( drawSurf_t *source, int size )
 {
-  static drawSurf_t scratch[ MAX_DRAWSURFS ];
 #ifdef Q3_LITTLE_ENDIAN
-  R_Radix( 0, size, source, scratch );
-  R_Radix( 1, size, scratch, source );
-  R_Radix( 2, size, source, scratch );
-  R_Radix( 3, size, scratch, source );
+  R_Radix( 0, size, source, sortScratch );
+  R_Radix( 1, size, sortScratch, source );
+  R_Radix( 2, size, source, sortScratch );
+  R_Radix( 3, size, sortScratch, source );
 #else
-  R_Radix( 3, size, source, scratch );
-  R_Radix( 2, size, scratch, source );
-  R_Radix( 1, size, source, scratch );
-  R_Radix( 0, size, scratch, source );
+  R_Radix( 3, size, source, sortScratch );
+  R_Radix( 2, size, sortScratch, source );
+  R_Radix( 1, size, source, sortScratch );
+  R_Radix( 0, size, sortScratch, source );
 #endif //Q3_LITTLE_ENDIAN
 }
 
@@ -1193,7 +1195,6 @@ static float R_RunDistance( const drawSurf_t *surfs, int count ) {
 }
 
 static void R_NearFirst( drawSurf_t *drawSurfs, int numDrawSurfs ) {
-	static drawSurf_t	scratch[MAX_DRAWSURFS];
 	surfRun_t			runs[MAX_RUNS];
 	int					numRuns = 0, first = -1, i, out;
 
@@ -1240,9 +1241,9 @@ static void R_NearFirst( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	}
 
 	qsort( runs, numRuns, sizeof( runs[0] ), R_CompareRuns );
-	Com_Memcpy( scratch, drawSurfs + first, ( i - first ) * sizeof( scratch[0] ) );
+	Com_Memcpy( sortScratch, drawSurfs + first, ( i - first ) * sizeof( sortScratch[0] ) );
 	for ( i = 0, out = first; i < numRuns; i++ ) {
-		Com_Memcpy( drawSurfs + out, scratch + runs[i].first - first, runs[i].count * sizeof( scratch[0] ) );
+		Com_Memcpy( drawSurfs + out, sortScratch + runs[i].first - first, runs[i].count * sizeof( sortScratch[0] ) );
 		out += runs[i].count;
 	}
 }

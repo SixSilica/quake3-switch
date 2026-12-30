@@ -3629,6 +3629,8 @@ static bind_t g_bindings[] =
 	{"messagemode3", -1,						-1,		-1, -1},
 	{"messagemode4", -1,						-1,		-1, -1},
 	// the Switch actions
+	{"+voiprecord",			-1,				-1,		-1, -1},
+	{"togglevoiprecord",	-1,				-1,		-1, -1},
 	{"togglegyro",			-1,				-1,		-1, -1},
 	{"+gyroaim",			-1,				-1,		-1, -1},
 	{"toggleaimassist",		-1,				-1,		-1, -1},

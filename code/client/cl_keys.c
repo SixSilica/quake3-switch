@@ -1226,7 +1226,7 @@ static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_A",               "centerview; gyrorecenter" },	// B
 	{ "PAD0_Y",               "+button2" },			// X: use held item
 	{ "PAD0_B",               "+padshift" },		// A
-	{ "PAD0_SHIFT_X",         "+voiprecord" },		// A and Y: voice chat
+	{ "PAD0_SHIFT_Y",         "+voiprecord" },		// A and X: voice chat
 	{ "PAD0_BACK",            "+scores" },
 	{ "PAD0_START",           "togglemenu" },
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
@@ -1391,16 +1391,13 @@ void Key_PadUpgrade( char **binds, int version ) {
 	int			i;
 	qboolean	shift = qfalse, wheel = qfalse;
 
-	// 15: voice chat is only on SHIFT and Y
-	if ( version < 15 ) {
-		for ( i = 0; i < MAX_KEYS; i++ ) {
-			if ( binds[i] && Key_IsPadKey( i ) && !Q_stricmp( binds[i], "+voiprecord" ) ) {
-				Z_Free( binds[i] );
-				binds[i] = NULL;
-			}
-		}
-		if ( !binds[K_PAD0_SHIFT_X] ) {
-			binds[K_PAD0_SHIFT_X] = CopyString( "+voiprecord" );
+	// SDL calls the Switch's X button Y. Move the old default only into a free slot.
+	if ( version < 16 && !binds[K_PAD0_SHIFT_Y] ) {
+		if ( binds[K_PAD0_SHIFT_X] && !Q_stricmp( binds[K_PAD0_SHIFT_X], "+voiprecord" ) ) {
+			binds[K_PAD0_SHIFT_Y] = binds[K_PAD0_SHIFT_X];
+			binds[K_PAD0_SHIFT_X] = NULL;
+		} else if ( version < 15 ) {
+			binds[K_PAD0_SHIFT_Y] = CopyString( "+voiprecord" );
 		}
 	}
 	if ( version >= 11 ) {		// 12 to 14 only changed Urban Terror's
@@ -1451,6 +1448,17 @@ static void Key_SwitchPadBinds_f( void ) {
 	if ( !force && !done->integer
 		&& ( Q_stricmp( com_basegame->string, BASEGAME ) || Cvar_VariableString( "fs_game" )[0] ) ) {
 		Key_ClearControllerConfig();
+	}
+
+	// Version 16: physical A + X. Keep a custom destination or an intentional unbind.
+	if ( !force && done->integer < 16 ) {
+		const char *old = Key_GetBinding( K_PAD0_SHIFT_X );
+		const char *dest = Key_GetBinding( K_PAD0_SHIFT_Y );
+
+		if ( old && !Q_stricmp( old, "+voiprecord" ) && ( !dest || !dest[0] ) ) {
+			Key_SetBinding( K_PAD0_SHIFT_Y, "+voiprecord" );
+			Key_SetBinding( K_PAD0_SHIFT_X, "" );
+		}
 	}
 
 	if ( !done->integer || force ) {
@@ -1520,14 +1528,9 @@ static void Key_SwitchPadBinds_f( void ) {
 		Key_BindIfEmpty( "PAD0_SHIFT_LEFTSHOULDER", "ut_zoomreset" );
 	}
 
-	// version 15: voice chat is on SHIFT and Y, and on no other controller button
+	// Older layouts predate the voice shortcut and shifted face buttons.
 	if ( !force && done->integer && done->integer < 15 ) {
-		for ( i = 0; i < MAX_KEYS; i++ ) {
-			if ( Key_IsPadKey( i ) && !Q_stricmp( Key_GetBinding( i ), "+voiprecord" ) ) {
-				Key_SetBinding( i, "" );
-			}
-		}
-		Key_BindIfEmpty( "PAD0_SHIFT_X", "+voiprecord" );
+		Key_BindIfEmpty( "PAD0_SHIFT_Y", "+voiprecord" );
 		Cvar_Set( "in_padshift_face", "1" );
 	}
 

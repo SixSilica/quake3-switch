@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define PAGE_LOOK		4			// these go on Team Arena's own tabs
 #define PAGE_SHOOT		5
 #define PAGE_DISPLAY	6			// Setup > System > Other
+#define PAGE_MISC		7
 
 #define NX_TOGGLE		0
 #define NX_CHOICE		1
@@ -147,6 +148,9 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_SHOOT, NX_BIND,	"Command Wheel:",			"+commandwheel" },
 	{ PAGE_SHOOT, NX_BIND,	"Weapon Wheel:",			"+weaponwheel" },
 	{ PAGE_SHOOT, NX_BIND,	"Last Weapon:",				"weaplast" },
+
+	{ PAGE_MISC, NX_BIND,	"Voice Chat (Hold):",		"+voiprecord" },
+	{ PAGE_MISC, NX_BIND,	"Voice Chat (Toggle):",		"togglevoiprecord" },
 
 	{ PAGE_DISPLAY, NX_SLIDER, "Chat Scale:",			"con_scale",			1,		1, 4, 0.25f,	0, NULL }
 };
@@ -659,19 +663,22 @@ static void UI_NX_AddToTab( menuDef_t *menu, int page, const char *tab, float x,
 	}
 }
 
-// makes room on the Shoot tab: its rows move closer together, with ours after
-// Next Weapon
-static void UI_NX_AddToShoot( menuDef_t *menu, float top, float bottom, float x, float w,
+// Make room for extra binds on Team Arena's Shoot and Misc tabs.
+static void UI_NX_AddBinds( menuDef_t *menu, int page, float top, float bottom, float x, float w,
 	float column, float scale )
 {
 	itemDef_t	*rows[32], *item;
 	float		pitch;
 	int			i, j, count, after, ours;
+	const char	*tab = page == PAGE_SHOOT ? "shoot" : "miscellaneous";
+
+	if ( page == PAGE_MISC && !Menu_FindItemByName( menu, tab ) )
+		tab = "misc";
 
 	count = 0;
 	for ( i = 0; i < menu->itemCount && count < ARRAY_LEN( rows ); i++ ) {
 		item = menu->items[i];
-		if ( item->window.name && !Q_stricmp( item->window.name, "shoot" )
+		if ( item->window.name && !Q_stricmp( item->window.name, tab )
 			&& !( item->window.flags & WINDOW_DECORATION ) ) {
 			// kept in the order they are on screen
 			for ( j = count; j > 0 && rows[j - 1]->window.rectClient.y > item->window.rectClient.y; j-- )
@@ -681,20 +688,20 @@ static void UI_NX_AddToShoot( menuDef_t *menu, float top, float bottom, float x,
 		}
 	}
 	for ( i = 0, ours = 0; i < NUM_SETTINGS; i++ ) {
-		if ( nxSettings[i].page == PAGE_SHOOT )
+		if ( nxSettings[i].page == page )
 			ours++;
 	}
 	if ( !count )
 		return;
 
-	after = count < 3 ? count : 3;		// Attack, Previous and Next Weapon
+	after = page == PAGE_MISC || count < 3 ? count : 3;		// Attack, Previous and Next Weapon
 	pitch = ( bottom - top ) / ( count + ours );
 	for ( i = 0; i < count; i++ ) {
 		rows[i]->window.rectClient.y = top + pitch * ( i < after ? i : i + ours );
 		rows[i]->window.rectClient.h = pitch;
 		rows[i]->textaligny = pitch - 3;
 	}
-	UI_NX_AddToTab( menu, PAGE_SHOOT, "shoot", x, top + pitch * after, w, pitch, pitch, column, scale );
+	UI_NX_AddToTab( menu, page, tab, x, top + pitch * after, w, pitch, pitch, column, scale );
 }
 
 // What a face picked on a Player screen changes: the head can be another model's
@@ -2413,7 +2420,8 @@ void UI_NX_AddMenus( void )
 	menu = Menus_FindByName( "control_menu" );
 	if ( menu && !Menu_FindItemByName( menu, "nx_added" ) ) {
 		UI_NX_AddToTab( menu, PAGE_LOOK, "look", 99, 230, 256, 20, 28, 128, 0.333f );
-		UI_NX_AddToShoot( menu, 44, 388, 99, 256, 128, 0.3f );
+		UI_NX_AddBinds( menu, PAGE_SHOOT, 44, 388, 99, 256, 128, 0.3f );
+		UI_NX_AddBinds( menu, PAGE_MISC, 44, 388, 99, 256, 128, 0.3f );
 		UI_NX_Marker( menu );
 		Menu_UpdatePosition( menu );
 	}
@@ -2422,7 +2430,8 @@ void UI_NX_AddMenus( void )
 	menu = Menus_FindByName( "ingame_controls" );
 	if ( menu && !Menu_FindItemByName( menu, "nx_added" ) ) {
 		UI_NX_AddToTab( menu, PAGE_LOOK, "look", 0, 175, 320, 15, 15, 187, 0.25f );
-		UI_NX_AddToShoot( menu, 70, 326, 0, 320, 187, 0.25f );
+		UI_NX_AddBinds( menu, PAGE_SHOOT, 70, 326, 0, 320, 187, 0.25f );
+		UI_NX_AddBinds( menu, PAGE_MISC, 70, 326, 0, 320, 187, 0.25f );
 		UI_NX_AddMatchTab( menu );
 		UI_NX_Marker( menu );
 		Menu_UpdatePosition( menu );

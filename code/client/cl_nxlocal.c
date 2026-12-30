@@ -1050,11 +1050,13 @@ void CL_Local_SendCmds( void ) {
 	}
 }
 
+// Only a connection in progress can resend. Leave active players' input and settings in place.
 void CL_Local_CheckForResend( void ) {
 	int		i;
 
 	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
-		if ( players[i].joined && !players[i].dropped ) {
+		if ( players[i].joined && !players[i].dropped
+			&& ( players[i].connection->state == CA_CONNECTING || players[i].connection->state == CA_CHALLENGING ) ) {
 			CL_Local_Select( i );
 			CL_CheckForResend();
 			CL_Local_Select( 1 );
