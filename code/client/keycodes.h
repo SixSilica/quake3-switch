@@ -310,7 +310,7 @@ typedef enum {
 
 	// The second binds of these controller buttons, for while a button bound to
 	// "+padshift" is held. In the order of K_PAD0_A to Y, then K_PAD0_DPAD_*, then
-	// the stick clicks
+	// the stick clicks, shoulders, triggers and the Joy-Cons' side buttons
 	K_PAD0_SHIFT_A,
 	K_PAD0_SHIFT_B,
 	K_PAD0_SHIFT_X,
@@ -321,6 +321,14 @@ typedef enum {
 	K_PAD0_SHIFT_DPAD_RIGHT,
 	K_PAD0_SHIFT_LEFTSTICK_CLICK,
 	K_PAD0_SHIFT_RIGHTSTICK_CLICK,
+	K_PAD0_SHIFT_LEFTSHOULDER,
+	K_PAD0_SHIFT_RIGHTSHOULDER,
+	K_PAD0_SHIFT_LEFTTRIGGER,
+	K_PAD0_SHIFT_RIGHTTRIGGER,
+	K_SHIFT_AUX13,
+	K_SHIFT_AUX14,
+	K_SHIFT_AUX15,
+	K_SHIFT_AUX16,
 
 	MAX_KEYS
 } keyNum_t;

@@ -93,6 +93,9 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_JOYCON, NX_BIND,	"Shift (Hold):",			"+padshift" },
 	{ PAGE_JOYCON, NX_TOGGLE, "Shift D-Pad:",			"in_padshift_dpad", 0, 0, 0, 0, 0, "while SHIFT is held, the d-pad has its own binds" },
 	{ PAGE_JOYCON, NX_TOGGLE, "Shift A/B/X/Y:",			"in_padshift_face", 0, 0, 0, 0, 0, "while SHIFT is held, A/B/X/Y have their own binds" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift L/R/ZL/ZR:",		"in_padshift_shoulder", 0, 0, 0, 0, 0, "while SHIFT is held, L/R/ZL/ZR can have a second bind" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift Side Buttons:",	"in_padshift_side", 0, 0, 0, 0, 0, "while SHIFT is held, side SL/SR can have a second bind" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift Stick Clicks:",	"in_padshift_stick", 0, 0, 0, 0, 0, "while SHIFT is held, stick clicks can have a second bind" },
 
 	{ PAGE_GYRO, NX_TOGGLE, "Gyro Aiming:",				"in_gyromouse" },
 	{ PAGE_GYRO, NX_BIND,	"Toggle Gyro Aim:",			"togglegyro" },
@@ -907,6 +910,59 @@ static void UI_NX_AddChatScale( menuDef_t *menu )
 	item->window.rectClient.y += brightness ? size->window.rectClient.y - brightness->window.rectClient.y
 		: size->window.rectClient.h;
 	UI_NX_LoadSlider( n );
+	Menu_UpdatePosition( menu );
+}
+
+// "Voice Only" goes in a free place among the server list's filters, or under them
+static void UI_NX_AddVoiceFilter( menuDef_t *menu )
+{
+	itemDef_t	*item, *empty = NULL;
+	float		x, y, w, h;
+	int			i;
+
+	if ( !menu )
+		return;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( !item->cvar )
+			continue;
+		if ( !Q_stricmp( item->cvar, "ui_browserVoiceOnly" ) )
+			return;		// already there
+		if ( !Q_stricmp( item->cvar, "ui_browserShowEmpty" ) )
+			empty = item;
+	}
+	if ( !empty )
+		return;
+	w = 90;
+	h = empty->window.rectClient.h;
+	x = y = 0;
+	for ( i = 0; i < menu->itemCount; i++ ) {
+		item = menu->items[i];
+		if ( !item->cvar || Q_stricmpn( item->cvar, "ui_browser", 10 ) )
+			continue;
+		x = item->window.rectClient.x;
+		y = empty->window.rectClient.y;
+		if ( UI_NX_RowIsFree( menu, x, y, w, h - 1 ) )
+			break;
+	}
+	if ( i == menu->itemCount ) {
+		x = empty->window.rectClient.x;
+		for ( y = empty->window.rectClient.y + h; y + h <= menu->window.rect.h; y += 2 ) {
+			if ( UI_NX_RowIsFree( menu, x, y, w, h - 1 ) )
+				break;
+		}
+		if ( y + h > menu->window.rect.h )
+			return;
+	}
+	item = UI_NX_Clone( menu, empty, "nx_voiceonly" );
+	if ( !item )
+		return;
+	item->cvar = String_Alloc( "ui_browserVoiceOnly" );
+	item->text = String_Alloc( "Voice Only:" );
+	item->textRect.w = item->textRect.h = 0;		// measured again
+	item->window.rectClient.x = x;
+	item->window.rectClient.y = y;
+	item->window.rectClient.w = w;
 	Menu_UpdatePosition( menu );
 }
 
@@ -2383,6 +2439,7 @@ void UI_NX_AddMenus( void )
 	UI_NX_AddChatScale( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddUserAudio( Menus_FindByName( "ingame_system" ) );
+	UI_NX_AddVoiceFilter( Menus_FindByName( "joinserver" ) );
 	UI_NX_AddWidescreen( Menus_FindByName( "system_menu" ) );
 	UI_NX_AddWidescreen( Menus_FindByName( "ingame_system" ) );
 	UI_NX_AddGraphics( Menus_FindByName( "system_menu" ) );

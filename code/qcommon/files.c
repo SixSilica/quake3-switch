@@ -1418,6 +1418,11 @@ long FS_FOpenFileRead(const char *filename, fileHandle_t *file, qboolean uniqueF
 		// autoexec.cfg and q3config.cfg can only be loaded outside of pk3 files.
 		if (isLocalConfig && search->pack)
 			continue;
+#ifdef __SWITCH__	// mod settings
+		// a mod with no q3config.cfg starts on its own defaults, not on Quake 3's settings
+		if (search->dir && !strcmp(filename, Q3CONFIG_CFG) && Q_stricmp(search->dir->gamedir, fs_gamedir))
+			continue;
+#endif
 		if (fs_looseOnly && search->pack)
 			continue;
 

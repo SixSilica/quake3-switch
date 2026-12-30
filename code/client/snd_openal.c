@@ -2009,6 +2009,9 @@ static void S_AL_MusicSourceGet( void )
 	srcList[musicSourceHandle].scaleGain = 0.0f;
 
 	// Set some musicSource parameters
+	// (a map's looping sound may have used this source before, and the first few
+	// buffers would repeat for good)
+	qalSourcei (musicSource, AL_LOOPING,         AL_FALSE     );
 	qalSource3f(musicSource, AL_POSITION,        0.0, 0.0, 0.0);
 	qalSource3f(musicSource, AL_VELOCITY,        0.0, 0.0, 0.0);
 	qalSource3f(musicSource, AL_DIRECTION,       0.0, 0.0, 0.0);

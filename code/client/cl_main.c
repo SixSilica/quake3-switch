@@ -2532,6 +2532,7 @@ void CL_InitServerInfo( serverInfo_t *server, netadr_t *address ) {
 	server->netType = 0;
 	server->punkbuster = 0;
 	server->g_humanplayers = 0;
+	server->voip = qfalse;
 	server->g_needpass = 0;
 }
 
@@ -4082,6 +4083,7 @@ static void CL_SetServerInfo(serverInfo_t *server, const char *info, int ping) {
 			server->punkbuster = atoi(Info_ValueForKey(info, "punkbuster"));
 			server->g_humanplayers = atoi(Info_ValueForKey(info, "g_humanplayers"));
 			server->g_needpass = atoi(Info_ValueForKey(info, "g_needpass"));
+			server->voip = *Info_ValueForKey(info, "voip") != '\0';
 		}
 		server->ping = ping;
 	}
@@ -4153,6 +4155,12 @@ void CL_ServerInfoPacket( netadr_t from, msg_t *msg ) {
 	{
 		Com_DPrintf( "Different protocol info packet: %s\n", infoString );
 		return;
+	}
+
+	// The server lists show who has voice chat, so leave out kinds that won't work here.
+	// The protocol says nothing: servers with both, such as ours, give the old one
+	if ( Q_stricmp( Info_ValueForKey( infoString, "voip" ), "opus" ) ) {
+		Info_RemoveKey( infoString, "voip" );
 	}
 
 	// iterate servers waiting for ping response

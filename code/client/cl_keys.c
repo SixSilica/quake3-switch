@@ -339,6 +339,14 @@ keyname_t keynames[] =
 	{"PAD0_SHIFT_DPAD_RIGHT", K_PAD0_SHIFT_DPAD_RIGHT },
 	{"PAD0_SHIFT_LEFTSTICK_CLICK", K_PAD0_SHIFT_LEFTSTICK_CLICK },
 	{"PAD0_SHIFT_RIGHTSTICK_CLICK", K_PAD0_SHIFT_RIGHTSTICK_CLICK },
+	{"PAD0_SHIFT_LEFTSHOULDER", K_PAD0_SHIFT_LEFTSHOULDER },
+	{"PAD0_SHIFT_RIGHTSHOULDER", K_PAD0_SHIFT_RIGHTSHOULDER },
+	{"PAD0_SHIFT_LEFTTRIGGER", K_PAD0_SHIFT_LEFTTRIGGER },
+	{"PAD0_SHIFT_RIGHTTRIGGER", K_PAD0_SHIFT_RIGHTTRIGGER },
+	{"SHIFT_AUX13", K_SHIFT_AUX13 },
+	{"SHIFT_AUX14", K_SHIFT_AUX14 },
+	{"SHIFT_AUX15", K_SHIFT_AUX15 },
+	{"SHIFT_AUX16", K_SHIFT_AUX16 },
 
 	{NULL,0}
 };
@@ -1218,6 +1226,7 @@ static const struct { const char *key; const char *cmd; } switchPadBinds[] = {
 	{ "PAD0_A",               "centerview; gyrorecenter" },	// B
 	{ "PAD0_Y",               "+button2" },			// X: use held item
 	{ "PAD0_B",               "+padshift" },		// A
+	{ "PAD0_SHIFT_X",         "+voiprecord" },		// A and Y: voice chat
 	{ "PAD0_BACK",            "+scores" },
 	{ "PAD0_START",           "togglemenu" },
 	{ "PAD0_LEFTSHOULDER",    "+movedown" },
@@ -1257,8 +1266,9 @@ static const struct { int version; const char *key; const char *was; const char 
 static const struct { const char *key; const char *cmd; } urtPadBinds[] = {
 	{ "PAD0_X",               "+button5" },			// Y: reload
 	{ "PAD0_Y",               "+button7" },			// X: doors, and picking things up
-	{ "PAD0_LEFTSTICK_CLICK", "ut_zoomin" },
-	{ "PAD0_SHIFT_LEFTSTICK_CLICK", "ut_zoomreset" },
+	{ "PAD0_LEFTSTICK_CLICK", "+button8" },			// sprint
+	{ "PAD0_SHIFT_LEFTTRIGGER", "ut_zoomin" },
+	{ "PAD0_SHIFT_LEFTSHOULDER", "ut_zoomreset" },
 	{ "PAD0_SHIFT_DPAD_UP",   "+button6" },			// bandage
 	{ "PAD0_SHIFT_DPAD_RIGHT","+button3" },			// weapon mode
 	{ "PAD0_SHIFT_DPAD_DOWN", "ui_selectgear" },
@@ -1300,7 +1310,7 @@ static void Key_ClearControllerConfig( void ) {
 	for ( i = K_AUX13; i <= K_AUX16; i++ ) {
 		Key_SetBinding( i, "" );
 	}
-	for ( i = K_PAD0_SHIFT_A; i <= K_PAD0_SHIFT_RIGHTSTICK_CLICK; i++ ) {
+	for ( i = K_PAD0_SHIFT_A; i <= K_SHIFT_AUX16; i++ ) {
 		Key_SetBinding( i, "" );
 	}
 	for ( i = 0; i < ARRAY_LEN( sticks ); i++ ) {
@@ -1311,7 +1321,7 @@ static void Key_ClearControllerConfig( void ) {
 qboolean Key_IsPadKey( int key ) {
 	return ( key >= K_PAD0_A && key <= K_PAD0_RIGHTTRIGGER )
 		|| ( key >= K_AUX13 && key <= K_AUX16 )
-		|| ( key >= K_LJC_FLICK_UP && key <= K_PAD0_SHIFT_RIGHTSTICK_CLICK );
+		|| ( key >= K_LJC_FLICK_UP && key <= K_SHIFT_AUX16 );
 }
 
 // the default layout, on every button with nothing on it
@@ -1381,7 +1391,19 @@ void Key_PadUpgrade( char **binds, int version ) {
 	int			i;
 	qboolean	shift = qfalse, wheel = qfalse;
 
-	if ( version >= 11 ) {		// 12 and 13 only changed Urban Terror's
+	// 15: voice chat is only on SHIFT and Y
+	if ( version < 15 ) {
+		for ( i = 0; i < MAX_KEYS; i++ ) {
+			if ( binds[i] && Key_IsPadKey( i ) && !Q_stricmp( binds[i], "+voiprecord" ) ) {
+				Z_Free( binds[i] );
+				binds[i] = NULL;
+			}
+		}
+		if ( !binds[K_PAD0_SHIFT_X] ) {
+			binds[K_PAD0_SHIFT_X] = CopyString( "+voiprecord" );
+		}
+	}
+	if ( version >= 11 ) {		// 12 to 14 only changed Urban Terror's
 		return;
 	}
 	for ( i = 0; i < MAX_KEYS; i++ ) {
@@ -1485,12 +1507,28 @@ static void Key_SwitchPadBinds_f( void ) {
 		}
 	}
 
-	// version 13: in Urban Terror the left stick click zooms. It was sprint
-	if ( !force && !urt && Key_IsUrT() && done->integer && done->integer < 13 ) {
-		if ( !Q_stricmp( Key_GetBinding( K_PAD0_LEFTSTICK_CLICK ), "+button8" ) ) {
-			Key_SetBinding( K_PAD0_LEFTSTICK_CLICK, "ut_zoomin" );
+	// version 14: in Urban Terror SHIFT with ZL and L zooms, and the left stick click
+	// is sprint. In version 13 that zoomed
+	if ( !force && !urt && Key_IsUrT() && done->integer && done->integer < 14 ) {
+		if ( !Q_stricmp( Key_GetBinding( K_PAD0_LEFTSTICK_CLICK ), "ut_zoomin" ) ) {
+			Key_SetBinding( K_PAD0_LEFTSTICK_CLICK, "+button8" );
 		}
-		Key_BindIfEmpty( "PAD0_SHIFT_LEFTSTICK_CLICK", "ut_zoomreset" );
+		if ( !Q_stricmp( Key_GetBinding( K_PAD0_SHIFT_LEFTSTICK_CLICK ), "ut_zoomreset" ) ) {
+			Key_SetBinding( K_PAD0_SHIFT_LEFTSTICK_CLICK, "" );
+		}
+		Key_BindIfEmpty( "PAD0_SHIFT_LEFTTRIGGER", "ut_zoomin" );
+		Key_BindIfEmpty( "PAD0_SHIFT_LEFTSHOULDER", "ut_zoomreset" );
+	}
+
+	// version 15: voice chat is on SHIFT and Y, and on no other controller button
+	if ( !force && done->integer && done->integer < 15 ) {
+		for ( i = 0; i < MAX_KEYS; i++ ) {
+			if ( Key_IsPadKey( i ) && !Q_stricmp( Key_GetBinding( i ), "+voiprecord" ) ) {
+				Key_SetBinding( i, "" );
+			}
+		}
+		Key_BindIfEmpty( "PAD0_SHIFT_X", "+voiprecord" );
+		Cvar_Set( "in_padshift_face", "1" );
 	}
 
 	// Urban Terror's layout. In version 12 weapon mode is off A, and X is for doors
@@ -1535,8 +1573,11 @@ THE SHIFT LAYER
 
 While a button bound to "+padshift" is held, the D-pad (in_padshift_dpad) and
 A/B/X/Y (in_padshift_face) are the K_PAD0_SHIFT_* keys: other buttons, with binds
-of their own, that do nothing if they have none. A button stays what it was when
-it was pressed until it is let go, whatever happens to SHIFT meanwhile.
+of their own, that do nothing if they have none. So are L, R, ZL and ZR
+(in_padshift_shoulder), the Joy-Cons' side buttons (in_padshift_side) and the stick
+clicks (in_padshift_stick), but without a second bind those stay as they are.
+A button stays what it was when it was pressed until it is let go, whatever happens
+to SHIFT meanwhile.
 
 "+padshift <command>" also does something when the button is only tapped, with
 nothing else pressed.
@@ -1615,6 +1656,8 @@ static const struct { int first, last, menu; } modMenuKeys[] = {
 	{ K_PAD0_A, K_PAD0_RIGHTTRIGGER, K_JOY5 },
 	{ K_PAD0_SHIFT_A, K_PAD0_SHIFT_RIGHTSTICK_CLICK, K_JOY5 + K_PAD0_RIGHTTRIGGER - K_PAD0_A + 1 },
 	{ K_LJC_FLICK_UP, K_RJC_TWIST_RIGHT, K_WORLD_0 },
+	// (they would run into the side buttons)
+	{ K_PAD0_SHIFT_LEFTSHOULDER, K_SHIFT_AUX16, K_WORLD_0 + K_RJC_TWIST_RIGHT - K_LJC_FLICK_UP + 1 },
 };
 
 int Key_ToModMenu( int key ) {
@@ -1707,29 +1750,49 @@ int Key_ShiftKey( int key ) {
 	if ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) {
 		return K_PAD0_SHIFT_LEFTSTICK_CLICK + key - K_PAD0_LEFTSTICK_CLICK;
 	}
+	if ( key == K_PAD0_LEFTSHOULDER || key == K_PAD0_RIGHTSHOULDER ) {
+		return K_PAD0_SHIFT_LEFTSHOULDER + key - K_PAD0_LEFTSHOULDER;
+	}
+	if ( key == K_PAD0_LEFTTRIGGER || key == K_PAD0_RIGHTTRIGGER ) {
+		return K_PAD0_SHIFT_LEFTTRIGGER + key - K_PAD0_LEFTTRIGGER;
+	}
+	if ( key >= K_AUX13 && key <= K_AUX16 ) {
+		return K_SHIFT_AUX13 + key - K_AUX13;
+	}
 	return 0;
 }
 
-// The stick clicks have no setting. Without a second bind they stay as they are
-qboolean Key_ShiftKeeps( int key, const char *second ) {
-	return ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) && ( !second || !second[0] );
+static qboolean Key_IsFaceOrDpad( int key ) {
+	return ( key >= K_PAD0_A && key <= K_PAD0_Y ) || ( key >= K_PAD0_DPAD_UP && key <= K_PAD0_DPAD_RIGHT );
 }
 
+// All but the D-pad and A/B/X/Y stay as they are until they have a second bind
+qboolean Key_ShiftKeeps( int key, const char *second ) {
+	return !Key_IsFaceOrDpad( key ) && ( !second || !second[0] );
+}
+
+// whether the setting for a button's group is on
 qboolean Key_ShiftGroupOn( int key ) {
+	const char	*setting;
+
 	if ( !Key_ShiftKey( key ) ) {
 		return qfalse;
 	}
-	if ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) {
-		return qtrue;
+	if ( Key_IsFaceOrDpad( key ) ) {
+		setting = key <= K_PAD0_Y ? "in_padshift_face" : "in_padshift_dpad";
+	} else if ( key == K_PAD0_LEFTSTICK_CLICK || key == K_PAD0_RIGHTSTICK_CLICK ) {
+		setting = "in_padshift_stick";
+	} else {
+		setting = key >= K_AUX13 && key <= K_AUX16 ? "in_padshift_side" : "in_padshift_shoulder";
 	}
-	return Cvar_VariableIntegerValue( key <= K_PAD0_Y ? "in_padshift_face" : "in_padshift_dpad" ) != 0;
+	return Cvar_VariableIntegerValue( setting ) != 0;
 }
 
 qboolean Key_IsShiftBind( const char *binding ) {
 	return binding && binding[0] && Q_stristr( binding, "+padshift" ) != NULL;
 }
 
-static int	shiftSent[K_PAD0_SHIFT_RIGHTSTICK_CLICK - K_PAD0_SHIFT_A + 1];	// pressed as this instead
+static int	shiftSent[K_SHIFT_AUX16 - K_PAD0_SHIFT_A + 1];	// pressed as this instead
 static int	shiftWaiting;		// a SHIFT button held while a menu waits for a new key
 
 static qboolean Key_ShiftHeld( void ) {
@@ -1741,6 +1804,13 @@ static qboolean Key_ShiftHeld( void ) {
 		}
 	}
 	return qfalse;
+}
+
+// whether a button pressed now is its second key
+// (menus, the console and chat have their own uses for the buttons)
+qboolean Key_ShiftsNow( int key ) {
+	return !Key_GetCatcher() && Key_ShiftGroupOn( key ) && !Key_IsShiftBind( keys[key].binding )
+		&& !Key_ShiftKeeps( key, keys[Key_ShiftKey( key )].binding ) && Key_ShiftHeld();
 }
 
 // the key a button is, as it is pressed or let go of in a match
@@ -1760,9 +1830,7 @@ static int Key_ShiftedKey( int key, qboolean down ) {
 	}
 	*sent = 0;
 
-	// (menus, the console and chat have their own uses for the buttons)
-	if ( Key_GetCatcher() || !Key_ShiftGroupOn( key ) || Key_IsShiftBind( keys[key].binding )
-		|| Key_ShiftKeeps( key, keys[shifted].binding ) || !Key_ShiftHeld() ) {
+	if ( !Key_ShiftsNow( key ) ) {
 		return key;
 	}
 	Key_ShiftUsed();
@@ -1789,7 +1857,10 @@ void CL_InitKeyCommands( void ) {
 	Cmd_AddCommand ("+padshift",Key_PadShift_f);
 	Cmd_AddCommand ("-padshift",Key_PadShift_f);
 	Cvar_Get( "in_padshift_dpad", "1", CVAR_ARCHIVE );
-	Cvar_Get( "in_padshift_face", "0", CVAR_ARCHIVE );
+	Cvar_Get( "in_padshift_face", "1", CVAR_ARCHIVE );
+	Cvar_Get( "in_padshift_shoulder", "1", CVAR_ARCHIVE );
+	Cvar_Get( "in_padshift_side", "1", CVAR_ARCHIVE );
+	Cvar_Get( "in_padshift_stick", "1", CVAR_ARCHIVE );
 #endif
 }
 
@@ -1941,6 +2012,9 @@ void CL_KeyDownEvent( int key, unsigned time )
 			return;
 		}
 
+#ifdef __SWITCH__	// mod menus
+		CL_TextBox_KeyDown( key );
+#endif
 		VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 		return;
 	}
@@ -1972,6 +2046,11 @@ void CL_KeyDownEvent( int key, unsigned time )
 #ifdef __SWITCH__	// split screen
 			CL_Cursor_KeyEvent( key, qtrue );
 			key = Key_ToModMenu( key );
+#endif
+#ifdef __SWITCH__	// mod menus
+			if ( CL_TextBox_KeyDown( key ) ) {
+				return;
+			}
 #endif
 			VM_Call( uivm, UI_KEY_EVENT, key, qtrue );
 		} 
@@ -2104,6 +2183,9 @@ void CL_CharEvent( int key ) {
 	}
 	else if ( Key_GetCatcher( ) & KEYCATCH_UI )
 	{
+#ifdef __SWITCH__	// mod menus
+		CL_TextBox_Char();
+#endif
 		VM_Call( uivm, UI_KEY_EVENT, key | K_CHAR_FLAG, qtrue );
 	}
 	else if ( Key_GetCatcher( ) & KEYCATCH_MESSAGE ) 

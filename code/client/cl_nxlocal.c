@@ -59,6 +59,7 @@ typedef struct {
 	int					ignore[LOCAL_PAD_KEYS];		// held since a menu was up
 	int					numIgnore;
 	int					axes[6];
+	int					triggers[2];	// ZL and ZR: the second key they were pressed as, or 0
 
 	int					userinfoTime;
 	char				userinfo[MAX_INFO_STRING];	// what the server was last told
@@ -427,6 +428,7 @@ static void CL_Local_Join( int player ) {
 	p->timeouts = 0;
 	p->userinfoTime = cls.realtime;
 	Com_Memset( p->axes, 0, sizeof( p->axes ) );
+	Com_Memset( p->triggers, 0, sizeof( p->triggers ) );
 
 	CL_Local_Select( player );
 
@@ -820,8 +822,13 @@ static qboolean CL_Local_ShiftHeld( const localPlayer_t *p, const int *keys, int
 	return qfalse;
 }
 
-// the SHIFT layer: which buttons are their second key (see cl_keys.c). One that
-// is already down stays as it was pressed
+// the SHIFT layer (see cl_keys.c): whether a button is their second key with SHIFT held
+static qboolean CL_Local_Shifts( const localPlayer_t *p, int key ) {
+	return Key_ShiftGroupOn( key ) && !Key_IsShiftBind( p->binds[key] )
+		&& !Key_ShiftKeeps( key, p->binds[Key_ShiftKey( key )] );
+}
+
+// which buttons are. One that is already down stays as it was pressed
 static void CL_Local_Shift( const localPlayer_t *p, int *keys, int count, qboolean held ) {
 	int		i;
 
@@ -832,8 +839,7 @@ static void CL_Local_Shift( const localPlayer_t *p, int *keys, int count, qboole
 			continue;
 		}
 		if ( CL_Local_HasKey( p->keys, p->numKeys, shifted )
-			|| ( held && Key_ShiftGroupOn( keys[i] ) && !Key_IsShiftBind( p->binds[keys[i]] )
-				&& !Key_ShiftKeeps( keys[i], p->binds[shifted] ) ) ) {
+			|| ( held && CL_Local_Shifts( p, keys[i] ) ) ) {
 			if ( held ) {
 				Key_ShiftUsed();
 			}
@@ -855,6 +861,7 @@ static void CL_Local_Input( int player, qboolean live ) {
 	int				keys[LOCAL_PAD_KEYS], numKeys = 0;
 	int				axes[6], joystick[MAX_JOYSTICK_AXIS];
 	int				i, count;
+	qboolean		shift;
 
 	if ( pad < 0 || !IN_LocalPad( pad, &in ) ) {
 		Com_Memset( &in, 0, sizeof( in ) );
@@ -895,7 +902,8 @@ static void CL_Local_Input( int player, qboolean live ) {
 	axes[3] = in.look[1];
 	axes[4] = in.triggers[0];
 	axes[5] = in.triggers[1];
-	CL_Local_Shift( p, keys, numKeys, CL_Local_ShiftHeld( p, keys, numKeys, axes, negative, positive ) );
+	shift = CL_Local_ShiftHeld( p, keys, numKeys, axes, negative, positive );
+	CL_Local_Shift( p, keys, numKeys, shift );
 	for ( i = 0; i < p->numKeys; i++ ) {
 		if ( !CL_Local_HasKey( keys, numKeys, p->keys[i] ) ) {
 			CL_Local_Key( p, p->keys[i], qfalse );
@@ -934,6 +942,25 @@ static void CL_Local_Input( int player, qboolean live ) {
 
 			if ( !key ) {
 				continue;
+			}
+			// with SHIFT a trigger is another button, until it is let go
+			if ( i >= 4 ) {
+				int		*second = &p->triggers[i - 4];
+
+				if ( now > 0 && before <= 0 ) {
+					*second = shift && CL_Local_Shifts( p, key ) ? Key_ShiftKey( key ) : 0;
+					if ( *second ) {
+						Key_ShiftUsed();
+						CL_Local_Key( p, *second, qtrue );
+					}
+				}
+				if ( *second ) {
+					if ( now <= 0 ) {
+						CL_Local_Key( p, *second, qfalse );
+						*second = 0;
+					}
+					continue;
+				}
 			}
 			if ( IN_BindAxis( p->binds[key], &axis, &sign ) ) {
 				if ( now > 0 && axis >= 0 && axis < MAX_JOYSTICK_AXIS ) {
@@ -1360,14 +1387,16 @@ static void CL_Local_DrawScores( void ) {
 			+ cl.gameState.stringOffsets[CS_PLAYERS + scores.rows[i].client];
 		const int	team = atoi( Info_ValueForKey( info, "t" ) );
 		char		name[24];
+		float		next;
 
 		Q_strncpyz( name, Info_ValueForKey( info, "n" ), sizeof( name ) );
 		Q_CleanStr( name );
 		SCR_DrawToastString( va( "%3i", scores.rows[i].score ), x, y, h * 0.8f, h * 0.8f, colorWhite );
 		CL_Icons_DrawFor( scores.rows[i].client, x + h * 2.7f, y, h * 0.8f );
-		SCR_DrawToastString( name, x + h * 3.6f, y, h * 0.8f, h * 0.8f,
+		next = SCR_DrawToastString( name, x + h * 3.6f, y, h * 0.8f, h * 0.8f,
 			teams && team == 1 ? g_color_table[ColorIndex( COLOR_RED )]
 			: teams && team == 2 ? g_color_table[ColorIndex( COLOR_BLUE )] : colorWhite );
+		CL_Icons_DrawSpeaker( scores.rows[i].client, next + h * 0.1f, y, h * 0.8f );
 	}
 }
 

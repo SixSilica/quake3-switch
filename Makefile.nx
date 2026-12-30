@@ -163,6 +163,7 @@ SOURCEFILES	:= \
 	code/client/cl_nxaway.c \
 	code/client/cl_nxmenu.c \
 	code/client/cl_nxq3menu.c \
+	code/client/cl_nxtextbox.c \
 	code/client/cl_nxsplit.c \
 	code/client/cl_nxcursor.c \
 	code/client/cl_nxlocal.c \

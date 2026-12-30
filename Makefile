@@ -1692,6 +1692,7 @@ Q3OBJ = \
   $(B)/client/cl_nxpage.o \
   $(B)/client/cl_nxmenu.o \
   $(B)/client/cl_nxq3menu.o \
+  $(B)/client/cl_nxtextbox.o \
   $(B)/client/cl_net_chan.o \
   $(B)/client/cl_parse.o \
   $(B)/client/cl_scrn.o \

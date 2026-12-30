@@ -150,6 +150,9 @@ typedef struct
 #define ID_GYROWHEEL	139
 #define ID_SHIFTDPAD	145
 #define ID_SHIFTFACE	146
+#define ID_SHIFTSHOULDER	149
+#define ID_SHIFTSIDE	150
+#define ID_SHIFTSTICK	151
 #define ID_AUTOSWITCH	141
 #define ID_MOUSESPEED	142
 #define ID_JOYTHRESHOLD	143
@@ -354,6 +357,9 @@ typedef struct
 	menuaction_s		padshift;
 	menuradiobutton_s	shiftdpad;
 	menuradiobutton_s	shiftface;
+	menuradiobutton_s	shiftshoulder;
+	menuradiobutton_s	shiftside;
+	menuradiobutton_s	shiftstick;
 	int					section;
 	qboolean			waitingforkey;
 	char				playerModel[64];
@@ -471,6 +477,9 @@ static configcvar_t g_configcvars[] =
 	{"in_gyromouse_wheel",	0,				0},
 	{"in_padshift_dpad",	0,				0},
 	{"in_padshift_face",	0,				0},
+	{"in_padshift_shoulder",	0,			0},
+	{"in_padshift_side",	0,			0},
+	{"in_padshift_stick",	0,			0},
 	{"in_pointer",		0,					0},
 	{"in_gyromouse_mode",	0,				0},
 	{"in_gyromouse_freeaim",	0,			0},
@@ -567,6 +576,9 @@ static menucommon_s *g_joycon_controls[] = {
 	(menucommon_s *)&s_controls.padshift,
 	(menucommon_s *)&s_controls.shiftdpad,
 	(menucommon_s *)&s_controls.shiftface,
+	(menucommon_s *)&s_controls.shiftshoulder,
+	(menucommon_s *)&s_controls.shiftside,
+	(menucommon_s *)&s_controls.shiftstick,
 	NULL,
 };
 
@@ -1382,6 +1394,9 @@ static void Controls_GetJoycon( qboolean defaults )
 	s_controls.gyrowheel.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_gyromouse_wheel", defaults ) );
 	s_controls.shiftdpad.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_dpad", defaults ) );
 	s_controls.shiftface.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_face", defaults ) );
+	s_controls.shiftshoulder.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_shoulder", defaults ) );
+	s_controls.shiftside.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_side", defaults ) );
+	s_controls.shiftstick.curvalue  = UI_ClampCvar( 0, 1, Controls_Value( "in_padshift_stick", defaults ) );
 	Controls_GetPreset( defaults );
 }
 
@@ -1452,6 +1467,9 @@ static void Controls_SetJoycon( void )
 	trap_Cvar_SetValue( "in_gyromouse_wheel", s_controls.gyrowheel.curvalue );
 	trap_Cvar_SetValue( "in_padshift_dpad", s_controls.shiftdpad.curvalue );
 	trap_Cvar_SetValue( "in_padshift_face", s_controls.shiftface.curvalue );
+	trap_Cvar_SetValue( "in_padshift_shoulder", s_controls.shiftshoulder.curvalue );
+	trap_Cvar_SetValue( "in_padshift_side", s_controls.shiftside.curvalue );
+	trap_Cvar_SetValue( "in_padshift_stick", s_controls.shiftstick.curvalue );
 	trap_Cvar_SetValue( "in_twist_left", s_controls.twistleft.curvalue );
 	trap_Cvar_SetValue( "in_twist_right", s_controls.twistright.curvalue );
 	trap_Cvar_SetValue( "in_twist_sens_left", s_controls.twistsensleft.curvalue / 100 );
@@ -1989,6 +2007,9 @@ static void Controls_MenuEvent( void* ptr, int event )
 		case ID_GYROWHEEL:
 		case ID_SHIFTDPAD:
 		case ID_SHIFTFACE:
+		case ID_SHIFTSHOULDER:
+		case ID_SHIFTSIDE:
+		case ID_SHIFTSTICK:
 		case ID_TWISTLEFT:
 		case ID_TWISTRIGHT:
 		case ID_TWISTSENSLEFT:
@@ -2115,6 +2136,9 @@ static void Controls_MotionStatusBar( void *self )
 		case ID_PRESET:		text = "changing a turn slider makes it custom"; break;
 		case ID_SHIFTDPAD:	text = "while SHIFT is held, the d-pad has its own binds"; break;
 		case ID_SHIFTFACE:	text = "while SHIFT is held, A/B/X/Y have their own binds"; break;
+		case ID_SHIFTSHOULDER:	text = "while SHIFT is held, L/R/ZL/ZR can have a second bind"; break;
+		case ID_SHIFTSIDE:	text = "while SHIFT is held, side SL/SR can have a second bind"; break;
+		case ID_SHIFTSTICK:	text = "while SHIFT is held, stick clicks can have a second bind"; break;
 		case ID_SAVEPRESET:	text = "keeps these turn sliders as the saved preset"; break;
 		default:			text = "shows what the connection is losing during a match"; break;
 	}
@@ -2668,8 +2692,14 @@ static void Controls_MenuInit( void )
 	Controls_InitRadio( &s_controls.gyrowheel, "gyro weapon wheel", ID_GYROWHEEL );
 	Controls_InitRadio( &s_controls.shiftdpad, "shift d-pad", ID_SHIFTDPAD );
 	Controls_InitRadio( &s_controls.shiftface, "shift a/b/x/y", ID_SHIFTFACE );
+	Controls_InitRadio( &s_controls.shiftshoulder, "shift l/r/zl/zr", ID_SHIFTSHOULDER );
+	Controls_InitRadio( &s_controls.shiftside, "shift side buttons", ID_SHIFTSIDE );
+	Controls_InitRadio( &s_controls.shiftstick, "shift stick clicks", ID_SHIFTSTICK );
 	s_controls.shiftdpad.generic.statusbar  = Controls_MotionStatusBar;
 	s_controls.shiftface.generic.statusbar  = Controls_MotionStatusBar;
+	s_controls.shiftshoulder.generic.statusbar  = Controls_MotionStatusBar;
+	s_controls.shiftside.generic.statusbar  = Controls_MotionStatusBar;
+	s_controls.shiftstick.generic.statusbar  = Controls_MotionStatusBar;
 	Controls_InitRadio( &s_controls.twistleft, "left twist turn", ID_TWISTLEFT );
 	Controls_InitRadio( &s_controls.twistright, "right twist turn", ID_TWISTRIGHT );
 	Controls_InitRadio( &s_controls.wiiaim, "wii-style turning", ID_WIIAIM );
@@ -2794,6 +2824,9 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.padshift );
 	Menu_AddItem( &s_controls.menu, &s_controls.shiftdpad );
 	Menu_AddItem( &s_controls.menu, &s_controls.shiftface );
+	Menu_AddItem( &s_controls.menu, &s_controls.shiftshoulder );
+	Menu_AddItem( &s_controls.menu, &s_controls.shiftside );
+	Menu_AddItem( &s_controls.menu, &s_controls.shiftstick );
 
 	Menu_AddItem( &s_controls.menu, &s_controls.alwaysrun );
 	Menu_AddItem( &s_controls.menu, &s_controls.run );

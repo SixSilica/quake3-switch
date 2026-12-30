@@ -315,7 +315,8 @@ typedef struct {
 	int			ping;
 	qboolean	visible;
 	int			punkbuster;
-	int			g_humanplayers;
+	short		g_humanplayers;
+	short		voip;			// has voice chat (this shares an int, so saved favorites still fit)
 	int			g_needpass;
 } serverInfo_t;
 
@@ -704,6 +705,8 @@ int			CL_Icons_Skip( const char *s );
 const char	*CL_Icons_Print( const char *text );
 qboolean	CL_Icons_Letter( float x, float y, float w, float h, int ch );
 void		CL_Icons_DrawFor( int client, float x, float y, float size );
+void		CL_Icons_DrawSpeaker( int client, float x, float y, float size );
+qboolean	CL_Icons_InSpeaker( float x, float y );
 void		CL_Icons_NoteColor( const float *color );
 void		CL_Icons_PicDone( void );
 void		CL_Icons_NoteShader( const char *name, qhandle_t shader );
@@ -711,6 +714,8 @@ qboolean	CL_Icons_Pic( float gameWidth, float *x, float *y, float *w, float *h,
 				float *s1, float *t1, float *s2, float *t2, qhandle_t *shader );
 void		CL_Icons_Scene( float gameWidth, refdef_t *fd );
 void		CL_Icons_Font( fontInfo_t *font );
+void		CL_Icons_MenuFont( fontInfo_t *font );
+const char	*CL_Icons_ServerName( const char *name, qboolean voip );
 
 //
 // cl_nxmasters.c
@@ -736,6 +741,22 @@ qboolean	CL_Q3Menu_Arrow( int dir, int key );
 qboolean	CL_Q3Menu_Enter( void );
 void		CL_Q3Menu_TextFrame( qboolean usable );
 qboolean	CL_Q3Menu_OpenBox( qboolean click );
+
+//
+// cl_nxtextbox.c
+//
+void		CL_NxMenu_CursorAt( float *x, float *y );
+void		CL_TextBox_Reset( void );
+void		CL_TextBox_Token( const pc_token_t *token );
+void		CL_TextBox_CvarRead( const char *cvar );
+void		CL_TextBox_Color( const float *color );
+qboolean	CL_TextBox_Overstrike( qboolean on );
+void		CL_TextBox_Frame( qboolean usable );
+qboolean	CL_TextBox_Arrow( int key );
+qboolean	CL_TextBox_KeyDown( int key );
+void		CL_TextBox_Char( void );
+void		CL_TextBox_StopEditing( void );
+qboolean	CL_TextBox_IsLit( void );
 #endif
 
 //
@@ -775,6 +796,7 @@ typedef struct {
 int CL_GameWeapons( const clWeapon_t **list );
 qboolean CL_WeaponIconAt( float x, float y, int *weapon );
 float		CL_HudX( float x );
+qboolean	CL_GameZoomed( void );
 qboolean	CL_IsCPMA( void );
 const char	*CL_CPMAArena( const char *key );
 
@@ -862,6 +884,8 @@ void CL_Voip_Shutdown( void );
 void CL_Voip_Frame( void );
 void CL_Voip_MakePictures( void );
 void CL_Voip_Heard( int client, qboolean nearby );
+qboolean CL_Voip_Enabled( void );		// on this server
+qboolean CL_Voip_IsTalking( int client );	// for the icon next to their name
 void CL_Voip_DrawTalkers( void );
 #endif
 #endif

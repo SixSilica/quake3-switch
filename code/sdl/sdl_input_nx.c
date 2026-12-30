@@ -1461,8 +1461,14 @@ static void IN_GamepadMove( void )
 			{
 				int posAxis = 0, posSign = 0, negAxis = 0, negSign = 0;
 
+				// a trigger that moves (ZL jumps) is a button while it is its second key or a
+				// menu waits for one, from when it is pressed until it is let go
+				static qboolean shifted[SDL_CONTROLLER_AXIS_MAX];
+				if (i >= SDL_CONTROLLER_AXIS_TRIGGERLEFT && oldAxis <= 0)
+					shifted[i] = Key_ShiftsNow(posKey) || CL_NxMenu_WaitingForKey();
+
 				// get axes and axes signs for keys if available
-				posAnalog = KeyToAxisAndSign(posKey, &posAxis, &posSign);
+				posAnalog = !shifted[i] && KeyToAxisAndSign(posKey, &posAxis, &posSign);
 				negAnalog = KeyToAxisAndSign(negKey, &negAxis, &negSign);
 
 				// positive to negative/neutral -> keyup if axis hasn't yet been set

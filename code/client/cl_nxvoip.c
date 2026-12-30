@@ -37,22 +37,15 @@ WHO IS TALKING
 #define TALK_TEXT		16.0f	// height of the names, at 720p
 #define TALK_BIG		1.4f	// and how much taller the speaker is
 
+// cl_voipShowTalkers
+enum { TALKERS_NONE, TALKERS_ALL, TALKERS_LIST, TALKERS_NAMES };
+
 static cvar_t		*cl_voipShowTalkers;
 static int			talkTime[MAX_CLIENTS];	// when they were last heard
+static int			selfTalking = -1;		// player 1's number while they talk
+static qboolean		enabled;				// player 1's server has voice chat
 static qhandle_t	speakerShader;
 static int			speakerSize;			// pixels across
-
-// whether a place in a square, 0 to 1 each way, is on the speaker
-static qboolean CL_Voip_OnSpeaker( float x, float y ) {
-	const float	up = fabs( y - 0.5f );
-	const float	d = sqrt( Square( x - 0.44f ) + Square( y - 0.5f ) );
-
-	if ( x < 0.5f ) {
-		return x >= 0.06f && up <= ( x < 0.24f ? 0.14f : 0.14f + ( x - 0.24f ) * 0.8f );
-	}
-	// two waves
-	return up <= x - 0.44f && ( fabs( d - 0.27f ) <= 0.045f || fabs( d - 0.45f ) <= 0.045f );
-}
 
 void CL_Voip_MakePictures( void ) {
 	byte	*pic, *out;
@@ -71,7 +64,7 @@ void CL_Voip_MakePictures( void ) {
 				const float	px = ( x + ( ( i & 3 ) + 0.5f ) * 0.25f ) / speakerSize;
 				const float	py = ( y + ( ( i >> 2 ) + 0.5f ) * 0.25f ) / speakerSize;
 
-				count += px < 1.0f && py < 1.0f && CL_Voip_OnSpeaker( px, py );
+				count += px < 1.0f && py < 1.0f && CL_Icons_InSpeaker( px, py );
 			}
 			out = pic + ( y * TALK_ICON + x ) * 4;
 			out[0] = out[1] = out[2] = 255;
@@ -95,6 +88,31 @@ void CL_Voip_Heard( int client, qboolean nearby ) {
 		return;
 	}
 	talkTime[client] = cls.realtime;
+}
+
+static qboolean CL_Voip_Recent( int client ) {
+	return talkTime[client] && cls.realtime - talkTime[client] <= TALK_LASTS && talkTime[client] <= cls.realtime;
+}
+
+// Player 1 is the only one with voice chat, and shows it for everyone on this Switch
+static void CL_Voip_Update( void ) {
+	if ( CL_Local_Current() <= 1 ) {
+		enabled = clc.state >= CA_CONNECTED && clc.voipEnabled && cl_voip->integer;
+		selfTalking = clc.state == CA_ACTIVE && cl_voipSend->integer ? clc.clientNum : -1;
+	}
+}
+
+qboolean CL_Voip_Enabled( void ) {
+	CL_Voip_Update();
+	return enabled;
+}
+
+qboolean CL_Voip_IsTalking( int client ) {
+	if ( client < 0 || client >= MAX_CLIENTS || ( cl_voipShowTalkers->integer != TALKERS_ALL
+		&& cl_voipShowTalkers->integer != TALKERS_NAMES ) ) {
+		return qfalse;
+	}
+	return client == selfTalking || CL_Voip_Recent( client );
 }
 
 static void CL_Voip_DrawSpeaker( float x, float y, float size, const vec4_t color ) {
@@ -122,11 +140,11 @@ void CL_Voip_DrawTalkers( void ) {
 	char		name[MAX_NAME_LENGTH * 2];
 	int			i, lines = 0;
 
-	if ( !cl_voipShowTalkers->integer || !speakerShader || clc.state != CA_ACTIVE ) {
+	if ( ( cl_voipShowTalkers->integer != TALKERS_ALL && cl_voipShowTalkers->integer != TALKERS_LIST ) || !speakerShader || clc.state != CA_ACTIVE ) {
 		return;
 	}
 	for ( i = 0; i < MAX_CLIENTS && lines < TALK_LINES; i++ ) {
-		if ( !talkTime[i] || cls.realtime - talkTime[i] > TALK_LASTS || talkTime[i] > cls.realtime ) {
+		if ( !CL_Voip_Recent( i ) ) {
 			continue;
 		}
 		Q_strncpyz( name, Info_ValueForKey( cl.gameState.stringData
@@ -328,6 +346,7 @@ static void CL_MicTest_Play( void ) {
 }
 
 void CL_Voip_Frame( void ) {
+	CL_Voip_Update();
 	if ( test.state != TEST_OFF && cl_voipSend->integer ) {
 		CL_MicTest_Stop();
 	}
@@ -340,6 +359,8 @@ void CL_Voip_Frame( void ) {
 
 void CL_Voip_Init( void ) {
 	cl_voipShowTalkers = Cvar_Get( "cl_voipShowTalkers", "1", CVAR_ARCHIVE );
+	Cvar_CheckRange( cl_voipShowTalkers, TALKERS_NONE, TALKERS_NAMES, qtrue );
+	Cvar_Get( "ui_browserVoiceOnly", "0", CVAR_ARCHIVE );	// for the server lists (cl_ui.c)
 	Cmd_AddCommand( "nx_mictest", CL_MicTest_f );
 }
 

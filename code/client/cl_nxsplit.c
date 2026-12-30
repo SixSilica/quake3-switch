@@ -63,7 +63,8 @@ static const splitCvar_t splitCvars[] = {
 	{ "in_twist_sens_left", "1" }, { "in_twist_sens_right", "1" },
 	{ "in_twist_offset_left", "15" }, { "in_twist_offset_right", "15" },
 	{ "in_pointer", "0" },
-	{ "in_padshift_dpad", "1" }, { "in_padshift_face", "0" },
+	{ "in_padshift_dpad", "1" }, { "in_padshift_face", "1" },
+	{ "in_padshift_shoulder", "1" }, { "in_padshift_side", "1" }, { "in_padshift_stick", "1" },
 	{ "in_rumble", "1" }, { "in_rumble_fire", "0.5" }, { "in_rumble_explosion", "1" },
 	{ "in_rumble_hit", "0.5" },
 
@@ -304,6 +305,16 @@ cvar_t *CL_Split_Cvar( int i ) {
 	return Cvar_Get( splitCvars[i].name, splitCvars[i].def, CVAR_ARCHIVE );
 }
 
+// settings saved before SHIFT covered A/B/X/Y by default
+static void CL_Split_UpgradeValues( char **values ) {
+	const int	i = CL_Split_Index( "in_padshift_face" );
+
+	if ( readVersion < 15 ) {
+		Z_Free( values[i] );
+		values[i] = CopyString( "1" );
+	}
+}
+
 /*
 ===============
 CL_Split_Load
@@ -330,6 +341,7 @@ void CL_Split_Load( int player, char **values, char **binds ) {
 	if ( !CL_Split_ReadInto( game, values, binds ) ) {
 		Key_PadDefaults( binds );
 	} else {
+		CL_Split_UpgradeValues( values );
 		Key_PadUpgrade( binds, readVersion );
 	}
 }
@@ -475,9 +487,14 @@ static void CL_Split_UpgradeBinds( void ) {
 		if ( binds[i] ) {
 			Key_SetBinding( i, binds[i] );
 			Z_Free( binds[i] );
+		} else if ( Key_IsPadKey( i ) ) {
+			Key_SetBinding( i, "" );	// taken off it
 		}
 	}
 	Z_Free( binds );
+	if ( readVersion < 15 ) {
+		Cvar_Set( "in_padshift_face", "1" );
+	}
 }
 
 /*
@@ -758,6 +775,7 @@ static qboolean CL_Profile_Load( const char *name, char **values, char **binds )
 		}
 		CL_Split_ReadInto( game, values, binds );
 	}
+	CL_Split_UpgradeValues( values );
 	Key_PadUpgrade( binds, readVersion );
 	return qtrue;
 }

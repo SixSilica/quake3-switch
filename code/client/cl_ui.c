@@ -154,6 +154,7 @@ static int LAN_AddServer(int source, const char *name, const char *address) {
 		}
 		if (i >= *count) {
 			servers[*count].adr = adr;
+			name += CL_Icons_Skip( name );
 			Q_strncpyz(servers[*count].hostName, name, sizeof(servers[*count].hostName));
 			servers[*count].visible = qtrue;
 			(*count)++;
@@ -286,7 +287,7 @@ static void LAN_GetServerInfo( int source, int n, char *buf, int buflen ) {
 	}
 	if (server && buf) {
 		buf[0] = '\0';
-		Info_SetValueForKey( info, "hostname", server->hostName);
+		Info_SetValueForKey( info, "hostname", CL_Icons_ServerName( server->hostName, server->ping > 0 && server->voip ) );
 		Info_SetValueForKey( info, "mapname", server->mapName);
 		Info_SetValueForKey( info, "clients", va("%i",server->clients));
 		Info_SetValueForKey( info, "sv_maxclients", va("%i",server->maxClients));
@@ -463,6 +464,10 @@ static void LAN_ClearPing( int n ) {
 	CL_ClearPing( n );
 }
 
+static qboolean CL_VoiceServersOnly( void ) {
+	return Cvar_VariableIntegerValue( "ui_browserVoiceOnly" ) != 0;
+}
+
 /*
 ====================
 LAN_GetPing
@@ -470,6 +475,18 @@ LAN_GetPing
 */
 static void LAN_GetPing( int n, char *buf, int buflen, int *pingtime ) {
 	CL_GetPing( n, buf, buflen, pingtime );
+
+#ifdef __SWITCH__	// mod menus
+	// "Voice Only" for mods with Quake 3's kind of menus: to them the others are too slow
+	if ( *pingtime > 0 && CL_VoiceServersOnly() && FS_ModMenus() ) {
+		char	info[MAX_INFO_STRING];
+
+		CL_GetPingInfo( n, info, sizeof( info ) );
+		if ( info[0] && !*Info_ValueForKey( info, "voip" ) ) {
+			*pingtime = 99999;
+		}
+	}
+#endif
 }
 
 /*
@@ -534,10 +551,45 @@ static void LAN_MarkServerVisible(int source, int n, qboolean visible ) {
 
 /*
 =======================
+LAN_ServerHasVoice
+
+and has answered
+=======================
+*/
+static qboolean LAN_ServerHasVoice( int source, int n ) {
+	const serverInfo_t	*server = NULL;
+
+	switch ( source ) {
+		case AS_LOCAL:
+			if ( n >= 0 && n < MAX_OTHER_SERVERS ) {
+				server = &cls.localServers[n];
+			}
+			break;
+		case AS_MPLAYER:
+		case AS_GLOBAL:
+			if ( n >= 0 && n < MAX_GLOBAL_SERVERS ) {
+				server = &cls.globalServers[n];
+			}
+			break;
+		case AS_FAVORITES:
+			if ( n >= 0 && n < MAX_OTHER_SERVERS ) {
+				server = &cls.favoriteServers[n];
+			}
+			break;
+	}
+	return server && server->ping > 0 && server->voip;
+}
+
+/*
+=======================
 LAN_ServerIsVisible
 =======================
 */
 static int LAN_ServerIsVisible(int source, int n ) {
+	// "Voice Only": Team Arena's and Urban Terror's lists skip the others
+	if ( CL_VoiceServersOnly() && !LAN_ServerHasVoice( source, n ) ) {
+		return qfalse;
+	}
 	switch (source) {
 		case AS_LOCAL :
 			if (n >= 0 && n < MAX_OTHER_SERVERS) {
@@ -731,6 +783,8 @@ static void CLUI_FixMenuToken( int handle, pc_token_t *token ) {
 	char			filename[1024], *kind, *end;
 	int				line;
 
+	CL_TextBox_Token( token );
+
 	closing = !Q_stricmp( token->string, "close" );
 	if ( !name || Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" )
 		|| !botlib_export->PC_SourceFileAndLine( handle, filename, &line ) ) {
@@ -744,6 +798,152 @@ static void CLUI_FixMenuToken( int handle, pc_token_t *token ) {
 		Com_sprintf( token->string, sizeof( token->string ), "ingame_ut_select_gear_%s",
 			kind + strlen( "ingame_select_gear_" ) );
 	}
+}
+
+/*
+====================
+CLUI_ReadServerMenu, CLUI_VoiceFilterToken
+
+Urban Terror's server list gets a "Voice" filter next to its own, as the menu
+file is read. It goes in the free place level with "View Empty", if there is one
+====================
+*/
+#define MENU_ITEMS	96
+
+typedef struct {
+	float	x, y, w, h;
+	char	cvar[32];
+} menuItem_t;
+
+static struct {
+	int			handle;			// of ui/joinserver.menu, or 0
+	int			depth;			// of brackets
+	int			itemDepth;		// outside the item being read, or -1
+	menuItem_t	item;
+	qboolean	readCvar;
+	int			readRect;		// numbers left to read
+	float		sign;
+	menuItem_t	items[MENU_ITEMS];
+	int			numItems;
+	char		text[1024];		// the new item, while it is being given
+	char		*next;
+} serverMenu;
+
+static void CLUI_OpenMenuFile( const char *filename, int handle ) {
+	const char	*name = strstr( filename, "joinserver.menu" );
+
+	if ( handle && name && !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" ) ) {
+		Com_Memset( &serverMenu, 0, sizeof( serverMenu ) );
+		serverMenu.handle = handle;
+		serverMenu.itemDepth = -1;
+	} else if ( handle == serverMenu.handle ) {
+		serverMenu.handle = 0;		// numbers are used again
+	}
+}
+
+static qboolean CLUI_MenuPlaceIsFree( float x, float y, float w, float h ) {
+	int		i;
+
+	for ( i = 0; i < serverMenu.numItems; i++ ) {
+		const menuItem_t	*item = &serverMenu.items[i];
+
+		// (tall ones are the list and what is behind everything)
+		if ( item->h <= 40 && x < item->x + item->w && item->x < x + w && y < item->y + item->h && item->y < y + h ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+static void CLUI_AddVoiceFilter( const menuItem_t *empty ) {
+	const float	w = 90;
+	int			i;
+
+	for ( i = 0; i < serverMenu.numItems; i++ ) {
+		const menuItem_t	*item = &serverMenu.items[i];
+
+		if ( !Q_stricmp( item->cvar, "ui_browserVoiceOnly" ) ) {
+			return;
+		}
+		if ( Q_stricmpn( item->cvar, "ui_browser", 10 ) || !CLUI_MenuPlaceIsFree( item->x, empty->y, w, empty->h - 1 ) ) {
+			continue;
+		}
+		// (type 12 is a list of choices)
+		Com_sprintf( serverMenu.text, sizeof( serverMenu.text ), "itemDef { name viewVoice type 12 text \"Voice:\" "
+			"cvar \"ui_browserVoiceOnly\" cvarFloatList { \"Any\" 0 \"Only\" 1 } textscale .25 rect %i %i %i %i textalignx 10 textaligny 16 "
+			"backcolor 0 0 0 0 forecolor 1 1 1 1 visible 1 "
+			"action { uiScript RefreshFilter ; play \"sound/misc/kcaction.wav\" } "
+			"mouseEnter { setitemcolor backcolor 1.0 0.55 0.0 1 } mouseExit { setitemcolor backcolor 0 0 0 0 } }",
+			(int)item->x, (int)empty->y, (int)w, (int)empty->h );
+		serverMenu.next = serverMenu.text;
+		return;
+	}
+}
+
+static void CLUI_ReadServerMenu( int handle, const pc_token_t *token ) {
+	menuItem_t	*item = &serverMenu.item;
+
+	if ( !serverMenu.handle || handle != serverMenu.handle ) {
+		return;
+	}
+	if ( serverMenu.readCvar ) {
+		Q_strncpyz( item->cvar, token->string, sizeof( item->cvar ) );
+		serverMenu.readCvar = qfalse;
+	} else if ( serverMenu.readRect ) {
+		if ( token->string[0] == '-' && !token->string[1] ) {
+			serverMenu.sign = -1;
+			return;
+		}
+		( &item->x )[4 - serverMenu.readRect] = atof( token->string ) * serverMenu.sign;
+		serverMenu.sign = 1;
+		serverMenu.readRect--;
+	} else if ( token->type != TT_STRING && !strcmp( token->string, "{" ) ) {
+		serverMenu.depth++;
+	} else if ( token->type != TT_STRING && !strcmp( token->string, "}" ) ) {
+		serverMenu.depth--;
+		if ( serverMenu.depth == serverMenu.itemDepth ) {
+			serverMenu.itemDepth = -1;
+			if ( serverMenu.numItems < MENU_ITEMS ) {
+				serverMenu.items[serverMenu.numItems++] = *item;
+			}
+			if ( !Q_stricmp( item->cvar, "ui_browserShowEmpty" ) ) {
+				CLUI_AddVoiceFilter( item );
+			}
+		}
+	} else if ( serverMenu.itemDepth < 0 ) {
+		if ( !Q_stricmp( token->string, "itemDef" ) ) {
+			Com_Memset( item, 0, sizeof( *item ) );
+			serverMenu.itemDepth = serverMenu.depth;
+		}
+	} else if ( serverMenu.depth == serverMenu.itemDepth + 1 ) {
+		if ( !Q_stricmp( token->string, "cvar" ) ) {
+			serverMenu.readCvar = qtrue;
+		} else if ( !Q_stricmp( token->string, "rect" ) ) {
+			serverMenu.readRect = 4;
+			serverMenu.sign = 1;
+		}
+	}
+}
+
+// the next word of the new item, if it's being given
+static qboolean CLUI_VoiceFilterToken( int handle, pc_token_t *token ) {
+	const char	*word;
+
+	if ( !serverMenu.next || handle != serverMenu.handle ) {
+		return qfalse;
+	}
+	word = COM_Parse( &serverMenu.next );
+	if ( !word[0] ) {
+		serverMenu.next = NULL;
+		return qfalse;
+	}
+	Com_Memset( token, 0, sizeof( *token ) );
+	Q_strncpyz( token->string, word, sizeof( token->string ) );
+	token->floatvalue = atof( word );
+	token->intvalue = atoi( word );
+	token->type = isdigit( (unsigned char)word[0] ) || word[0] == '.' ? TT_NUMBER
+		: word[1] ? TT_NAME : TT_PUNCTUATION;
+	return qtrue;
 }
 #endif
 
@@ -783,6 +983,9 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return FloatAsInt( Cvar_VariableValue( VMA(1) ) );
 
 	case UI_CVAR_VARIABLESTRINGBUFFER:
+#ifdef __SWITCH__	// mod menus
+		CL_TextBox_CvarRead( VMA(1) );
+#endif
 		Cvar_VariableStringBuffer( VMA(1), VMA(2), args[3] );
 		return 0;
 
@@ -881,6 +1084,9 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return 0;
 
 	case UI_R_SETCOLOR:
+#ifdef __SWITCH__	// mod menus
+		CL_TextBox_Color( VMA(1) );
+#endif
 		re.SetColor( VMA(1) );
 		return 0;
 
@@ -954,6 +1160,11 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 		return Key_GetOverstrikeMode();
 
 	case UI_KEY_SETOVERSTRIKEMODE:
+#ifdef __SWITCH__	// mod menus
+		if ( CL_TextBox_Overstrike( args[1] ) ) {
+			return 0;
+		}
+#endif
 		Key_SetOverstrikeMode( args[1] );
 		return 0;
 
@@ -1066,6 +1277,7 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 
 	case UI_R_REGISTERFONT:
 		re.RegisterFont( VMA(1), args[2], VMA(3));
+		CL_Icons_MenuFont( VMA(3) );
 #ifdef __SWITCH__	// mod menus
 		if ( CL_Local_Current() == 1 )
 			CL_NxMenu_Font( VMA(3) );
@@ -1105,16 +1317,30 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 	case UI_PC_ADD_GLOBAL_DEFINE:
 		return botlib_export->PC_AddGlobalDefine( VMA(1) );
 	case UI_PC_LOAD_SOURCE:
+#ifdef __SWITCH__	// mod menus
+		{
+			const int	handle = botlib_export->PC_LoadSourceHandle( VMA(1) );
+
+			CLUI_OpenMenuFile( VMA(1), handle );
+			return handle;
+		}
+#else
 		return botlib_export->PC_LoadSourceHandle( VMA(1) );
+#endif
 	case UI_PC_FREE_SOURCE:
 		return botlib_export->PC_FreeSourceHandle( args[1] );
 	case UI_PC_READ_TOKEN:
 #ifdef __SWITCH__	// mod menus
 		{
-			const int	read = botlib_export->PC_ReadTokenHandle( args[1], VMA(2) );
+			int		read;
 
+			if ( CLUI_VoiceFilterToken( args[1], VMA(2) ) ) {
+				return qtrue;
+			}
+			read = botlib_export->PC_ReadTokenHandle( args[1], VMA(2) );
 			if ( read ) {
 				CLUI_FixMenuToken( args[1], VMA(2) );
+				CLUI_ReadServerMenu( args[1], VMA(2) );
 			}
 			return read;
 		}
@@ -1223,6 +1449,9 @@ void CL_InitUI( void ) {
 	Cvar_Set( "nx_textfield", "0" );
 	Cvar_Set( "nx_field", "" );
 	Cvar_Set( "nx_field_done", "0" );
+#endif
+#ifdef __SWITCH__	// mod menus
+	CL_TextBox_Reset();
 #endif
 
 	uivm = VM_Create( "ui", CL_UISystemCalls, interpret );

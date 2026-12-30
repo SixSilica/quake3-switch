@@ -245,12 +245,22 @@ void CL_ReleaseStrafe( void ) {
 #ifdef USE_VOIP
 void IN_VoipRecordDown(void)
 {
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() > 1 ) {
+		return;		// the microphone is player 1's
+	}
+#endif
 	IN_KeyDown(&in_voiprecord);
 	Cvar_Set("cl_voipSend", "1");
 }
 
 void IN_VoipRecordUp(void)
 {
+#ifdef __SWITCH__	// split screen
+	if ( CL_Local_Current() > 1 ) {
+		return;
+	}
+#endif
 	IN_KeyUp(&in_voiprecord);
 	Cvar_Set("cl_voipSend", "0");
 }
@@ -438,6 +448,60 @@ static int CL_Turn180Time( void ) {
 		ms = (int)v;
 	}
 	return ms;
+}
+
+/*
+===================
+"+zoomhold" and "togglezoom"
+
+Urban Terror only has a command to zoom in another step and one to zoom all the way
+out, and other games only have one to hold
+===================
+*/
+#define ZOOM_SETTLE		300		// ms until the view shows whether it worked
+
+static struct {
+	qboolean	on;
+	int			time;
+} zoomed[5];					// for each local player
+
+static int IN_ZoomPlayer( void ) {
+#ifdef __SWITCH__	// split screen
+	return (int)Com_Clamp( 0, ARRAY_LEN( zoomed ) - 1, CL_Local_Current() );
+#else
+	return 0;
+#endif
+}
+
+static void IN_Zoom( qboolean on ) {
+	const qboolean	urt = !Q_stricmp( FS_GetCurrentGameDir(), "q3ut4" );
+	const int		player = IN_ZoomPlayer();
+
+	zoomed[player].on = on;
+	zoomed[player].time = cls.realtime;
+	Cmd_ExecuteString( on ? ( urt ? "ut_zoomin" : "+zoom" ) : ( urt ? "ut_zoomreset" : "-zoom" ) );
+}
+
+// what was asked for last isn't enough, as reloading or changing weapons zooms out
+static qboolean IN_IsZoomed( void ) {
+	const int	player = IN_ZoomPlayer();
+	const int	since = cls.realtime - zoomed[player].time;
+
+	return zoomed[player].time && since >= 0 && since < ZOOM_SETTLE ? zoomed[player].on : CL_GameZoomed();
+}
+
+static void IN_ZoomHoldDown( void ) {
+	if ( !IN_IsZoomed() ) {
+		IN_Zoom( qtrue );
+	}
+}
+
+static void IN_ZoomHoldUp( void ) {
+	IN_Zoom( qfalse );
+}
+
+static void IN_ToggleZoom_f( void ) {
+	IN_Zoom( !IN_IsZoomed() );
 }
 
 static void IN_Turn180_f( void ) {
@@ -2344,7 +2408,7 @@ qboolean CL_WheelTrigger( int key, const char *binding, qboolean down ) {
 		wheelTrigger = 0;
 		return qtrue;
 	}
-	if ( !CL_WheelOpen() || ( key != K_PAD0_RIGHTTRIGGER && ( !binding || !strstr( binding, "+attack" ) ) ) ) {
+	if ( !CL_WheelOpen() || ( key != K_PAD0_RIGHTTRIGGER && key != K_PAD0_SHIFT_RIGHTTRIGGER && ( !binding || !strstr( binding, "+attack" ) ) ) ) {
 		if ( key == wheelTrigger ) {
 			wheelTrigger = 0;
 		}
@@ -2461,6 +2525,9 @@ void CL_InitInput( void ) {
 #endif
 
 	Cmd_AddCommand ("turn180", IN_Turn180_f);
+	Cmd_AddCommand ("+zoomhold", IN_ZoomHoldDown);
+	Cmd_AddCommand ("-zoomhold", IN_ZoomHoldUp);
+	Cmd_AddCommand ("togglezoom", IN_ToggleZoom_f);
 	Cmd_AddCommand ("toggleaimassist", CL_ToggleAimAssist_f);
 	cl_pointerFreeAim = Cvar_Get( "in_gyromouse_freeaim", "0", CVAR_ARCHIVE );
 	Cvar_Get( "in_gyromouse_turndots", "1", CVAR_ARCHIVE );	// drawn in cl_scrn.c

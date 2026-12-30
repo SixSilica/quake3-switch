@@ -9,6 +9,7 @@
 #   . /tmp/q3test/duo.sh                                                 a host, and a second player online
 #   b 1 plus     press a button on controller 1 (they count from 0)
 #   p <command>  console command (g <command> = the second player's)     shot name = /tmp/q3test/name.png
+#   p test_key PAD0_LEFTTRIGGER 1   holds a button of player 1 in a match, by its key code (0 lets go)
 #   test_homemenu 1 [seconds]   test_mic on|off|dead   test_osk <text>, test_oskms <ms>, then showosk
 #   bash /tmp/q3test/soak.sh 300                 random presses          bash /tmp/q3test/check-switch.sh <files>
 #
@@ -80,7 +81,7 @@ diff -ruN a/code/sdl/sdl_glimp.c b/code/sdl/sdl_glimp.c
 diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 --- a/code/sdl/sdl_input.c	2026-12-29 19:21:45.000000000 +1000
 +++ b/code/sdl/sdl_input.c	2026-12-29 22:31:38.489233217 +1000
-@@ -1160,6 +1160,688 @@
+@@ -1160,6 +1160,696 @@
  	}
  }
  
@@ -648,6 +649,13 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +	if( !strcmp( what, "spin" ) ) { fake[p].wz = atof( Cmd_Argv( 3 ) ); fake[p].wx = atof( Cmd_Argv( 4 ) ); fake[p].spin = atoi( Cmd_Argv( 5 ) ); }
 +}
 +
++// test_key <key> <1|0>: a key for player 1 by its name, such as PAD0_LEFTTRIGGER
++static void Test_Key_f( void )
++{
++	const int key = Key_StringToKeynum( Cmd_Argv( 1 ) );
++	if( key > 0 ) Com_QueueEvent( in_eventTime, SE_KEY, key, atoi( Cmd_Argv( 2 ) ) != 0, 0, NULL );
++}
++
 +static void Test_NxFrame( void )
 +{
 +	static const struct { u64 b; int key; } keys[] = { {HidNpadButton_A, K_ENTER}, {HidNpadButton_B, K_MOUSE2}, {HidNpadButton_ZR, K_MOUSE1},
@@ -665,6 +673,7 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +		in_pointer_yaw = Cvar_Get( "in_pointer_yaw", "10400", 0 );
 +		in_pointer_pitch = Cvar_Get( "in_pointer_pitch", "10400", 0 );
 +		in_pointer_deadzone = Cvar_Get( "in_pointer_deadzone", "0.01", 0 );
++		Cmd_AddCommand( "test_key", Test_Key_f );
 +		Cmd_AddCommand( "test_pad", Test_Pad_f );
 +		Cmd_AddCommand( "test_dock", Test_Dock_f );
 +	}

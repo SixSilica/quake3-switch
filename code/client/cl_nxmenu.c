@@ -43,6 +43,7 @@ typedef enum {
 #define ROW_NOTURT		32	// Urban Terror's event numbers and chat are its own
 #define ROW_RUMBLE		64	// felt when changed
 #define ROW_NOTCPMA		128	// CPMA's HUD has its own chat
+#define ROW_URT			256	// only in Urban Terror
 
 typedef struct {
 	rowType_t	type;
@@ -132,9 +133,14 @@ static const row_t pageButtons[] = {
 	BIND( "weapon wheel",		"+weaponwheel" ),
 	BIND( "command wheel",		"+commandwheel" ),
 	BIND( "toggle aim assist",	"toggleaimassist" ),
+	{ ROW_BIND, "zoom (hold)", "+zoomhold", 0, 0, 0, 0, ROW_URT, NULL },
+	{ ROW_BIND, "zoom (toggle)", "togglezoom", 0, 0, 0, 0, ROW_URT, NULL },
 	BIND( "shift (hold)",		"+padshift" ),
 	TOGGLE( "shift d-pad",		"in_padshift_dpad" ),
 	TOGGLE( "shift a/b/x/y",	"in_padshift_face" ),
+	TOGGLE( "shift l/r/zl/zr",	"in_padshift_shoulder" ),
+	TOGGLE( "shift side buttons", "in_padshift_side" ),
+	TOGGLE( "shift stick clicks", "in_padshift_stick" ),
 	{ 0 }
 };
 
@@ -157,6 +163,7 @@ static const row_t pageSound[] = {
 	TOGGLE( "custom music",		"s_userMusic" ),
 	TOGGLE( "custom sounds",	"s_userSounds" ),
 	TOGGLE( "distance fade",	"s_alFalloff" ),
+	TOGGLE( "only list servers with voice", "ui_browserVoiceOnly" ),
 	{ 0 }
 };
 
@@ -191,7 +198,7 @@ static const int presetWiiTurn[PRESET_VALUES] = { 160, 160, 320, 300, 16, 16, 78
 #define TAB_Y			50
 #define TAB_W			94
 #define ROW_Y			88
-#define ROW_H			25
+#define ROW_H			24		// less if they wouldn't fit
 #define LABEL_X			60
 #define BAR_X			350
 #define BAR_W			150
@@ -217,6 +224,11 @@ static struct {
 	qboolean	noHint;		// the "Switch settings" hint isn't shown here
 	float		cx, cy;		// this screen's cursor
 	float		mx, my;		// where the mod's cursor is
+	qboolean	onOption;	// it is on something that can be chosen
+	qboolean	wasOn;		// or was: it stays highlighted when the cursor drifts off
+	float		wasX, wasY;	// where it was on it
+	float		seenX, seenY;	// the place this is about
+	int			lookUntil;	// the screen may be changing
 
 	// what the d-pad and buttons are doing
 	qboolean	held[4];	// d-pad up, down, left, right
@@ -237,7 +249,7 @@ static struct {
 
 	// from the mod's menu files: the words on them, and where things can be chosen.
 	// The d-pad passes over words that are only there to be read
-	struct { unsigned hash; short len, menu; qboolean usable; } texts[MAX_TEXTS];
+	struct { unsigned hash; short len, menu; qboolean usable; rect_t rect; } texts[MAX_TEXTS];
 	int			numTexts;
 	rect_t		rects[MAX_RECTS];
 	int			numRects;
@@ -268,6 +280,12 @@ qboolean CL_NxMenu_WaitingForKey( void ) {
 		return qfalse;
 	}
 	return nxm.open ? nxm.waiting : Cvar_VariableIntegerValue( "ui_waitingforkey" ) != 0;
+}
+
+// where the cursor is in the mod's menus
+void CL_NxMenu_CursorAt( float *x, float *y ) {
+	*x = nxm.mx;
+	*y = nxm.my;
 }
 
 // whether the cursor's 640x480 is stretched over the whole screen
@@ -307,6 +325,9 @@ static qboolean NxMenu_RowShown( const row_t *row ) {
 	if ( ( row->flags & ROW_NOTURT ) && NxMenu_IsUrT() ) {
 		return qfalse;
 	}
+	if ( ( row->flags & ROW_URT ) && !NxMenu_IsUrT() ) {
+		return qfalse;
+	}
 	if ( ( row->flags & ROW_NOTCPMA ) && CL_IsCPMA() ) {
 		return qfalse;
 	}
@@ -332,6 +353,10 @@ static int NxMenu_NumRows( void ) {
 		n++;
 	}
 	return n;
+}
+
+static int NxMenu_RowHeight( void ) {
+	return MIN( ROW_H, ( CLOSE_Y - 12 - ROW_Y ) / MAX( 1, NxMenu_NumRows() ) );
 }
 
 static int NxMenu_Get( const row_t *row ) {
@@ -569,7 +594,7 @@ static void NxMenu_Page( int dir ) {
 }
 
 static int NxMenu_RowAt( float y ) {
-	const int n = (int)floor( ( y - ROW_Y ) / ROW_H );
+	const int n = (int)floor( ( y - ROW_Y ) / NxMenu_RowHeight() );
 
 	return n >= 0 && n < NxMenu_NumRows() ? n : -1;
 }
@@ -812,6 +837,10 @@ static qboolean NxMenu_IsStatic( const label_t *label, float x, float y ) {
 	unsigned	hash = 2166136261u;
 	int			i;
 
+	// a sentence, like those under the box for your nickname
+	if ( len >= 40 ) {
+		return qtrue;
+	}
 	for ( i = 0; i < len; i++ ) {
 		hash = NxMenu_Hash( hash, text[i] );
 
@@ -856,6 +885,13 @@ static void NxMenu_ReadMenuFiles( void ) {
 					nxm.texts[nxm.numTexts].len = len;
 					nxm.texts[nxm.numTexts].menu = menu;
 					nxm.texts[nxm.numTexts].usable = usable;
+					Com_Memset( &nxm.texts[nxm.numTexts].rect, 0, sizeof( rect_t ) );
+					if ( placed ) {
+						nxm.texts[nxm.numTexts].rect.x = menuX + rect[0];
+						nxm.texts[nxm.numTexts].rect.y = menuY + rect[1];
+						nxm.texts[nxm.numTexts].rect.w = rect[2];
+						nxm.texts[nxm.numTexts].rect.h = rect[3];
+					}
 					nxm.numTexts++;
 				}
 				// only unseen buttons: the bind rows of a hidden tab shouldn't count
@@ -940,7 +976,95 @@ static const rect_t *NxMenu_ButtonAbove( const label_t *label, float x, float y 
 	return NULL;
 }
 
+static qboolean NxMenu_InRect( const rect_t *r, float x, float y, float margin ) {
+	return x >= r->x - margin && x <= r->x + r->w + margin && y >= r->y - margin && y <= r->y + r->h + margin;
+}
+
+// Whether a place is on what a label belongs to: the whole of its item or button, as
+// that is highlighted from anywhere on it. "middle" is where to click it
+static qboolean NxMenu_OnLabel( const label_t *label, float atX, float atY, float middle[2] ) {
+	const float		sx = 640.0f / cls.glconfig.vidWidth;
+	const float		sy = 480.0f / cls.glconfig.vidHeight;
+	const rect_t	own = { label->x1 * sx, label->y1 * sy, ( label->x2 - label->x1 ) * sx, ( label->y2 - label->y1 ) * sy, 0 };
+	const float		x = own.x + own.w * 0.5f, y = own.y + own.h * 0.5f;
+	const rect_t	*button;
+	char			text[128];
+	unsigned		hash = 2166136261u;
+	int				i, j, k, len;
+
+	if ( fabs( atY - y ) > 60 ) {
+		return qfalse;
+	}
+	middle[0] = x;
+	middle[1] = y;
+	button = NxMenu_ButtonAbove( label, x, y );
+	if ( button ) {
+		middle[0] = button->x + button->w * 0.5f;
+		middle[1] = button->y + button->h * 0.5f;
+		return NxMenu_InRect( button, atX, atY, 0 );
+	}
+	if ( NxMenu_IsStatic( label, x, y ) ) {
+		return qfalse;
+	}
+	if ( NxMenu_InRect( &own, atX, atY, 4 ) ) {
+		return qtrue;
+	}
+	// (a value may come after the words)
+	len = NxMenu_LabelText( label, text, sizeof( text ) );
+	for ( i = 0; i < len; i++ ) {
+		hash = NxMenu_Hash( hash, text[i] );
+		for ( j = 0; j < nxm.numTexts; j++ ) {
+			if ( nxm.texts[j].hash != hash || nxm.texts[j].len != i + 1 ) {
+				continue;
+			}
+			if ( nxm.texts[j].usable ) {
+				if ( NxMenu_InRect( &nxm.texts[j].rect, x, y, 4 ) && NxMenu_InRect( &nxm.texts[j].rect, atX, atY, 0 ) ) {
+					return qtrue;
+				}
+				continue;
+			}
+			for ( k = 0; k < nxm.numRects; k++ ) {
+				// (a tall one is some other menu's, with the same words in it)
+				if ( nxm.rects[k].menu == nxm.texts[j].menu && nxm.rects[k].h <= 48 && NxMenu_InRect( &nxm.rects[k], x, y, 4 )
+					&& NxMenu_InRect( &nxm.rects[k], atX, atY, 0 ) ) {
+					return qtrue;
+				}
+			}
+		}
+	}
+	return qfalse;
+}
+
+// every frame, after the menus have drawn: remembers what the cursor was last on
+static void NxMenu_NoteOption( void ) {
+	static label_t	labels[MAX_LABELS];
+	float			middle[2] = { nxm.mx, nxm.my };
+	int				i, num;
+
+	if ( nxm.mx == nxm.seenX && nxm.my == nxm.seenY && cls.realtime > nxm.lookUntil ) {
+		return;
+	}
+	nxm.seenX = nxm.mx;
+	nxm.seenY = nxm.my;
+	num = NxMenu_Labels( labels );
+	for ( i = 0; i < num && !NxMenu_OnLabel( &labels[i], nxm.mx, nxm.my, middle ); i++ )
+		;
+	nxm.onOption = i < num || CL_TextBox_IsLit();
+	if ( nxm.onOption ) {
+		nxm.wasOn = qtrue;
+		nxm.wasX = i < num ? middle[0] : nxm.mx;
+		nxm.wasY = i < num ? middle[1] : nxm.my;
+	}
+}
+
+// something was chosen, or a menu closed
+static void NxMenu_ForgetOption( void ) {
+	nxm.wasOn = qfalse;
+	nxm.lookUntil = cls.realtime + 500;
+}
+
 static void NxMenu_MoveModCursor( float x, float y ) {
+	CL_TextBox_StopEditing();		// the menus don't follow the cursor until then
 	// to the top left corner and from there, so it can't drift
 	CL_MouseEvent( -4096, -4096, cls.realtime );
 	CL_MouseEvent( (int)( x + 0.5f ), (int)( y + 0.5f ), cls.realtime );
@@ -1049,6 +1173,7 @@ void CL_NxMenu_InitUI( void ) {
 	nxm.numFonts = 0;
 	nxm.numTexts = 0;
 	nxm.numRects = 0;
+	nxm.onOption = nxm.wasOn = qfalse;
 	if ( NxMenu_Hops() ) {
 		NxMenu_ReadMenuFiles();
 	}
@@ -1255,11 +1380,15 @@ qboolean CL_NxMenu_KeyEvent( int *key, qboolean down ) {
 		return qtrue;
 	}
 	if ( k == K_MOUSE2 && nxm.heldB ) {
+		NxMenu_ForgetOption();
 		nxm.bIsEscape = qtrue;
 		*key = K_ESCAPE;
 		return qfalse;
 	}
 	if ( NxMenu_Hops() ) {
+		if ( k == K_MOUSE1 || k == K_ESCAPE ) {
+			NxMenu_ForgetOption();
+		}
 		// A clicks what the cursor is on, whichever panel it's in
 		if ( k == K_ENTER && nxm.heldA && NxMenu_OnHint() ) {
 			NxMenu_Open();
@@ -1267,8 +1396,16 @@ qboolean CL_NxMenu_KeyEvent( int *key, qboolean down ) {
 			return qtrue;
 		}
 		if ( k == K_ENTER && nxm.heldA ) {
+			// A is for what is highlighted, also if the cursor has drifted off it
+			if ( !nxm.onOption && nxm.wasOn ) {
+				NxMenu_MoveModCursor( nxm.wasX, nxm.wasY );
+			}
+			NxMenu_ForgetOption();
 			nxm.aIsClick = qtrue;
 			*key = K_MOUSE1;
+		} else if ( ( ( k == K_LEFTARROW && nxm.held[2] ) || ( k == K_RIGHTARROW && nxm.held[3] ) )
+			&& CL_TextBox_Arrow( k ) ) {
+			return qtrue;
 		} else if ( k == K_UPARROW && nxm.held[0] ) {
 			NxMenu_Hop( 0 );
 			return qtrue;
@@ -1402,6 +1539,7 @@ static void NxMenu_DrawScreen( void ) {
 	static const vec4_t yellow = { 1.0f, 0.85f, 0.2f, 1.0f };
 	static const vec4_t red = { 1.0f, 0.2f, 0.2f, 1.0f };
 	const float	s = NxMenu_Scale();
+	const int	rowH = NxMenu_RowHeight();
 	const row_t	*row;
 	int			i;
 
@@ -1422,13 +1560,13 @@ static void NxMenu_DrawScreen( void ) {
 	}
 
 	for ( i = 0; ( row = NxMenu_Row( i ) ) != NULL; i++ ) {
-		const float		y = ROW_Y + i * ROW_H;
+		const float		y = ROW_Y + i * rowH;
 		const qboolean	selected = i == nxm.row;
 		const float		*color = selected ? white : dim;
 		char			value[64] = "";
 
 		if ( selected ) {
-			NxMenu_Fill( LABEL_X - 12, y, 640 - 2 * ( LABEL_X - 12 ), ROW_H - 2, highlight );
+			NxMenu_Fill( LABEL_X - 12, y, 640 - 2 * ( LABEL_X - 12 ), rowH - 2, highlight );
 		}
 		NxMenu_Text( LABEL_X, y + 3, 1, row->label, color );
 
@@ -1493,6 +1631,11 @@ void CL_NxMenu_Draw( void ) {
 
 	if ( nxm.modMenus && !NxMenu_Hops() ) {
 		CL_Q3Menu_TextFrame( !nxm.open && ( Key_GetCatcher() & KEYCATCH_UI ) );
+	} else if ( nxm.modMenus ) {
+		CL_TextBox_Frame( !nxm.open && ( Key_GetCatcher() & KEYCATCH_UI ) );
+		if ( !nxm.open ) {
+			NxMenu_NoteOption();
+		}
 	}
 
 	if ( !( Key_GetCatcher() & KEYCATCH_UI ) ) {

@@ -3,7 +3,7 @@
 [![Build](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSixSilica%2Fquake3-switch%2Fbadges%2Fbuild.json)](https://github.com/SixSilica/quake3-switch/actions/workflows/build-nx.yml)
 [![Latest release](https://img.shields.io/github/v/release/SixSilica/quake3-switch?color=blue)](https://github.com/SixSilica/quake3-switch/releases/latest)
 
-A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble, split-screen for up to 4 players, an in-game map browser and crash fixes. Supports Team Arena, OpenArena and Urban Terror. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
+A Nintendo Switch homebrew port of Quake III Arena (ioquake3) with gyro aiming, aim assist, touchscreen and Joy-Con pointer menus, damage rumble, split-screen for up to 4 players, voice chat, an in-game map browser and crash fixes. Supports Team Arena, OpenArena, Urban Terror, CPMA and DeFRaG. Runs on a modded Switch (Atmosphere). You need your own copy of the game files.
 
 Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
@@ -11,10 +11,10 @@ Built from [fgsfdsfgs's ioq3 Switch port](https://github.com/fgsfdsfgs/ioq3).
 
 1. On your SD card, create the folder `sd:/switch/quake3`.
 2. Extract `ioquake3nx.zip` into that folder.
-3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. For Team Arena, OpenArena or [Urban Terror](#urban-terror), also copy `missionpack`, `baseoa` or `q3ut4`.
+3. Copy your `baseq3` folder (containing `pak0.pk3`) into the same folder. For Team Arena, OpenArena, CPMA, DeFRaG or [Urban Terror](#urban-terror), copy their folders also.
 4. Launch it from the Homebrew Menu or from a forwarder.
 
-If you have issues, delete `q3config.cfg` (back up its `g_sp*` lines first to keep your single-player progress).
+If you have issues, delete `q3config.cfg` (back up its `g_sp*` lines first to keep your single-player progress). Mods have their own in their folder; deleting it resets that mod.
 
 ```
 sd:/switch/quake3/
@@ -35,6 +35,7 @@ sd:/switch/quake3/
 ## Features
 
 - **Split-screen:** Up to 4 players on one Switch. See [Split-screen](#split-screen).
+- **Voice chat:** Talk to other players online. See [Voice chat](#voice-chat).
 - **Gyro aiming:** Works handheld and with detached Joy-Cons. Untested with the Switch Pro Controller. Toggle with `R` in a match.
 - **Wii-style turning and aiming:** Point away from the center to turn, or aim with an on-screen crosshair.
 - **Joy-Con motion:** Bind twists and flicks, or turn by twisting.
@@ -42,7 +43,7 @@ sd:/switch/quake3/
 - **180° turn:** Spins you around smoothly (right stick click).
 - **Weapon wheel:** Hold `D-pad up`, or tap the screen to show the weapon bar. Includes mod weapons.
 - **Command wheel:** Hold `D-pad down` for orders in team games, or the radio in Urban Terror. You can also make your own.
-- **SHIFT:** Hold `A` to give the D-pad (and optionally A/B/X/Y) a second set of binds.
+- **SHIFT:** Hold `A` to give other buttons a second bind: the D-pad, B/X/Y, L/R/ZL/ZR, stick clicks and Joy-Con side buttons.
 - **Menu navigation:** More intuitive, with touchscreen support.
 - **Joy-Con pointer:** Move the menu cursor like a Wii Remote. Toggle with `R` in menus.
 - **Controller improvements:** Joy-Con SL/SR binds, rumble, straighter walking (stops you from drifting off ledges).
@@ -70,6 +71,7 @@ Controller settings are in Setup > Controls (Team Arena: Setup > Switch). Gyro, 
 | Weapon wheel (hold) | `D-pad up`: point with the `Right stick`, then press `ZR` or let go |
 | Command wheel (hold) | `D-pad down`: works the same way |
 | SHIFT (hold) | `A` |
+| Voice chat (hold) | `A` + `Y` |
 | 180° turn | `Right stick click` |
 | Use held item | `X` |
 | Gesture / taunt | `Y` |
@@ -100,13 +102,21 @@ These controls are different:
 | Weapon mode | `A` + `D-pad right` |
 | Gear menu | `A` + `D-pad down` |
 | Laser on/off | `A` + `D-pad left` |
+| Zoom in | `A` + `ZL` |
+| Reset zoom | `A` + `L` |
+
+For hold or toggle zoom, bind a button in the Switch settings (`−` in a menu) > Buttons.
+
+### CPMA
+
+Put `cpma` next to `baseq3`, and its map pack in `baseq3`. The command wheel has Ready, votes and time-outs.
 
 ## Menu and console controls
 
 | Button | Menus | Console |
 |---|---|---|
-| D-pad | Navigate | Left/right move the cursor, up/down go through earlier commands |
-| `A` | Enter | Enter |
+| D-pad | Navigate, left/right move through text | Left/right move the cursor, up/down go through earlier commands |
+| `A` | Enter, opens the keyboard on text boxes | Enter |
 | `B` | Back | Space |
 | `X` | Backspace in text boxes, unbind a key, server options; otherwise, center the pointer | Backspace |
 | `Y` | Open console | Close console |
@@ -136,6 +146,16 @@ Host a match, and every connected Joy-Con pair or Pro Controller joins as its ow
 - **Profiles:** Save a player's settings and binds under a name, to use on any controller (up to 16).
 - **Keyboard and mouse:** Can be player 1. Turn it on in the Split-Screen menu.
 
+## Voice chat
+
+Works on ioquake3 servers with voice chat, and in matches you host. A microphone in the server list shows which servers have it, and "Voice Only" lists only those.
+
+- **Talk:** Plug a headset with a microphone into the headphone jack and hold `A` + `Y`. It only records while held.
+- **Test:** `nx_mictest` records 3 seconds and plays them back.
+- **Who is talking:** A speaker shows next to their name, and in a list on the left.
+
+Voices are saved in demos. In split-screen, only player 1 has voice chat.
+
 ## Custom maps
 
 In Quake 3 and OpenArena, open the server setup screen and choose **Get Maps**.
@@ -164,6 +184,10 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `+commandwheel` | `D-pad down` | Holds the command wheel open |
 | `+padshift [command]` | `A` | SHIFT while held; the command runs when it is only tapped |
 | `weaplast` | | Switches to your last weapon |
+| `+zoomhold` | | Zooms in while held, also in Urban Terror |
+| `togglezoom` | | Toggles zoom, also in Urban Terror |
+| `+voiprecord` | `A` + `Y` | Voice chat while held |
+| `nx_mictest` | | Tests the microphone |
 | `togglegyro` | `R` | Toggles gyro aiming |
 | `+gyroaim` | | Gyro aiming while held |
 | `gyrorecenter` | `B` (with `centerview`) | Re-centers Wii-style turning and aiming |
@@ -176,6 +200,7 @@ Both are off by default. Turn them on in Setup > System > Sound.
 | `nx_profile delete <name>` | | Deletes a profile |
 | `nx_padbinds force` | | Restores the default bind on controller buttons that have none |
 | `nx_settings` | `−` (in mod menus) | Opens the Switch settings for mods with their own menus |
+| `nx_masters` | | Shows the state of the network and master servers |
 | `copytoclipboard <text>` | | Copies text for the game's "paste" button |
 | `rumbletest [damage]` | | Plays the damage rumble, for example `rumbletest 50` |
 
@@ -198,7 +223,8 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `j_pitch` / `j_yaw` | `0.005` / `-0.0065` | Right stick pitch / yaw sensitivity |
 | `joy_threshold` | `0.15` | Stick dead zone |
 | `j_zoomScale` | `0.5` | Right stick look speed while zoomed (`1` = no change) |
-| `in_padshift_dpad` / `_face` | `1` / `0` | `1` gives the D-pad / A/B/X/Y second binds while SHIFT is held |
+| `in_padshift_dpad` / `_face` | `1` | `1` gives the D-pad / A/B/X/Y second binds while SHIFT is held |
+| `in_padshift_shoulder` / `_side` / `_stick` | `1` | The same for L/R/ZL/ZR, Joy-Con side buttons and stick clicks |
 | `in_joystickSnap` | `15` | Left stick snap-to-straight in degrees (`0` = off) |
 | `in_rumble` | `1` | Damage rumble strength, 0 to 1 |
 | `in_rumble_fire` | `0.5` | Weapon fire rumble strength, 0 to 1 |
@@ -241,18 +267,30 @@ Many of these are in Setup > Controls. All can be set in the console or in `auto
 | `color1` / `color2` | `4` / `5` | Railgun beam / spiral color, 1 to 7 |
 | `s_userMusic` | `0` | `1` plays your own music |
 | `s_userSounds` | `0` | `1` uses your own sounds |
+| `s_alFalloff` | `1` | Sounds fade with distance as in the original game |
+| `cl_voip` | `1` | `0` turns voice chat off |
+| `cl_voipVolume` | `1` | Voice volume, 0 to 4 |
+| `cl_voipShowTalkers` | `1` | Who is talking: `0` off, `1` all, `2` list only, `3` next to names only |
+| `ui_browserVoiceOnly` | `0` | `1` only lists servers with voice chat |
+| `cl_controllerIcons` | `1` | Controller icons: `0` off, `1` all, `2` scoreboard only, `3` names only |
+| `cl_controllerTag` | `1` | Shows your icon to others |
 | `cg_fov` | `90` | Field of view |
 | `cg_zoomfov` | `22.5` | Zoomed field of view (lower = more zoom) |
 | `cl_widescreenHud` | `1` | Keeps the HUD's shape (`0` stretches it) |
 | `cl_widescreenFov` | `1` | Shows more to the sides (`0` crops the top and bottom instead) |
 | `model` / `headmodel` | `sarge` | Player model and head, for example `headmodel visor/blue` |
 | `in_splitKeyboard` | `0` | `1` makes the keyboard and mouse player 1 (off at every launch) |
-| `r_smp` | `1` | Draws on another CPU core: `0` off, `1` split-screen, `2` always |
+| `r_smp` | `1` | Draws on another CPU core: `0` off, `1` split-screen and heavy maps, `2` always |
 | `cl_framePacing` | `1` | Starts frames with the screen's refresh: `0` off, `1` split-screen, `2` always |
 | `r_mergeLightmaps` | `1` | Packs lightmaps together for speed (needs `vid_restart` or a new map) |
+| `r_staticWorld` | `1` | Keeps the map in graphics memory for speed |
+| `r_nearFirst` | `1` | Draws near surfaces first for speed |
 | `cl_showTimes` | `0` | `1` shows the fps and where each frame's time goes |
 | `vm_cgame` / `vm_game` / `vm_ui` | `2` | `1` interprets the game code instead of compiling it |
 | `sv_allowDownload` | `1` | Sends missing maps to players who join you (not saved) |
+| `sv_voip` | `1` | Voice chat in matches you host |
+| `cl_maxpackets` / `snaps` | `125` / `40` | Updates per second to / from the server |
+| `nx_keepRunning` | `1` | Keeps online matches running behind the HOME menu and keyboard |
 | `in_touchBias` | `1` | Set to `0` if touch taps land off to one side |
 | `in_touchDebug` | `0` | `1` prints touch positions |
 | `in_pointer` | `0` | `1` turns the Joy-Con pointer on |
@@ -321,12 +359,16 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that A/B an
 | `AUX15` | `SL` | `weapnext` |
 | `AUX16` | `SR` | `toggleaimassist` |
 
-**With SHIFT held** (unbound by default, except in Urban Terror)
+**With SHIFT held** (unbound by default, except `PAD0_SHIFT_X` for voice chat, and in Urban Terror)
 
 | Key code | Button |
 |---|---|
 | `PAD0_SHIFT_DPAD_UP` / `DOWN` / `LEFT` / `RIGHT` | D-pad |
 | `PAD0_SHIFT_B` / `A` / `Y` / `X` | `A` / `B` / `X` / `Y` |
+| `PAD0_SHIFT_LEFTSHOULDER` / `RIGHTSHOULDER` | `L` / `R` |
+| `PAD0_SHIFT_LEFTTRIGGER` / `RIGHTTRIGGER` | `ZL` / `ZR` |
+| `PAD0_SHIFT_LEFTSTICK_CLICK` / `RIGHTSTICK_CLICK` | Stick clicks |
+| `SHIFT_AUX13` to `SHIFT_AUX16` | Side buttons: left SL/SR, right SL/SR |
 
 **Motion** (detached Joy-Cons only, unbound by default)
 
@@ -338,6 +380,19 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that A/B an
 | Flick down | `LJC_FLICK_DOWN` | `RJC_FLICK_DOWN` |
 | Flick left | `LJC_FLICK_LEFT` | `RJC_FLICK_LEFT` |
 | Flick right | `LJC_FLICK_RIGHT` | `RJC_FLICK_RIGHT` |
+
+## For developers: controller icons
+
+Other Quake 3 ports are welcome to use the same tags. Add one after the number in the `color1` userinfo value:
+
+| `color1` | Icon |
+|---|---|
+| `4` | None (unknown) |
+| `4km` | Keyboard and mouse |
+| `4gp` | Gamepad |
+| `4n` | Nintendo Switch |
+
+Servers pass it on to every player as `c1`, and games that don't know the tag only read the number. Only change what is sent, not the saved cvar. In Urban Terror, add the tag to `funred`, `funblue` and `funfree` instead, if they have fewer than three items: `ninja,4n`. It arrives as `f0`, `f1` or `f2`. Tags can be faked, so only use them for display.
 
 ## Building
 

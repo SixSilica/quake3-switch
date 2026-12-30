@@ -343,6 +343,7 @@ static qboolean CL_IsChat( const char *print ) {
 			continue;
 		}
 		s += len;
+		s += CL_Icons_Skip( s );
 		if ( *s == ')' || *s == ']' ) {
 			s++;
 		}
@@ -1005,6 +1006,7 @@ and show more to the sides (cl_widescreenFov)
 static struct {
 	float	width;			// of the screen it was told about, in pixels
 	float	zoomScale;		// how much less it sees up and down than it thinks
+	float	fov;			// what it last drew
 } wideGames[MAX_WIDE_GAMES];
 
 static int CL_WideGame( void ) {
@@ -1125,6 +1127,9 @@ static void CL_WideRefdef( refdef_t *fd ) {
 	const float	fovY = fd->fov_y;
 	float		x = fd->x, w = fd->width;
 
+	if ( !( fd->rdflags & RDF_NOWORLDMODEL ) ) {
+		wideGames[CL_WideGame()].fov = fd->fov_x;
+	}
 	if ( narrow >= full ) {
 		return;
 	}
@@ -1144,6 +1149,15 @@ static void CL_WideRefdef( refdef_t *fd ) {
 	if ( fovY > 0.0f ) {
 		wideGames[CL_WideGame()].zoomScale = fd->fov_y / fovY;
 	}
+}
+
+// Whether the game whose turn it is has zoomed in. Games slow aiming down then.
+// Urban Terror's view is never narrower than 90 without zoom, so that tells as well
+qboolean CL_GameZoomed( void ) {
+	const float	fov = wideGames[CL_WideGame()].fov;
+
+	return cl.cgameSensitivity < 0.999f
+		|| ( !Q_stricmp( FS_GetCurrentGameDir(), "q3ut4" ) && fov > 1.0f && fov < 80.0f );
 }
 
 // the game slows aiming down by how little it sees from top to bottom when zoomed
