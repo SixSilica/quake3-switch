@@ -529,6 +529,11 @@ qboolean CL_Page_Input( int player, const inPad_t *in, qboolean *togglePointer )
 	}
 
 	CL_Page_Enter( player );
+#ifdef __SWITCH__	// background
+	if ( CL_Keyboard_Collect() ) {
+		p->letGo = qtrue;
+	}
+#endif
 
 	// the sticks are only like buttons while one is being chosen for something
 	if ( p->letGo || Cvar_VariableIntegerValue( "ui_waitingforkey" ) ) {

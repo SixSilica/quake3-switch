@@ -138,7 +138,6 @@ static SDL_Window *SDL_window = NULL;
 
 #define CTRL(a) ((a)-'a'+1)
 
-static void IN_ShowOSK_f( void );
 static void IN_CopyToClipboard_f( void );
 
 /*
@@ -930,6 +929,8 @@ qboolean IN_MouseInUse( void )
 	return in_kbmActive;
 }
 
+static const char *padNames[SPLIT_PADS];	// as they last were
+
 // for the Split-Screen menu: what controller number pad is, or "" if none
 const char *IN_SplitPadName( int pad )
 {
@@ -938,24 +939,29 @@ const char *IN_SplitPadName( int pad )
 	if ( !splitPadsReady || pad < 0 || pad >= SPLIT_PADS ) {
 		return "";
 	}
+	// what the controllers seem to be behind the HOME menu says nothing
+	if ( CL_Away( ) ) {
+		return padNames[pad] ? padNames[pad] : "";
+	}
 	padUpdate( &splitPads[pad] );
 	if ( !padIsConnected( &splitPads[pad] ) ) {
+		padNames[pad] = NULL;
 		return "";
 	}
 
 	style = padGetStyleSet( &splitPads[pad] );
 	if ( style & HidNpadStyleTag_NpadHandheld ) {
-		return "Handheld";
+		return padNames[pad] = "Handheld";
 	} else if ( style & HidNpadStyleTag_NpadJoyDual ) {
-		return "Joy-Con Pair";
+		return padNames[pad] = "Joy-Con Pair";
 	} else if ( style & HidNpadStyleTag_NpadFullKey ) {
-		return "Pro Controller";
+		return padNames[pad] = "Pro Controller";
 	} else if ( style & HidNpadStyleTag_NpadJoyLeft ) {
-		return "Left Joy-Con";
+		return padNames[pad] = "Left Joy-Con";
 	} else if ( style & HidNpadStyleTag_NpadJoyRight ) {
-		return "Right Joy-Con";
+		return padNames[pad] = "Right Joy-Con";
 	}
-	return "Controller";
+	return padNames[pad] = "Controller";
 }
 
 // a press on a controller, for its player's cursor
@@ -1566,7 +1572,7 @@ static void IN_GamepadMove( void )
 		// show OSK if L is pressed in a menu
 		// (the console branch below handles L and R while the console is open)
 		if (!( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && !CL_NxMenu_IsOpen( ) && changed[SDL_CONTROLLER_BUTTON_LEFTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_LEFTSHOULDER])
-			IN_ShowOSK_f( );
+			Cmd_ExecuteString( "showosk" );
 		// RT is a left click
 		{
 			static qboolean zrDown = qfalse;
@@ -1621,7 +1627,7 @@ static void IN_GamepadMove( void )
 	{
 		// in console: L to show OSK, R to delete
 		if (changed[SDL_CONTROLLER_BUTTON_LEFTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_LEFTSHOULDER])
-			IN_ShowOSK_f( );
+			Cmd_ExecuteString( "showosk" );
 		if (changed[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] && stick_state.buttons[SDL_CONTROLLER_BUTTON_RIGHTSHOULDER])
 			Com_QueueEvent( in_eventTime, SE_CHAR, CTRL('h'), 0, 0, NULL );
 		// A to enter
@@ -3527,6 +3533,8 @@ qboolean IN_LocalPad( int pad, inPad_t *out )
 	Com_Memset( out, 0, sizeof( *out ) );
 	if ( !splitPadsReady || pad < 0 || pad >= SPLIT_PADS )
 		return qfalse;
+	if ( CL_Away( ) )
+		return padNames[pad] != NULL;	// still there, doing nothing
 	padUpdate( &splitPads[pad] );
 	if ( !padIsConnected( &splitPads[pad] ) )
 		return qfalse;
@@ -3630,6 +3638,42 @@ static void IN_ProcessSideButtons( void )
 
 /*
 ===============
+IN_Away
+
+While the game runs behind the HOME menu or the keyboard: lets go of everything and
+reads nothing. SDL isn't asked either, as a controller that seems to have changed makes
+it show the screen for connecting them
+===============
+*/
+static qboolean IN_Away( void )
+{
+	static qboolean was = qfalse;
+	const qboolean now = CL_AwayFrame( ) != AWAY_NOT;
+	int i;
+
+	if ( now && !was ) {
+		IN_StopRumble( );
+		Key_ClearStates( );
+		Com_Memset( &stick_state, 0, sizeof( stick_state ) );
+		for ( i = 0; i < MAX_JOYSTICK_AXIS; i++ ) {
+			Com_QueueEvent( in_eventTime, SE_JOYSTICK_AXIS, i, 0, 0, NULL );
+		}
+		if ( touchFireRelease ) {
+			touchFireRelease = 0;
+			Cmd_ExecuteString( "-attack" );
+		}
+		cl_gyroX = cl_gyroY = 0.0f;
+		cl_gyroTurnYaw = cl_gyroTurnPitch = 0.0f;
+	} else if ( was && !now ) {
+		gyroHaveLast = qfalse;
+		IN_KeyboardClosed( );
+	}
+	was = now;
+	return now;
+}
+
+/*
+===============
 IN_DropTwistBinds
 
 Twisting now turns you by itself, so remove the old default binds of the twist
@@ -3666,6 +3710,11 @@ void IN_Frame( void )
 	if ( !twistBindsChecked ) {
 		twistBindsChecked = qtrue;
 		IN_DropTwistBinds( );
+	}
+
+	if ( IN_Away( ) ) {
+		in_eventTime = Sys_Milliseconds( );
+		return;
 	}
 
 	IN_JoyMove( );
@@ -4089,7 +4138,6 @@ void IN_Init( void *windowData )
 
 	if (!in_mouse) // HACK: check if this wasn't already called
 	{
-		Cmd_AddCommand( "showosk", IN_ShowOSK_f );
 		Cvar_Get( "nx_osk", "1", CVAR_ROM );
 		Cmd_AddCommand( "copytoclipboard", IN_CopyToClipboard_f );
 		Cmd_AddCommand( "togglegyro", IN_ToggleGyro_f );
@@ -4302,18 +4350,15 @@ void IN_Restart( void )
 IN_SwitchKeyboard
 
 Shows the console's keyboard with the text it is given, and puts what it was
-changed to there. qfalse if it was closed without saying OK
+changed to there. qfalse if it was closed without saying OK. In a match with others
+this is called on a thread of its own
 ===============
 */
-static qboolean IN_SwitchKeyboard( char *text, int size, int maxChars, qboolean numbers, qboolean enter )
+qboolean IN_SwitchKeyboard( char *text, int size, int maxChars, qboolean numbers, qboolean enter )
 {
 	static char typed[2048];
-	SwkbdConfig kbd;
+	static SwkbdConfig kbd;		// big, for a thread
 	Result rc;
-
-	// make sure SDL's inline keyboard applet is not running alongside this one
-	if ( SDL_IsTextInputActive( ) )
-		SDL_StopTextInput( );
 
 	typed[0] = '\0';
 	rc = swkbdCreate( &kbd, 0 );
@@ -4336,44 +4381,6 @@ static qboolean IN_SwitchKeyboard( char *text, int size, int maxChars, qboolean 
 	return qtrue;
 }
 
-// the game has one byte to a character
-static void IN_ToUTF8( const char *from, char *to, int size )
-{
-	int length = 0;
-
-	for ( ; *from && length < size - 2; from++ ) {
-		const byte c = *from;
-
-		if ( c < 0x80 ) {
-			to[length++] = c;
-		} else {
-			to[length++] = 0xC0 | ( c >> 6 );
-			to[length++] = 0x80 | ( c & 0x3F );
-		}
-	}
-	to[length] = '\0';
-}
-
-static void IN_FromUTF8( const char *from, char *to, int size )
-{
-	int length = 0;
-
-	while ( *from && length < size - 1 ) {
-		const byte c = *from++;
-
-		if ( c < 0x80 ) {
-			to[length++] = c;
-		} else if ( ( c == 0xC2 || c == 0xC3 ) && ( *from & 0xC0 ) == 0x80 ) {
-			to[length++] = ( c << 6 ) | ( *from++ & 0x3F );
-		} else {
-			// there is no such character in the game
-			while ( ( *from & 0xC0 ) == 0x80 )
-				from++;
-		}
-	}
-	to[length] = '\0';
-}
-
 /*
 =============
 IN_CopyToClipboard_f
@@ -4389,40 +4396,29 @@ static void IN_CopyToClipboard_f( void )
 
 /*
 =============
-IN_ShowOSK_f
+IN_KeyboardOpening
+
+Around the console's keyboard, on the main thread (cl_nxaway.c)
 =============
 */
-static void IN_ShowOSK_f( void )
+void IN_KeyboardOpening( void )
 {
-	char text[1024], utf8[2048];
-	int maxChars, i;
-	qboolean numbers;
-	char *enter = NULL;
-	const qboolean known = Key_KeyboardText( text, sizeof( text ), &maxChars, &numbers );
-	// a box in a menu is one line. Elsewhere, enter on the keyboard also counts
-	const qboolean canEnter = !known || ( Key_GetCatcher( ) & ( KEYCATCH_CONSOLE | KEYCATCH_MESSAGE ) );
-
+	// make sure SDL's inline keyboard applet is not running alongside this one
+	if ( SDL_IsTextInputActive( ) )
+		SDL_StopTextInput( );
 	IN_StopRumble( );
-	IN_ToUTF8( text, utf8, sizeof( utf8 ) );
-	if ( IN_SwitchKeyboard( utf8, sizeof( utf8 ), maxChars, numbers, canEnter ) ) {
-		IN_FromUTF8( utf8, text, sizeof( text ) );
-		enter = strchr( text, '\n' );
-		if ( enter )
-			*enter = '\0';
-		if ( known ) {
-			Key_KeyboardDone( text );
-		} else {
-			for ( i = 0; text[i]; i++ )
-				CL_CharEvent( (byte)text[i] );
-		}
-		if ( enter && canEnter ) {
-			Com_QueueEvent( in_eventTime, SE_KEY, K_ENTER, qtrue, 0, NULL );
-			Com_QueueEvent( in_eventTime, SE_KEY, K_ENTER, qfalse, 0, NULL );
-		}
-	}
+}
 
+void IN_KeyboardClosed( void )
+{
 	// the button or finger that closed it isn't meant for the menu
 	padsWait = Sys_Milliseconds( ) + 2000;
 	touchHeld = qtrue;
 	touchSkipped = qtrue;
+}
+
+// from another thread than the one that waits for it
+void IN_CloseKeyboard( void )
+{
+	appletTerminateAllLibraryApplets( );
 }

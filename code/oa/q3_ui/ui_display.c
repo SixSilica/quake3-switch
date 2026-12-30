@@ -48,6 +48,8 @@ DISPLAY OPTIONS MENU
 #define ID_WIDEVIEW			19
 #define ID_CHATPOSITION		20
 #define ID_KILLPOSITION		21
+#define ID_ICONS			22
+#define ID_SENDICON			23
 
 
 typedef struct {
@@ -67,6 +69,8 @@ typedef struct {
 	menuslider_s	chatscale;
 	menulist_s			chatposition;
 	menulist_s			killposition;
+	menulist_s			icons;
+	menuradiobutton_s	sendicon;
 	menuradiobutton_s	widehud;
 	menuradiobutton_s	wideview;
 
@@ -79,6 +83,15 @@ static const char *position_names[] = {
 	"top",
 	"bottom",
 	"hidden",
+	NULL
+};
+
+// cl_controllerIcons is 1, 2, 3 and 0 for these
+static const char *icon_names[] = {
+	"all",
+	"scoreboard only",
+	"nametag only",
+	"off",
 	NULL
 };
 
@@ -130,6 +143,14 @@ static void UI_DisplayOptionsMenu_Event( void* ptr, int event ) {
 
 	case ID_KILLPOSITION:
 		trap_Cvar_SetValue( "con_killPosition", displayOptionsInfo.killposition.curvalue );
+		break;
+
+	case ID_ICONS:
+		trap_Cvar_SetValue( "cl_controllerIcons", ( (int)displayOptionsInfo.icons.curvalue + 1 ) % 4 );
+		break;
+
+	case ID_SENDICON:
+		trap_Cvar_SetValue( "cl_controllerTag", displayOptionsInfo.sendicon.curvalue );
 		break;
 
 	case ID_WIDEHUD:
@@ -225,7 +246,7 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.network.style				= UI_RIGHT;
 	displayOptionsInfo.network.color				= color_red;
 
-	y = 240 - 1 * (BIGCHAR_HEIGHT+2);
+	y = 240 - 2 * (BIGCHAR_HEIGHT+2);
 	displayOptionsInfo.brightness.generic.type		= MTYPE_SLIDER;
 	displayOptionsInfo.brightness.generic.name		= "Brightness:";
 	displayOptionsInfo.brightness.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -283,6 +304,25 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.killposition.generic.y			= y;
 
 	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.icons.generic.type		= MTYPE_SPINCONTROL;
+	displayOptionsInfo.icons.itemnames			= icon_names;
+	displayOptionsInfo.icons.generic.name		= "Controller Icons:";
+	displayOptionsInfo.icons.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.icons.generic.callback	= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.icons.generic.id		= ID_ICONS;
+	displayOptionsInfo.icons.generic.x			= 400;
+	displayOptionsInfo.icons.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
+	displayOptionsInfo.sendicon.generic.type		= MTYPE_RADIOBUTTON;
+	displayOptionsInfo.sendicon.generic.name		= "Send My Icon:";
+	displayOptionsInfo.sendicon.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	displayOptionsInfo.sendicon.generic.callback	= UI_DisplayOptionsMenu_Event;
+	displayOptionsInfo.sendicon.generic.id		= ID_SENDICON;
+	displayOptionsInfo.sendicon.generic.x			= 400;
+	displayOptionsInfo.sendicon.generic.y			= y;
+
+	y += BIGCHAR_HEIGHT+2;
 	displayOptionsInfo.widehud.generic.type			= MTYPE_RADIOBUTTON;
 	displayOptionsInfo.widehud.generic.name			= "Widescreen HUD:";
 	displayOptionsInfo.widehud.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
@@ -323,6 +363,8 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.chatscale );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.chatposition );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.killposition );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.icons );
+	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.sendicon );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.widehud );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.wideview );
 	Menu_AddItem( &displayOptionsInfo.menu, ( void * ) &displayOptionsInfo.back );
@@ -332,6 +374,8 @@ static void UI_DisplayOptionsMenu_Init( void ) {
 	displayOptionsInfo.chatscale.curvalue   = Com_Clamp( 1, 4, trap_Cvar_VariableValue( "con_scale" ) );
 	displayOptionsInfo.chatposition.curvalue  = Com_Clamp( 0, 2, trap_Cvar_VariableValue( "con_chatPosition" ) );
 	displayOptionsInfo.killposition.curvalue  = Com_Clamp( 0, 2, trap_Cvar_VariableValue( "con_killPosition" ) );
+	displayOptionsInfo.icons.curvalue       = ( (int)Com_Clamp( 0, 3, trap_Cvar_VariableValue( "cl_controllerIcons" ) ) + 3 ) % 4;
+	displayOptionsInfo.sendicon.curvalue    = trap_Cvar_VariableValue( "cl_controllerTag" ) != 0;
 	displayOptionsInfo.widehud.curvalue     = trap_Cvar_VariableValue( "cl_widescreenHud" ) != 0;
 	displayOptionsInfo.wideview.curvalue    = trap_Cvar_VariableValue( "cl_widescreenFov" ) != 0;
 }

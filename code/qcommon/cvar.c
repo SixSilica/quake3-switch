@@ -949,7 +949,7 @@ void Cvar_WriteVariables(fileHandle_t f)
 // whether a setting is about the Switch itself, and so the same in every game
 qboolean Cvar_IsShared( const char *name ) {
 	static const char *const prefixes[] = {
-		"cl_aimAssist", "con_autoKeyboard", "con_chatPosition", "con_killPosition", "con_scale", "in_flick", "in_gyromouse", "in_joycon", "in_pointer",
+		"cl_aimAssist", "cl_controller", "con_autoKeyboard", "con_chatPosition", "con_killPosition", "con_scale", "in_flick", "in_gyromouse", "in_joycon", "in_pointer",
 		"in_rumble", "in_split", "in_touch", "in_twist",
 		"nx_motion", "nx_turn", "nx_twist",		// defaults already moved across
 	};

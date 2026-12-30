@@ -1676,7 +1676,9 @@ Q3OBJ = \
   $(B)/client/cl_cgame.o \
   $(B)/client/cl_cin.o \
   $(B)/client/cl_commandwheel.o \
+  $(B)/client/cl_nxicons.o \
   $(B)/client/cl_nxmasters.o \
+  $(B)/client/cl_nxvoip.o \
   $(B)/client/cl_console.o \
   $(B)/client/cl_input.o \
   $(B)/client/cl_keys.o \
@@ -1694,6 +1696,7 @@ Q3OBJ = \
   $(B)/client/cl_parse.o \
   $(B)/client/cl_scrn.o \
   $(B)/client/cl_ui.o \
+  $(B)/client/cl_nxaway.o \
   $(B)/client/cl_avi.o \
   \
   $(B)/client/cm_load.o \

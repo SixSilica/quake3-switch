@@ -956,14 +956,16 @@ static void UI_NX_AddUserAudio( menuDef_t *menu )
 	Menu_UpdatePosition( menu );
 }
 
-// Chat at Bottom, Kills at Bottom, Widescreen HUD and Wider View go under Chat Scale,
-// as Yes/No choices like Doppler. All of that tab closes up to make room for them
+// Chat, Kill Feed, the controller icons, Widescreen HUD and Wider View go under Chat
+// Scale, like Doppler. All of that tab closes up to make room for them
 static void UI_NX_AddWidescreen( menuDef_t *menu )
 {
-	static const char	*cvars[] = { "con_chatPosition", "con_killPosition", "cl_widescreenHud", "cl_widescreenFov" };
+	static const char	*cvars[] = { "con_chatPosition", "con_killPosition", "cl_controllerIcons", "cl_controllerTag",
+		"cl_widescreenHud", "cl_widescreenFov" };
 	static const char	*positions[] = { "Top", "Bottom", "Hidden" };
-	static const char	*labels[] = { "Chat:", "Kill Feed:", "Widescreen HUD:", "Wider View:" };
-	itemDef_t			*rows[24], *frames[4], *added[ARRAY_LEN( cvars )];
+	static const char	*icons[] = { "All", "Scoreboard Only", "Nametag Only", "Off" };		// 1, 2, 3 and 0
+	static const char	*labels[] = { "Chat:", "Kill Feed:", "Controller Icons:", "Send My Icon:", "Widescreen HUD:", "Wider View:" };
+	itemDef_t			*rows[26], *frames[4], *added[ARRAY_LEN( cvars )];
 	itemDef_t			*item, *size = NULL, *doppler = NULL;
 	multiDef_t			*multi;
 	float				top, bottom, pitch;
@@ -1018,16 +1020,16 @@ static void UI_NX_AddWidescreen( menuDef_t *menu )
 		added[i]->cvar = String_Alloc( cvars[i] );
 		added[i]->text = String_Alloc( labels[i] );
 		added[i]->textRect.w = added[i]->textRect.h = 0;		// measured again
-		if ( i > 1 )
+		if ( i > 2 )
 			continue;		// Yes or No
 		multi = UI_Alloc( sizeof( multiDef_t ) );
 		if ( !multi )
 			return;
 		memset( multi, 0, sizeof( *multi ) );
-		multi->count = ARRAY_LEN( positions );
+		multi->count = i == 2 ? ARRAY_LEN( icons ) : ARRAY_LEN( positions );
 		for ( j = 0; j < multi->count; j++ ) {
-			multi->cvarList[j] = String_Alloc( positions[j] );
-			multi->cvarValue[j] = j;
+			multi->cvarList[j] = String_Alloc( i == 2 ? icons[j] : positions[j] );
+			multi->cvarValue[j] = i == 2 ? ( j + 1 ) % 4 : j;
 		}
 		added[i]->type = ITEM_TYPE_MULTI;
 		added[i]->typeData = multi;

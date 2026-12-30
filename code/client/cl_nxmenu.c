@@ -142,6 +142,8 @@ static const row_t pageScreen[] = {
 	{ ROW_CHOICE, "chat", "con_chatPosition", 0, 2, 1, 1, ROW_NOTURT | ROW_NOTCPMA, "top\0bottom\0hidden\0" },
 	{ ROW_CHOICE, "kill feed", "con_killPosition", 0, 2, 1, 1, ROW_NOTURT | ROW_NOTCPMA, "top\0bottom\0hidden\0" },
 	SLIDER( "chat scale %",		"con_scale",		100, 400, 25, 100, ROW_NOTCPMA ),
+	{ ROW_CHOICE, "controller icons", "cl_controllerIcons", 0, 3, 1, 1, 0, "off\0all\0scoreboard only\0nametag only\0" },
+	TOGGLE( "send my icon",		"cl_controllerTag" ),
 	TOGGLE( "widescreen hud",	"cl_widescreenHud" ),
 	TOGGLE( "wider view",		"cl_widescreenFov" ),
 	{ ROW_CHOICE, "frame pacing", "cl_framePacing", 0, 2, 1, 1, 0, "off\0split-screen\0always\0" },

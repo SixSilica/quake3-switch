@@ -3307,6 +3307,11 @@ void Com_Frame( void ) {
 				minMsec = 1000 / com_maxfps->integer;
 			else
 				minMsec = 1;
+#ifdef __SWITCH__	// background
+			// nothing is shown, so nothing waits for the screen
+			if(CL_Away() && minMsec < 16)
+				minMsec = 16;
+#endif
 			
 			timeVal = com_frameTime - lastTime;
 			bias += timeVal - minMsec;

@@ -458,6 +458,7 @@ extern	cvar_t	*cl_voipGainDuringCapture;
 extern	cvar_t	*cl_voipCaptureMult;
 extern	cvar_t	*cl_voipShowMeter;
 extern	cvar_t	*cl_voip;
+extern	cvar_t	*cl_voipVolume;
 
 // 20ms at 48k
 #define VOIP_MAX_FRAME_SAMPLES		( 20 * 48 )
@@ -583,6 +584,7 @@ void		CL_Local_SwapBinds( int player );
 qboolean	CL_Local_Allowed( const char *command );
 void		CL_Local_BeginMenu( void );
 void		CL_Local_EndMenu( void );
+const char	*CL_Local_Userinfo( void );
 int			Key_SwapCatcher( int catcher );
 void		Key_SwapBindings( char **bindings );
 intptr_t	CL_UISystemCalls( intptr_t *args );
@@ -687,6 +689,28 @@ qboolean	CL_NxMenu_WaitingForKey( void );	// this one or the game's own
 qboolean	CL_NxMenu_Stretched( void );
 void		CL_NxMenu_f( void );
 qboolean	CL_NxMenu_PlaceCursor( float x, float y );
+
+//
+// cl_nxicons.c
+//
+void		CL_Icons_AddTag( char *info );		// to what is sent to the server
+void		CL_Icons_Init( void );
+void		CL_Icons_Reset( void );
+void		CL_Icons_Frame( void );
+void		CL_Icons_BeginFrame( void );
+void		CL_Icons_Command( const char *command );
+void		CL_Icons_GameState( gameState_t *gs );
+int			CL_Icons_Skip( const char *s );
+const char	*CL_Icons_Print( const char *text );
+qboolean	CL_Icons_Letter( float x, float y, float w, float h, int ch );
+void		CL_Icons_DrawFor( int client, float x, float y, float size );
+void		CL_Icons_NoteColor( const float *color );
+void		CL_Icons_PicDone( void );
+void		CL_Icons_NoteShader( const char *name, qhandle_t shader );
+qboolean	CL_Icons_Pic( float gameWidth, float *x, float *y, float *w, float *h,
+				float *s1, float *t1, float *s2, float *t2, qhandle_t *shader );
+void		CL_Icons_Scene( float gameWidth, refdef_t *fd );
+void		CL_Icons_Font( fontInfo_t *font );
 
 //
 // cl_nxmasters.c
@@ -810,6 +834,50 @@ extern int cl_connectedToCheatServer;
 
 #ifdef USE_VOIP
 void CL_Voip_f( void );
+void CL_VoipScale( short *samples, int count, float volume );
+#ifdef __SWITCH__	// voice chat
+// snd_main.c
+qboolean S_EntityInEarshot( int client );	// whether a voice from where they are can be heard
+
+// snd_capture_nx.c: the microphone. The last one opened, for the microphone test:
+typedef struct {
+	char		devices[256];	// all there are
+	int			rate, channels;
+	float		openTime;		// ms
+	int			peak[2];		// the loudest on each channel, 0 to 32768
+	int			restarts;
+	const char	*failed;		// the step that didn't work, or NULL
+	unsigned	error;			// and what the system said
+} nxCaptureInfo_t;
+
+void NX_StartCapture( void );
+int NX_AvailableCaptureSamples( void );
+void NX_Capture( int samples, byte *data );
+void NX_StopCapture( void );
+const nxCaptureInfo_t *NX_CaptureInfo( void );
+
+// cl_nxvoip.c
+void CL_Voip_Init( void );
+void CL_Voip_Shutdown( void );
+void CL_Voip_Frame( void );
+void CL_Voip_MakePictures( void );
+void CL_Voip_Heard( int client, qboolean nearby );
+void CL_Voip_DrawTalkers( void );
+#endif
+#endif
+
+#ifdef __SWITCH__	// background
+// cl_nxaway.c
+void CL_Away_Init( void );
+void CL_Away_Shutdown( qboolean quit );
+away_t CL_AwayFrame( void );
+qboolean CL_Keyboard_Collect( void );
+
+// sdl_input_nx.c
+qboolean IN_SwitchKeyboard( char *text, int size, int maxChars, qboolean numbers, qboolean enter );
+void IN_KeyboardOpening( void );
+void IN_KeyboardClosed( void );
+void IN_CloseKeyboard( void );
 #endif
 
 // wii-style aiming: the crosshair follows the pointer and shots go there,

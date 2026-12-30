@@ -147,6 +147,9 @@ static void QDECL R_Printf( int level, const char *fmt, ... ) {
 	real.Printf( level, "%s", text );
 }
 
+// this frame isn't drawn: the game only goes through the motions
+static qboolean	hidden;
+
 void R_HookImports( void ) {
 	real = ri;
 	ri.Error = R_Error;
@@ -278,7 +281,7 @@ static qboolean R_FramesTooSlow( void ) {
 
 // whether the frame that is ready can be drawn by the thread
 static qboolean R_UseRenderThread( void ) {
-	if ( !r_smp->integer || smp.broken || r_skipBackEnd->integer ) {
+	if ( !r_smp->integer || smp.broken || r_skipBackEnd->integer || hidden ) {
 		return qfalse;
 	}
 	// it is for frames with a lot in them, unless it's asked for
@@ -322,7 +325,7 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters ) {
 	}
 
 	// actually start the commands going
-	if ( !r_skipBackEnd->integer ) {
+	if ( !r_skipBackEnd->integer && !hidden ) {
 		// let it start on the new batch
 		RB_ExecuteRenderCommands( cmdList->cmds );
 	}
@@ -535,6 +538,10 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 	tr.frameCount++;
 	tr.frameSceneNum = 0;
+	if ( hidden != ri.CL_Hidden() ) {
+		R_IssuePendingRenderCommands();
+		hidden = !hidden;
+	}
 
 	//
 	// do overdraw measurement

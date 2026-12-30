@@ -46,6 +46,7 @@ cvar_t	*cl_voipCaptureMult;
 cvar_t	*cl_voipShowMeter;
 cvar_t	*cl_voipProtocol;
 cvar_t	*cl_voip;
+cvar_t	*cl_voipVolume;
 #endif
 
 #ifdef USE_RENDERER_DLOPEN
@@ -307,6 +308,23 @@ void CL_Voip_f( void )
 }
 
 
+/*
+===============
+CL_VoipScale
+
+Makes a voice louder or quieter. Too loud is cut off, and doesn't wrap around
+===============
+*/
+void CL_VoipScale( short *samples, int count, float volume )
+{
+	int i;
+
+	if ( volume == 1.0f )
+		return;
+	for ( i = 0; i < count; i++ )
+		samples[i] = (short) Com_Clamp( -32768.0f, 32767.0f, samples[i] * volume );
+}
+
 static
 void CL_VoipNewGeneration(void)
 {
@@ -432,12 +450,12 @@ void CL_CaptureVoip(void)
 	//  you don't, you don't need VoIP.  :)
 	if (cl_voip->modified || cl_rate->modified) {
 		if ((cl_voip->integer) && (cl_rate->integer < 25000)) {
-			Com_Printf(S_COLOR_YELLOW "Your network rate is too slow for VoIP.\n");
+			Com_Printf(S_COLOR_YELLOW "Your network rate is too slow for voice chat.\n");
 			Com_Printf("Set 'Data Rate' to 'LAN/Cable/xDSL' in 'Setup/System/Network'.\n");
-			Com_Printf("Until then, VoIP is disabled.\n");
-			Cvar_Set("cl_voip", "0");
+			Com_Printf("Until then, voice chat is off.\n");
 		}
-		Cvar_Set("cl_voipProtocol", cl_voip->integer ? "opus" : "");
+		// (cl_voip is left as it is, to have it back with a faster rate)
+		Cvar_Set("cl_voipProtocol", cl_voip->integer && cl_rate->integer >= 25000 ? "opus" : "");
 		cl_voip->modified = qfalse;
 		cl_rate->modified = qfalse;
 	}
@@ -464,7 +482,7 @@ void CL_CaptureVoip(void)
 			dontCapture = qtrue;  // server doesn't support VoIP.
 		else if (clc.demoplaying)
 			dontCapture = qtrue;  // playing back a demo.
-		else if ( cl_voip->integer == 0 )
+		else if ( cl_voip->integer == 0 || !cl_voipProtocol->string[0] )
 			dontCapture = qtrue;  // client has VoIP support disabled.
 		else if ( audioMult == 0.0f )
 			dontCapture = qtrue;  // basically silenced incoming audio.
@@ -525,8 +543,8 @@ void CL_CaptureVoip(void)
 				const float flsamp = (float) sampbuffer[i];
 				const float s = fabs(flsamp);
 				voipPower += s * s;
-				sampbuffer[i] = (int16_t) ((flsamp) * audioMult);
 			}
+			CL_VoipScale(sampbuffer, samples, audioMult);
 
 			// encode raw audio samples into Opus data...
 			bytes = opus_encode(clc.opusEncoder, sampbuffer, samples,
@@ -2430,7 +2448,11 @@ void CL_CheckForResend( void ) {
 		port += CL_Local_Current() - 1;	// the server tells players apart by it
 #endif
 
+#ifdef __SWITCH__	// split screen
+		Q_strncpyz( info, CL_Local_Userinfo(), sizeof( info ) );
+#else
 		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
+#endif
 		
 #ifdef LEGACY_PROTOCOL
 		if(com_legacyprotocol->integer == com_protocol->integer)
@@ -3032,7 +3054,11 @@ void CL_CheckUserinfo( void ) {
 	if(cvar_modifiedFlags & CVAR_USERINFO)
 	{
 		cvar_modifiedFlags &= ~CVAR_USERINFO;
+#ifdef __SWITCH__	// split screen
+		CL_AddReliableCommand(va("userinfo \"%s\"", CL_Local_Userinfo() ), qfalse);
+#else
 		CL_AddReliableCommand(va("userinfo \"%s\"", Cvar_InfoString( CVAR_USERINFO ) ), qfalse);
+#endif
 	}
 }
 
@@ -3049,6 +3075,7 @@ void CL_Frame ( int msec ) {
 	}
 
 	CL_Maps_Frame();
+	CL_Icons_Frame();
 #ifdef __SWITCH__	// background lookups
 	CL_Masters_Frame();
 #endif
@@ -3184,6 +3211,9 @@ void CL_Frame ( int msec ) {
 	S_Update();
 
 #ifdef USE_VOIP
+#ifdef __SWITCH__	// voice chat
+	CL_Voip_Frame();
+#endif
 	CL_CaptureVoip();
 #endif
 
@@ -3268,7 +3298,11 @@ void CL_InitRenderer( void ) {
 #ifdef __SWITCH__	// split screen
 	CL_Cursor_Reset();
 #endif
+	CL_Icons_Reset();
 	SCR_MakeCircles();
+#if defined( USE_VOIP ) && defined( __SWITCH__ )	// voice chat
+	CL_Voip_MakePictures();
+#endif
 }
 
 /*
@@ -3347,11 +3381,20 @@ static qboolean CL_FramesPaced( void ) {
 #endif
 }
 
+// Whether nobody can see what is drawn
+static qboolean CL_Hidden( void ) {
+#ifdef __SWITCH__	// background
+	return CL_Away() != AWAY_NOT;
+#else
+	return qfalse;
+#endif
+}
+
 #ifdef __SWITCH__	// split screen
 void CL_PaceFrame( void ) {
 	int		start;
 
-	if ( com_cl_running && com_cl_running->integer && CL_FramesPaced() ) {
+	if ( com_cl_running && com_cl_running->integer && CL_FramesPaced() && !CL_Away() ) {
 		start = Sys_Milliseconds();
 		Sys_WaitForScreen();
 		cls.pacedTime = Sys_Milliseconds() - start;
@@ -3455,6 +3498,7 @@ void CL_InitRef( void ) {
 	ri.Sys_GLimpInit = Sys_GLimpInit;
 	ri.Sys_LowPhysicalMemory = Sys_LowPhysicalMemory;
 	ri.CL_FramesPaced = CL_FramesPaced;
+	ri.CL_Hidden = CL_Hidden;
 
 	ret = GetRefAPI( REF_API_VERSION, &ri );
 
@@ -3859,6 +3903,11 @@ void CL_Init( void ) {
 	cl_voipUseVAD = Cvar_Get ("cl_voipUseVAD", "0", CVAR_ARCHIVE);
 	cl_voipVADThreshold = Cvar_Get ("cl_voipVADThreshold", "0.25", CVAR_ARCHIVE);
 	cl_voipShowMeter = Cvar_Get ("cl_voipShowMeter", "1", CVAR_ARCHIVE);
+	cl_voipVolume = Cvar_Get ("cl_voipVolume", "1", CVAR_ARCHIVE);
+	Cvar_CheckRange( cl_voipVolume, 0, 4, qfalse );
+#ifdef __SWITCH__	// voice chat
+	CL_Voip_Init();
+#endif
 
 	cl_voip = Cvar_Get ("cl_voip", "1", CVAR_ARCHIVE);
 	Cvar_CheckRange( cl_voip, 0, 1, qtrue );
@@ -3898,8 +3947,12 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("fs_referencedList", CL_ReferencedPK3List_f );
 	Cmd_AddCommand ("model", CL_SetModel_f );
 	CL_Maps_Init();
+	CL_Icons_Init();
 #ifdef __SWITCH__	// background lookups
 	CL_Masters_Init();
+#endif
+#ifdef __SWITCH__	// background
+	CL_Away_Init();
 #endif
 #ifdef __SWITCH__	// split screen
 	CL_Split_Init();
@@ -3982,8 +4035,14 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 	Cmd_RemoveCommand ("fs_referencedList");
 	Cmd_RemoveCommand ("model");
 	CL_Maps_Shutdown();
+#if defined( USE_VOIP ) && defined( __SWITCH__ )	// voice chat
+	CL_Voip_Shutdown();
+#endif
 #ifdef __SWITCH__	// background lookups
 	CL_Masters_Shutdown( quit );
+#endif
+#ifdef __SWITCH__	// background
+	CL_Away_Shutdown( quit );
 #endif
 #ifdef __SWITCH__	// split screen
 	Cmd_RemoveCommand ("splitprofile");

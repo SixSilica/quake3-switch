@@ -369,6 +369,25 @@ static qboolean CL_Local_Campaign( void ) {
 		&& Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" ) && !CL_IsCPMA();
 }
 
+/*
+===============
+CL_Local_Userinfo
+
+What the server is told about the player whose turn it is. Only player 1 has
+voice chat, or it would send every voice once for each of them.
+===============
+*/
+const char *CL_Local_Userinfo( void ) {
+	static char	info[MAX_INFO_STRING];
+
+	Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
+	if ( current > 1 ) {
+		Info_RemoveKey( info, "cl_voipProtocol" );
+	}
+	CL_Icons_AddTag( info );
+	return info;
+}
+
 static void CL_Local_Join( int player ) {
 	localPlayer_t	*p = &players[player];
 
@@ -420,7 +439,7 @@ static void CL_Local_Join( int player ) {
 	clc.lastPacketTime = cls.realtime;
 	cl.cgameSensitivity = 1.0f;
 	CL_CheckForResend();
-	Q_strncpyz( p->userinfo, Cvar_InfoString( CVAR_USERINFO ), sizeof( p->userinfo ) );
+	Q_strncpyz( p->userinfo, CL_Local_Userinfo(), sizeof( p->userinfo ) );
 
 	CL_Local_Select( 1 );
 }
@@ -667,7 +686,7 @@ void CL_Local_Frame( void ) {
 
 			p->userinfoTime = cls.realtime;
 			CL_Local_Select( i );
-			info = Cvar_InfoString( CVAR_USERINFO );
+			info = CL_Local_Userinfo();
 			if ( strcmp( info, p->userinfo ) ) {
 				Q_strncpyz( p->userinfo, info, sizeof( p->userinfo ) );
 				CL_AddReliableCommand( va( "userinfo \"%s\"", p->userinfo ), qfalse );
@@ -1345,7 +1364,8 @@ static void CL_Local_DrawScores( void ) {
 		Q_strncpyz( name, Info_ValueForKey( info, "n" ), sizeof( name ) );
 		Q_CleanStr( name );
 		SCR_DrawToastString( va( "%3i", scores.rows[i].score ), x, y, h * 0.8f, h * 0.8f, colorWhite );
-		SCR_DrawToastString( name, x + h * 3.2f, y, h * 0.8f, h * 0.8f,
+		CL_Icons_DrawFor( scores.rows[i].client, x + h * 2.7f, y, h * 0.8f );
+		SCR_DrawToastString( name, x + h * 3.6f, y, h * 0.8f, h * 0.8f,
 			teams && team == 1 ? g_color_table[ColorIndex( COLOR_RED )]
 			: teams && team == 2 ? g_color_table[ColorIndex( COLOR_BLUE )] : colorWhite );
 	}

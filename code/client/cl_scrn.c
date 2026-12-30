@@ -143,6 +143,10 @@ static void SCR_DrawChar( int x, int y, float size, int ch ) {
 	ah = size * scr_charStretch;
 	SCR_AdjustFrom640( &ax, &ay, &aw, &ah );
 
+	if ( CL_Icons_Letter( ax, ay, aw, ah, ch ) ) {
+		return;
+	}
+
 	row = ch>>4;
 	col = ch&15;
 
@@ -172,6 +176,10 @@ void SCR_DrawSmallChar( int x, int y, int ch ) {
 	}
 
 	if ( y < -Con_CharHeight() ) {
+		return;
+	}
+
+	if ( CL_Icons_Letter( x, y, Con_CharWidth(), Con_CharHeight(), ch ) ) {
 		return;
 	}
 
@@ -1158,6 +1166,9 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			}
 			SCR_DrawDemoRecording();
 #ifdef USE_VOIP
+#ifdef __SWITCH__	// voice chat
+			CL_Voip_DrawTalkers();
+#endif
 			SCR_DrawVoipMeter();
 #endif
 			SCR_DrawToast( 0, 0, 0, cls.glconfig.vidWidth, cls.glconfig.vidHeight );

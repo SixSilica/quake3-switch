@@ -190,6 +190,9 @@ typedef struct {
 
 	// whether frames start with the screen (cl_framePacing)
 	qboolean (*CL_FramesPaced)( void );
+
+	// whether something else has the screen, so nothing needs to be drawn
+	qboolean (*CL_Hidden)( void );
 } refimport_t;
 
 

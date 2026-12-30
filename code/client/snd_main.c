@@ -497,6 +497,30 @@ void S_Respatialize( int entityNum, const vec3_t origin,
 	}
 }
 
+#if defined( USE_VOIP ) && defined( __SWITCH__ )	// voice chat
+#define EARSHOT		1200	// a little less than where sounds fade out completely
+
+static vec3_t clientOrigins[MAX_CLIENTS];
+
+/*
+=================
+S_EntityInEarshot
+=================
+*/
+qboolean S_EntityInEarshot( int client )
+{
+	int i;
+
+	for( i = 0; i < 4; i++ )
+	{
+		if( ( !i || ( earMask & ( 1 << ( i - 1 ) ) ) )
+			&& DistanceSquared( clientOrigins[client], ears[i].origin ) < EARSHOT * EARSHOT )
+			return qtrue;
+	}
+	return qfalse;
+}
+#endif
+
 /*
 =================
 S_UpdateEntityPosition
@@ -504,6 +528,10 @@ S_UpdateEntityPosition
 */
 void S_UpdateEntityPosition( int entityNum, const vec3_t origin )
 {
+#if defined( USE_VOIP ) && defined( __SWITCH__ )	// voice chat
+	if( entityNum >= 0 && entityNum < MAX_CLIENTS )
+		VectorCopy( origin, clientOrigins[entityNum] );
+#endif
 	if( si.UpdateEntityPosition ) {
 		si.UpdateEntityPosition( entityNum, origin );
 	}
@@ -516,6 +544,17 @@ S_Update
 */
 void S_Update( void )
 {
+#ifdef __SWITCH__	// background
+	if( CL_Away() == AWAY_HOME )
+	{
+		if( !s_muted->integer )
+		{
+			s_muted->integer = qtrue;
+			s_muted->modified = qtrue;
+		}
+	}
+	else
+#endif
 	if(s_muted->integer)
 	{
 		if(!(s_muteWhenMinimized->integer && com_minimized->integer) &&
@@ -624,9 +663,14 @@ S_StartCapture
 */
 void S_StartCapture( void )
 {
+#ifdef __SWITCH__	// voice chat
+	// neither sound system can record there
+	NX_StartCapture( );
+#else
 	if( si.StartCapture ) {
 		si.StartCapture( );
 	}
+#endif
 }
 
 /*
@@ -636,10 +680,14 @@ S_AvailableCaptureSamples
 */
 int S_AvailableCaptureSamples( void )
 {
+#ifdef __SWITCH__	// voice chat
+	return NX_AvailableCaptureSamples( );
+#else
 	if( si.AvailableCaptureSamples ) {
 		return si.AvailableCaptureSamples( );
 	}
 	return 0;
+#endif
 }
 
 /*
@@ -649,9 +697,13 @@ S_Capture
 */
 void S_Capture( int samples, byte *data )
 {
+#ifdef __SWITCH__	// voice chat
+	NX_Capture( samples, data );
+#else
 	if( si.Capture ) {
 		si.Capture( samples, data );
 	}
+#endif
 }
 
 /*
@@ -661,9 +713,13 @@ S_StopCapture
 */
 void S_StopCapture( void )
 {
+#ifdef __SWITCH__	// voice chat
+	NX_StopCapture( );
+#else
 	if( si.StopCapture ) {
 		si.StopCapture( );
 	}
+#endif
 }
 
 /*

@@ -2285,7 +2285,9 @@ static ALCcontext *alContext;
 
 #ifdef USE_VOIP
 static ALCdevice *alCaptureDevice;
+#ifndef __SWITCH__
 static cvar_t *s_alCapture;
+#endif
 #endif
 
 #if defined(_WIN64)
@@ -2728,6 +2730,7 @@ qboolean S_AL_Init( soundInterface_t *si )
 	qalSpeedOfSound( s_alDopplerSpeed->value );
 
 #ifdef USE_VOIP
+#ifndef __SWITCH__	// voice chat uses snd_capture_nx.c there
 	// !!! FIXME: some of these alcCaptureOpenDevice() values should be cvars.
 	// !!! FIXME: add support for capture device enumeration.
 	// !!! FIXME: add some better error reporting.
@@ -2794,6 +2797,7 @@ qboolean S_AL_Init( soundInterface_t *si )
 				    (alCaptureDevice == NULL) ? "failed to open" : "opened");
 		}
 	}
+#endif
 #endif
 
 	si->Shutdown = S_AL_Shutdown;

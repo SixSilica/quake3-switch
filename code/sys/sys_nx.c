@@ -687,6 +687,62 @@ void Sys_WaitForScreen( void )
 
 /*
 ==============
+Sys_InBackground
+
+Whether the HOME menu or the keyboard is in front, while the game runs behind it.
+Otherwise the system stops the game then, and there is nothing to ask
+==============
+*/
+static qboolean keepRunning = qfalse;
+
+away_t Sys_InBackground( void )
+{
+	const AppletFocusState focus = appletGetFocusState( );
+
+	if ( !keepRunning || focus == AppletFocusState_InFocus ) {
+		return AWAY_NOT;
+	}
+	return focus == AppletFocusState_Background ? AWAY_HOME : AWAY_KEYBOARD;
+}
+
+/*
+==============
+Sys_StopInBackground
+
+Before every frame: tells the system whether to stop the game behind the HOME menu.
+qtrue if there is no frame to be had now
+==============
+*/
+qboolean Sys_StopInBackground( void )
+{
+	static Result failed = 0;
+	const qboolean wanted = CL_KeepRunning( );
+
+	// (behind something, the system wouldn't say when that is over)
+	if ( Sys_InBackground( ) == AWAY_NOT ) {
+		if ( wanted != keepRunning && R_SUCCEEDED( failed ) ) {
+			failed = appletSetFocusHandlingMode( wanted ? AppletFocusHandlingMode_NoSuspend
+				: AppletFocusHandlingMode_SuspendHomeSleep );
+			if ( R_SUCCEEDED( failed ) ) {
+				keepRunning = wanted;
+			} else {
+				// opened from the album, for one
+				Com_DPrintf( "Can't run behind the HOME menu (0x%x)\n", failed );
+			}
+		}
+		return qfalse;
+	}
+
+	// the others have left: wait for the player, as when it is stopped
+	if ( !wanted && Sys_InBackground( ) == AWAY_HOME ) {
+		svcSleepThread( 50000000 );
+		return qtrue;
+	}
+	return qfalse;
+}
+
+/*
+==============
 Sys_PlatformInit
 
 Unix specific initialisation

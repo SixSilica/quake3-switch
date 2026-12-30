@@ -1291,3 +1291,30 @@ int SV_SendQueuedPackets()
 
 	return timeVal;
 }
+
+#ifdef __SWITCH__	// background
+/*
+====================
+SV_HasRemotePlayers
+
+Whether anyone is here from another console or computer, or on their way in
+====================
+*/
+qboolean SV_HasRemotePlayers( void )
+{
+	int			i;
+	netadrtype_t	type;
+
+	if( !com_sv_running->integer || !svs.clients )
+		return qfalse;
+
+	for( i = 0; i < sv_maxclients->integer; i++ )
+	{
+		type = svs.clients[i].netchan.remoteAddress.type;
+		if( svs.clients[i].state >= CS_CONNECTED && type != NA_BOT && type != NA_LOOPBACK )
+			return qtrue;
+	}
+
+	return qfalse;
+}
+#endif

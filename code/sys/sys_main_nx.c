@@ -745,6 +745,8 @@ int main( int argc, char **argv )
 
 	while( appletMainLoop() )
 	{
+		if( Sys_StopInBackground( ) )
+			continue;
 		Com_Frame( );
 	}
 

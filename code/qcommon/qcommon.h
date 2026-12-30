@@ -1079,6 +1079,9 @@ void SV_Init( void );
 #ifdef __SWITCH__	// split screen
 qboolean SV_MakeRoomForLocal( void );
 #endif
+#ifdef __SWITCH__	// background
+qboolean SV_HasRemotePlayers( void );
+#endif
 void SV_Shutdown( char *finalmsg );
 void SV_Frame( int msec );
 void SV_PacketEvent( netadr_t from, msg_t *msg );
@@ -1179,6 +1182,18 @@ void	Sys_Sleep(int msec);
 
 qboolean Sys_LowPhysicalMemory( void );
 void	Sys_WaitForScreen( void );
+
+#ifdef __SWITCH__	// background
+typedef enum {
+	AWAY_NOT,
+	AWAY_KEYBOARD,		// the Switch's keyboard is up
+	AWAY_HOME			// its HOME menu is
+} away_t;
+
+away_t	Sys_InBackground( void );
+qboolean CL_KeepRunning( void );	// cl_nxaway.c
+away_t	CL_Away( void );
+#endif
 
 void Sys_SetEnv(const char *name, const char *value);
 

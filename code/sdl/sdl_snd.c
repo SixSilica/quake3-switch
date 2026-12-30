@@ -47,7 +47,8 @@ static int dmasize = 0;
 
 static SDL_AudioDeviceID sdlPlaybackDevice;
 
-#if defined USE_VOIP && SDL_VERSION_ATLEAST( 2, 0, 5 )
+// (the Switch has snd_capture_nx.c)
+#if defined USE_VOIP && SDL_VERSION_ATLEAST( 2, 0, 5 ) && !defined __SWITCH__
 #define USE_SDL_AUDIO_CAPTURE
 
 static SDL_AudioDeviceID sdlCaptureDevice;

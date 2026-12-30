@@ -42,6 +42,7 @@ CL_GetGameState
 */
 void CL_GetGameState( gameState_t *gs ) {
 	*gs = cl.gameState;
+	CL_Icons_GameState( gs );
 }
 
 /*
@@ -337,6 +338,7 @@ static qboolean CL_IsChat( const char *print ) {
 		name = Info_ValueForKey( s, "n" );
 		len = strlen( name );
 		s = print + ( print[0] == '(' || print[0] == '[' );
+		s += CL_Icons_Skip( s );
 		if ( !len || strncmp( s, name, len ) ) {
 			continue;
 		}
@@ -694,6 +696,7 @@ static qhandle_t CL_NoteShader( const char *name, qhandle_t handle ) {
 	int		i;
 
 	COM_StripExtension( name, stripped, sizeof( stripped ) );
+	CL_Icons_NoteShader( stripped, handle );
 	if ( !Q_stricmp( stripped, "gfx/2d/backtile" ) ) {
 		backTileShader = handle;
 	} else if ( !Q_stricmp( stripped, "white" ) ) {
@@ -1059,9 +1062,15 @@ static void CL_WidePic( float x, float y, float w, float h,
 		float s1, float t1, float s2, float t2, qhandle_t shader ) {
 	const float	full = cls.glconfig.vidWidth;
 	const float	from = CL_GameWidth();
-	const float	left = x, right = x + w;
+	float		left, right;
 	qboolean	fill;
 	float		cut;
+
+	if ( !CL_Icons_Pic( from, &x, &y, &w, &h, &s1, &t1, &s2, &t2, &shader ) ) {
+		return;
+	}
+	left = x;
+	right = x + w;
 
 	// a picture of the level or a plain bar still goes right across, but not the
 	// frame of a status bar, which has to fit what is in it
@@ -1082,6 +1091,7 @@ static void CL_WidePic( float x, float y, float w, float h,
 			w -= cut;
 		}
 		if ( w <= 0.0f ) {
+			CL_Icons_PicDone();
 			return;
 		}
 	}
@@ -1102,6 +1112,7 @@ static void CL_WidePic( float x, float y, float w, float h,
 #endif
 	CL_NoteIconDraw( x, y, w, h, shader );
 	re.DrawStretchPic( x, y, w, h, s1, t1, s2, t2, shader );
+	CL_Icons_PicDone();
 }
 
 static float CL_ScaleFov( float fov, float scale ) {
@@ -1209,7 +1220,11 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	switch( args[0] ) {
 	case CG_PRINT:
 		Con_SetChat( CL_IsChat( VMA(1) ) );
-		Com_Printf( "%s", (const char*)VMA(1) );
+		{
+			const char *text = CL_Icons_Print( VMA(1) );
+
+			Com_Printf( "%s", text ? text : (const char*)VMA(1) );
+		}
 		Con_SetChat( qfalse );
 		return 0;
 	case CG_ERROR:
@@ -1355,6 +1370,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return CL_NoteShader( VMA(1), re.RegisterShaderNoMip( VMA(1) ) );
 	case CG_R_REGISTERFONT:
 		re.RegisterFont( VMA(1), args[2], VMA(3));
+		CL_Icons_Font( VMA(3) );
 		return 0;
 	case CG_R_CLEARSCENE:
 		numPointerHeld = 0;
@@ -1383,6 +1399,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 			// into this player's part of the screen
 			refdef_t fd = *(refdef_t *)VMA(1);
 
+			CL_Icons_Scene( CL_GameWidth(), &fd );
 			CL_WideRefdef( &fd );
 			CL_Local_Refdef( &fd );
 			CL_PointerRenderScene( &fd );
@@ -1391,6 +1408,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		{
 			refdef_t fd = *(refdef_t *)VMA(1);
 
+			CL_Icons_Scene( CL_GameWidth(), &fd );
 			CL_WideRefdef( &fd );
 			CL_PointerRenderScene( &fd );
 		}
@@ -1398,6 +1416,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return 0;
 	case CG_R_SETCOLOR:
 		re.SetColor( VMA(1) );
+		CL_Icons_NoteColor( VMA(1) );
 		return 0;
 	case CG_R_DRAWSTRETCHPIC:
 		CL_WidePic( VMF(1), VMF(2), VMF(3), VMF(4), VMF(5), VMF(6), VMF(7), VMF(8), args[9] );
@@ -1618,6 +1637,7 @@ qboolean CL_GameCommand( void ) {
 		return qfalse;
 	}
 
+	CL_Icons_Command( Cmd_Argv( 0 ) );
 	return VM_Call( cgvm, CG_CONSOLE_COMMAND );
 }
 
@@ -1629,6 +1649,7 @@ CL_CGameRendering
 =====================
 */
 void CL_CGameRendering( stereoFrame_t stereo ) {
+	CL_Icons_BeginFrame();
 	VM_Call( cgvm, CG_DRAW_ACTIVE_FRAME, cl.serverTime, stereo, clc.demoplaying );
 	VM_Debug( 0 );
 }

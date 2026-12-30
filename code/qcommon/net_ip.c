@@ -614,6 +614,49 @@ Receive one packet
 #ifdef __SWITCH__	// poll sockets
 // NET_Sleep has seen which are ready
 #define FD_READY( sock, fdr )	( ( fdr ) == NULL || FD_ISSET( sock, fdr ) )
+
+/*
+Sleep mode takes the network away, and from then on the socket only gives errors, also
+once Wi-Fi is back. So it's closed, and opened again when the console has an address
+*/
+#define LOST_CHECK		1000	// ms between looks for an address
+#define LOST_MAX_WAIT	30000	// when a new socket keeps failing too
+#define LOST_STEADY		3000	// ms without an error, and it's over
+
+static struct {
+	qboolean	active;
+	int			nextTry;
+	int			wait;
+	int			openTime;
+	int			errors;			// in a row
+} lost;
+
+static void NET_Lost( const char *error ) {
+	if( !lost.active ) {
+		Com_Printf( "Network lost: %s. Opening it again when it's back\n", error );
+		memset( &lost, 0, sizeof( lost ) );
+		lost.active = qtrue;
+		lost.nextTry = Sys_Milliseconds();
+	} else {
+		// the new one failed as well
+		lost.wait = Com_Clamp( LOST_CHECK, LOST_MAX_WAIT, lost.wait * 2 );
+		lost.nextTry = Sys_Milliseconds() + lost.wait;
+	}
+	lost.errors = 0;
+	if( ip_socket != INVALID_SOCKET ) {
+		closesocket( ip_socket );
+		ip_socket = INVALID_SOCKET;
+	}
+}
+
+// a single error can be about one packet. qtrue if it's dealt with
+static qboolean NET_SocketFailed( int err ) {
+	if( err != ENETDOWN && err != ENXIO && err != EBADF && err != ENOTSOCK && ++lost.errors < 10 ) {
+		return lost.active;
+	}
+	NET_Lost( strerror( err ) );
+	return qtrue;
+}
 #else
 #define FD_READY( sock, fdr )	FD_ISSET( sock, fdr )
 #endif
@@ -634,11 +677,21 @@ qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
 		{
 			err = socketError;
 
+#ifdef __SWITCH__	// poll sockets
+			if( err == EAGAIN )
+				lost.errors = 0;
+			else if( err != ECONNRESET && NET_SocketFailed( err ) )
+				return qfalse;
+			errno = err;
+#endif
 			if( err != EAGAIN && err != ECONNRESET )
 				Com_Printf( "NET_GetPacket: %s\n", NET_ErrorString() );
 		}
 		else
 		{
+#ifdef __SWITCH__	// poll sockets
+			lost.errors = 0;
+#endif
 
 			memset( ((struct sockaddr_in *)&from)->sin_zero, 0, 8 );
 		
@@ -789,6 +842,23 @@ void Sys_SendPacket( int length, const void *data, netadr_t to ) {
 			return;
 		}
 
+#ifdef __SWITCH__	// poll sockets
+		// a match sends many a second, and there may be no way to the others for a while
+		{
+			static int	lastWarning;
+			const int	now = Sys_Milliseconds();
+
+			if( err == ENETDOWN || err == ENXIO || err == EBADF || err == ENOTSOCK ) {
+				NET_Lost( strerror( err ) );
+				return;
+			}
+			if( lost.active || ( lastWarning && now - lastWarning < 5000 ) ) {
+				return;
+			}
+			lastWarning = now ? now : 1;
+			errno = err;
+		}
+#endif
 		Com_Printf( "Sys_SendPacket: %s\n", NET_ErrorString() );
 	}
 }
@@ -1769,6 +1839,7 @@ static void NET_Reopen( void )
 		ip_socket = INVALID_SOCKET;
 	}
 	NET_OpenIP();
+	lost.openTime = Sys_Milliseconds();
 }
 
 // opens it if it isn't
@@ -1787,12 +1858,45 @@ const char *NET_SocketText( void )
 	return va("open, number %i, port %i", ip_socket, net_port->integer);
 }
 
+static void NET_CheckLost( void )
+{
+	const int	now = Sys_Milliseconds();
+	unsigned int	address;
+
+	if(!lost.active)
+		return;
+
+	if(ip_socket != INVALID_SOCKET)
+	{
+		if(now - lost.openTime > LOST_STEADY)
+		{
+			lost.active = qfalse;
+			Com_Printf("The network is back\n");
+		}
+		return;
+	}
+
+	if(now - lost.nextTry < 0)
+		return;
+	lost.nextTry = now + LOST_CHECK;
+
+	address = Sys_LocalAddress();
+	if(!networkingEnabled || !address || (ntohl(address) >> 24) == 127)
+		return;
+
+	NET_Reopen();
+	if(ip_socket == INVALID_SOCKET)
+		NET_Lost("");
+}
+
 void NET_Sleep(int msec)
 {
 	struct pollfd	fd;
 
 	if(msec < 0)
 		msec = 0;
+
+	NET_CheckLost();
 
 	if(ip_socket == INVALID_SOCKET)
 	{
@@ -1807,19 +1911,11 @@ void NET_Sleep(int msec)
 
 	if(poll(&fd, 1, msec) == SOCKET_ERROR)
 	{
-		// not in every frame
-		static int	lastWarning;
-		const int	now = Sys_Milliseconds();
-
-		if(!lastWarning || now - lastWarning > 10000)
-		{
-			lastWarning = now ? now : 1;
-			Com_Printf("Warning: poll() failed: %s. Opening the network again\n", NET_ErrorString());
-			NET_Reopen();
-		}
+		if(errno != EINTR && errno != EAGAIN)
+			NET_Lost(NET_ErrorString());
 	}
 	else if(fd.revents & POLLNVAL)
-		NET_Reopen();
+		NET_Lost("not a socket");
 	else if(fd.revents)
 		NET_Event(NULL);
 }

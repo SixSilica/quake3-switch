@@ -147,7 +147,9 @@ SOURCEFILES	:= \
 	code/client/cl_cgame.c \
 	code/client/cl_cin.c \
 	code/client/cl_commandwheel.c \
+	code/client/cl_nxicons.c \
 	code/client/cl_nxmasters.c \
+	code/client/cl_nxvoip.c \
 	code/client/cl_console.c \
 	code/client/cl_input.c \
 	code/client/cl_keys.c \
@@ -158,6 +160,7 @@ SOURCEFILES	:= \
 	code/client/cl_parse.c \
 	code/client/cl_scrn.c \
 	code/client/cl_ui.c \
+	code/client/cl_nxaway.c \
 	code/client/cl_nxmenu.c \
 	code/client/cl_nxq3menu.c \
 	code/client/cl_nxsplit.c \
@@ -260,6 +263,7 @@ SOURCEFILES	:= \
 	\
 	code/sys/sys_main_nx.c \
 	code/sys/sys_nx.c \
+	code/sys/snd_capture_nx.c \
 	code/sys/con_passive.c \
 	\
 	code/sdl/sdl_gamma.c \
@@ -309,7 +313,7 @@ VERSION		:=	1.36
 DATA		:=	data
 INCLUDES	:=	
 DEFINES		+=	-DNDEBUG -DUSE_CURL -DUSE_CODEC_VORBIS -DUSE_CODEC_OPUS -DPRODUCT_VERSION=\"$(VERSION)\" -DARCH_STRING=\"aarch64\" \
-				-DBOTLIB -DUSE_OPENAL
+				-DBOTLIB -DUSE_OPENAL -DUSE_VOIP
 EXEFS_SRC	:=	exefs_src
 #ROMFS	:=	romfs
 
@@ -472,7 +476,8 @@ endif
 
 $(OUTPUT).elf	:	$(OFILES)
 
-$(OFILES_SRC)	: $(HFILES_BIN)
+# (this file too: with other flags, everything has to be compiled again)
+$(OFILES_SRC)	: $(HFILES_BIN) $(TOPDIR)/Makefile.nx
 
 shaders: $(GLSLFILES:.glsl=.c)
 

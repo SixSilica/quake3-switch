@@ -1028,6 +1028,11 @@ void S_Base_RawSamples( int stream, int samples, int rate, int width, int s_chan
 		Com_DPrintf( "S_Base_RawSamples: resetting minimum: %i < %i\n", s_rawend[stream], s_soundtime );
 		s_rawend[stream] = s_soundtime;
 	}
+	// a voice comes in small pieces: one put where the sound is already mixed
+	// would never be heard
+	if ( stream > 0 && s_rawend[stream] < s_paintedtime ) {
+		s_rawend[stream] = s_paintedtime;
+	}
 
 	scale = (float)rate / dma.speed;
 

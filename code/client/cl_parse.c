@@ -876,7 +876,7 @@ qboolean CL_ShouldIgnoreVoipSender(int sender)
 		return qtrue;  // all channels are muted with extreme prejudice.
 	else if (clc.voipIgnore[sender])
 		return qtrue;  // just ignoring this guy.
-	else if (clc.voipGain[sender] == 0.0f)
+	else if (clc.voipGain[sender] == 0.0f || cl_voipVolume->value <= 0.0f)
 		return qtrue;  // too quiet to play.
 
 	return qfalse;
@@ -890,12 +890,18 @@ Play raw data
 =====================
 */
 
-static void CL_PlayVoip(int sender, int samplecnt, const byte *data, int flags)
+static void CL_PlayVoip(int sender, int samplecnt, short *samples, int flags)
 {
+	const byte *data = (const byte *) samples;
+
+	// done here because the sound systems can't make a stream louder, and don't
+	// take a volume for one that comes from somewhere
+	CL_VoipScale(samples, samplecnt, clc.voipGain[sender] * cl_voipVolume->value);
+
 	if(flags & VOIP_DIRECT)
 	{
 		S_RawSamples(sender + 1, samplecnt, 48000, 2, 1,
-	             data, clc.voipGain[sender], -1);
+	             data, 1.0f, -1);
 	}
 
 	if(flags & VOIP_SPATIAL)
@@ -903,6 +909,10 @@ static void CL_PlayVoip(int sender, int samplecnt, const byte *data, int flags)
 		S_RawSamples(sender + MAX_CLIENTS + 1, samplecnt, 48000, 2, 1,
 	             data, 1.0f, sender);
 	}
+
+#ifdef __SWITCH__	// voice chat
+	CL_Voip_Heard(sender, !(flags & VOIP_DIRECT));
+#endif
 }
 
 /*
@@ -977,6 +987,10 @@ void CL_ParseVoip ( msg_t *msg, qboolean ignoreData ) {
 		opus_decoder_ctl(clc.opusDecoder[sender], OPUS_RESET_STATE);
 		clc.voipIncomingGeneration[sender] = generation;
 		seqdiff = 0;
+		// start a little late: without anything in hand, every packet that takes
+		// longer to get here would be a hole in a word
+		written = VOIP_MAX_PACKET_SAMPLES;
+		Com_Memset(decoded, 0, written * sizeof(decoded[0]));
 	} else if (seqdiff < 0) {   // we're ahead of the sequence?!
 		// This shouldn't happen unless the packet is corrupted or something.
 		Com_DPrintf("VoIP: misordered sequence! %d < %d!\n",
@@ -984,7 +998,7 @@ void CL_ParseVoip ( msg_t *msg, qboolean ignoreData ) {
 		// reset the decoder just in case.
 		opus_decoder_ctl(clc.opusDecoder[sender], OPUS_RESET_STATE);
 		seqdiff = 0;
-	} else if (seqdiff * VOIP_MAX_PACKET_SAMPLES*2 >= sizeof (decoded)) { // dropped more than we can handle?
+	} else if ((seqdiff * VOIP_MAX_FRAME_SAMPLES + VOIP_MAX_PACKET_SAMPLES) * 2 > sizeof (decoded)) { // dropped more than we can handle?
 		// just start over.
 		Com_DPrintf("VoIP: Dropped way too many (%d) frames from client #%d\n",
 		            seqdiff, sender);
@@ -997,8 +1011,8 @@ void CL_ParseVoip ( msg_t *msg, qboolean ignoreData ) {
 		            seqdiff, sender);
 		// tell opus that we're missing frames...
 		for (i = 0; i < seqdiff; i++) {
-			assert((written + VOIP_MAX_PACKET_SAMPLES) * 2 < sizeof (decoded));
-			numSamples = opus_decode(clc.opusDecoder[sender], NULL, 0, decoded + written, VOIP_MAX_PACKET_SAMPLES, 0);
+			assert((written + VOIP_MAX_FRAME_SAMPLES) * 2 < sizeof (decoded));
+			numSamples = opus_decode(clc.opusDecoder[sender], NULL, 0, decoded + written, VOIP_MAX_FRAME_SAMPLES, 0);
 			if ( numSamples <= 0 ) {
 				Com_DPrintf("VoIP: Error decoding frame %d from client #%d\n", i, sender);
 				continue;
@@ -1029,7 +1043,7 @@ void CL_ParseVoip ( msg_t *msg, qboolean ignoreData ) {
 	            written * 2, written, frames);
 
 	if(written > 0)
-		CL_PlayVoip(sender, written, (const byte *) decoded, flags);
+		CL_PlayVoip(sender, written, decoded, flags);
 
 	clc.voipIncomingSequence[sender] = sequence + frames;
 }
