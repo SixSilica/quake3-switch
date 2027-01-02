@@ -1,0 +1,2581 @@
+maps-index 2
+2594	kgbt2-spike	Wusel-Dusel-Place 2	Spike	-1	0	0	3
+2593	dhctf1	First Blood	DetroHogga	-1	0	0	8
+2592	map_oxodm106	Happy Longest Yard	OXOTHuK	-1	0	0	3
+2591	evillair_jam	Map-Center's Evillair Jam	Map-Center	-1	0	0	39
+2590	map_oxodm13	fy_pool_day for Quake 3	OXOTHuK	-1	0	0	3
+2589	drggc3	Can't Die	Drazse	-1	0	0	3
+2588	noq3dm6	supposed to be lonely	noname	-1	0	0	3
+2587	aimdm1	Aim DM	kosoban	-1	0	0	2
+2586	map-13brute_xt	Brute Force - Extended	sst13	-1	0	0	7
+2585	map-13brute	Brute Force	sst13	-1	0	0	7
+2584	map.tikidm4	Experience of Survival	tIKi_mAn	-1	0	0	7
+2583	q3map_fragfurnace	Frag Furnace	Martinus	-1	0	0	5
+2582	q3map-padcrash	PadCrash	ENTE	-1	0	0	13
+2581	mkbase-ta	MKBASE-TA - Feel The Base (TA)	Killer	-1	0	0	28
+2580	redux1	Map-Center's Redux 1	Map-Center	-1	0	0	3
+2579	q3map-padhome.1	PADMAN'S PADHOME for Quake III Arena	ENTE	-1	0	0	5
+2578	q3map-padcastle	PADMANS PADCASTLE for Quake III Arena	ENTE	-1	0	0	5
+2577	ospmaps0	OSP maps for Quake3	Various	-1	0	0	41
+2576	ua_rawshape	Raw Shape	Martinus	-1	0	0	8
+2575	sq3ctf1_redux	SQ3CTF1-Spacial Redux 2026	Steveo	-1	0	0	8
+2574	geit3dm7	The Olden Domain	Geit	-1	0	0	7
+2573	sq3ctf2_cotfs	SQ3CTF2-Citadel of the Forgotten Sky	Steveo	-1	0	0	8
+2572	cybdmpro2	The CPM Base	Cyberdemon	-1	0	0	35
+2571	geit3dm5	Alien World	Geit	-1	0	0	3
+2570	dm_vn	VIRTUALITY NIGHTMARE	Devil Master	-1	0	0	3
+2569	q325_deck-b1	The Deck (Q3 Edition)	Neon_Knight	-1	0	0	7
+2568	industrial	Industrial ->!Public Beta!<-	Hipshot	-1	0	0	7
+2567	map-q3ctf3fw	Facing Giants	Akom74	-1	0	0	8
+2566	yan_test	Yan's Test	Yan	-1	0	0	3
+2565	cryptatenebrarum	Crypta Tenebrarum	JonnYReds	-1	0	0	5
+2564	map-13night	Vanilla Nights	sst13	-1	0	0	39
+2563	map-13castle	Castle Of Aaargh!	sst13	-1	0	0	7
+2562	oildm1	Elbow Room	BoilingOil	-1	0	0	3
+2561	kitdm_2025	Gothic Edge	Kit Carson	-1	0	0	7
+2560	mxl_school	School	Maxell	-1	0	0	1
+2559	tig_catch	Catchment	Tigger-oN	-1	0	0	3
+2558	urbanjam	Map-Center's Urban Jam	Map-Center	-1	0	0	3
+2557	sa6	Sergej Arena VI	Josef Vlach	-1	0	0	7
+2556	abattoir	The space abattoir (2)	Bene	-1	0	0	3
+2555	duellist-ii	Duellist II	Bung Fluff	-1	0	0	3
+2554	foo3dm5	Past Tense	Foo	-1	0	0	37
+2553	spikedm9	Shaft 25	Spike	-1	0	0	35
+2552	amon3tourney02	SILENT PLACE	AmonG0D	-1	0	0	3
+2551	redwar	Red Warrior Shot The Food!	Foo	-1	0	0	35
+2550	tsh3dm2_v2	Rust and Chrome (Version 2)	tehSandwich	-1	0	0	5
+2549	quadctf	Quadranscentennial CTF	Foo	-1	0	0	12
+2548	exhumed	Exhumed - Humiliation Redux	Foo	-1	0	0	35
+2547	map-acid3dm12	Mondkind	acid	-1	0	0	39
+2546	mc_q3_25th_anniversary_pack	Map-Center's Quake 3 25th Anniversary Pack	Map-Center	-1	0	0	45
+2545	atomized	Atomized - Rebirth Of Mayhem	Shub-Niggurath	-1	0	0	3
+2544	q3-reqapartament	Blast from the Past	Requiem	-1	0	0	39
+2543	map07	Dead Simple (6)	CUTTER	-1	0	0	3
+2542	map-acid3dm11	Rostwind	acid	-1	0	0	35
+2541	shivaportal	PORTALS OF SHIVA	Bung Fluff	-1	0	0	1
+2540	mc_q3_15th_anniversary_pack	Quake 3 15th Anniversary Contest Map Pack	Map-Center	-1	0	0	0
+2539	map-smo1v1	Red, Yellow, Green, Blue	Tim Smulders	-1	0	0	3
+2538	backrooms_arena	Backrooms Arena	M00nbot	-1	0	0	1
+2537	rockshellwill	Rockshellwill	Maxell	-1	0	0	1
+2536	thepit	ThePit	Neil Blevins	-1	0	0	3
+2535	moltencliffs	Molten Cliffs	MyNameIs	-1	0	0	7
+2534	6ex	Campgrounds After	<-(G)->	-1	0	0	5
+2533	q4nd5	Nightmare	Spike	-1	0	0	5
+2532	oxodm10	de_train for Quake 3	OXOTHuK	-1	0	0	7
+2531	illdm2	illdm2-The Hive	redRum	-1	0	0	3
+2530	rv3sfi1	VIOLENCE INTERDICTION	Rynvord	-1	0	0	1
+2529	spikectf3	New Disease	Spike	-1	0	0	8
+2528	hobs	Temple of Death	Hobs	-1	0	0	3
+2527	spikectf1	Duality	Spike	-1	0	0	8
+2526	rv3dm3	VELOCITY SHIFT	Rynvord	-1	0	0	5
+2525	jamdm1	Blighted Nile	Jameson	-1	0	0	7
+2524	spikedm8	Schism	Spike	-1	0	0	3
+2523	rv3dm2	Stronghold in Space (2)	Rynvord	-1	0	0	3
+2522	spikedm7	CMYK	Spike	-1	0	0	35
+2521	map-13death_xt	The Place Of Many Deaths CTF - Extended	sst13	-1	0	0	8
+2520	map-13excave	Excavated	sst13	-1	0	0	7
+2519	rv3scr1	Third Dimension (2)	Rynvord	-1	0	0	3
+2518	plonker	Fat Plonker	Ecl1pse, Spike, Llanstoloq & Fo	-1	0	0	7
+2517	spikedm6	Before I Forget	Spike	-1	0	0	5
+2516	rv3ctf1	Zero Indulgence	Rynvord	-1	0	0	8
+2515	oxodm76	Silence	cityy & OXOTHuK	-1	0	0	35
+2514	map-mrd3dm2	Brass Tax	mrd	-1	0	0	5
+2513	spikedm5	Outsider	Spike	-1	0	0	35
+2512	scorn-champion	champion	Scorn	-1	0	0	3
+2511	altura1q3	ALTURA1	M00nbot	-1	0	0	1
+2510	hq3dfx-pack	3dfx Themed Map (pack)	eLuSiVe	-1	0	0	9
+2509	toxic_fabric_quake3	toxic_fabric (2)	Devils Right Hand	-1	0	0	5
+2508	dm5plus	The Forgotten Place (Extended)	RedBull Matt	-1	0	0	3
+2507	devoctf1	Devotion CTF #1 - Forgotten CTF	Foo	-1	0	0	8
+2506	fossildm3_b1	Returner	fossil	-1	0	0	35
+2505	rv3dm1	Nocturnal Convention (2)	Rynvord	-1	0	0	7
+2504	agdm1	Installation Error	Arch Giddle	-1	0	0	3
+2503	spikedm4	Wait and Bleed	Spike	-1	0	0	3
+2502	la2003	Lava Arena 2003	-=ZerTerO=-	-1	0	0	3
+2501	unnamedhl	unnamed_hlmap	*ZeRo*	-1	0	0	3
+2500	ultrav	UltraViolence (2)	Foo	-1	0	0	7
+2499	spikedm3	Resnarkled	Spike	-1	0	0	3
+2498	nodm9	Totally Lost & Totally Lost: CPM Edition	swelt & RasputiN	-1	0	0	35
+2497	oxodm6	de_aztec (from CS)	OXOTHuK	-1	0	0	7
+2496	eldergodruins	Elder God Ruins	David M. Pochron	-1	0	0	1
+2495	nodm10	The Edge 2004 CPM Remix	swelt	-1	0	0	39
+2494	nodm14	inspired	swelt	-1	0	0	37
+2493	uberkill	Knows No Shame (Uberkill)	Q	-1	0	0	5
+2492	xfdm2	Fool's choice	DruZli & xfoo	-1	0	0	39
+2491	nodm7	Claustrophobopolis 2003	swelt	-1	0	0	39
+2490	foo3dm4	Gloves Off	Foo	-1	0	0	3
+2489	splatdm2	Portal Mayhem	Splat	-1	0	0	5
+2487	cpm24_fkd_vq3	Frantic V2	fKd	-1	0	0	35
+2486	gc4_foo	Red Warrior Shot The Food	Foo	-1	0	0	34
+2485	ghosts	Ghosts of Stroggos	Lake Trout	-1	0	0	8
+2484	spikedm2	Humiliation	Spike	-1	0	0	3
+2483	dk_eh_040722	Emerald Hill	dONKEY	-1	0	0	8
+2482	bloodister	Bloodister	rOxXz	-1	0	0	3
+2481	revolve	Revolve	Gelenkbusfahrer	-1	0	0	3
+2480	mavctf1	World's End	Maverik	-1	0	0	8
+2479	blueplanet	Blue Planet	M00nbot	-1	0	0	1
+2478	map-13zone	The Dark Zone - RMX	sst13	-1	0	0	7
+2477	spikedm1a	The Fragpit	Spike	-1	0	0	3
+2476	gliese581ctf	Gliese581 CTF	M00nbot	-1	0	0	8
+2475	map-13hell	Hell's Gate - Extended	sst13	-1	0	0	5
+2474	reactor	Reactor	Gelenkbusfahrer	-1	0	0	7
+2473	q3ctfz_carnage	Contrast Carnage	*ZeRo*	-1	0	0	8
+2472	firstrebirth	First Rebirth	Gelenkbusfahrer	-1	0	0	5
+2471	rooftopsctf	Rooftopsctf for Pkarena	FluSyndrome	-1	0	0	8
+2470	demic	DEMIC I	Frank Cyber	-1	0	0	5
+2469	gen_q1dm1	Place of two more deaths	Gelenkbusfahrer & Castle	-1	0	0	7
+2468	centauri_m	Centauri Montes	M00nbot	-1	0	0	3
+2467	q3menace_rc_m	Menace	voyager	-1	0	0	8
+2466	quadwell_final	Quadwell	DaEngineer	-1	0	0	7
+2465	q3flogger1	Egypt Crossings	LF*One4guN & s!n*Gerfy	-1	0	0	8
+2464	catwalks	Catwalks	M00nbot	-1	0	0	3
+2463	ep_evil	The Dimension of Evil	Eraser	-1	0	0	0
+2462	map-13circle_xt	Circle Of Death - Extended	sst13	-1	0	0	24
+2461	skyb0tz	SkyB0tz	M00nbot	-1	0	0	8
+2460	map-charon3geo2	demon pigs go hog wild	Charon	-1	0	0	3
+2459	q3mrlctf2	Lucifer's Playground	Mr.LyCon	-1	0	0	24
+2458	uozq3dm1	Medievil Fear	uoz	-1	0	0	5
+2457	anodm2	Shine	StjartMunnen	-1	0	0	3
+2456	anodm3	Silip	StjartMunnen	-1	0	0	5
+2455	pbox2	Runaway	rezin	-1	0	0	8
+2454	pbox1	Pandora's 1st Box	DunE	-1	0	0	32
+2453	rap1dm4	Space Curve	RaP	-1	0	0	3
+2452	redq3dm3	hacks & lies	redfella	-1	0	0	3
+2451	q3_unreality	Unreality	KIIIA	-1	0	0	1
+2450	map-scorpion-cardigan	Scorpion	Cardigan	-1	0	0	3
+2449	6++	The Gayass Campgrounds	Q	-1	0	0	1
+2448	foo3dm3	Spectator Sport	Foo	-1	0	0	2
+2447	foo3dm2	Deep Element	Foo & Brisk	-1	0	0	3
+2446	ghost_contea	The Ghost Contea	JonnYReds	-1	0	0	3
+2445	map-13yard_xt	The Lost Yard - Extended	sst13	-1	0	0	3
+2444	nv15	Area 15 - Nvidia Bunker	Casey	-1	0	0	1
+2443	q30tourney1	q30tourney1	*ZeRo*	-1	0	0	3
+2442	map-13tokay	Tokay Arena	sst13	463	12	0	5
+2441	ts_mod1	Simple Battle	TymoN	-1	0	0	2
+2440	instactf1	INSTACTF1 (map pack)	Q	-1	0	0	8
+2439	lit	Lost In Technic	KIIIA	-1	0	0	3
+2438	qb3dm2	CHURCH OF QUAKIN'	Q	-1	0	0	5
+2437	frostbyte	PROJECT FROSTBYTE	Q	-1	0	0	5
+2436	map-13arena	Lost Arena (2)	sst13	-1	0	0	7
+2435	af3hex	The Stolatene Mine	haste	-1	0	0	7
+2434	geo-core	The Geo Core	Q	-1	0	0	7
+2433	map-13house	House Of Chthon	sst13	470	10	0	5
+2432	playertourney	Murder in Blue Minor	Player	-1	0	0	3
+2431	ts_ca1	Fly on Rocket	TymoN	-1	0	0	5
+2430	gnc_engine	engine	gnc	-1	0	0	3
+2429	fjo3tourney4	Fair and Square	Fjoggs	-1	0	0	3
+2428	lastarena	The Last Arena	Grudge	435	10	0	5
+2427	nodm15	Wee Bugger	swelt	-1	0	0	3
+2426	yog3dm5	Bullet in the Gun	Yogi	-1	0	0	3
+2425	fjo3tourney1	Earth Core Program	Fjoggs	-1	0	0	3
+2424	atrocity	Atrocity Exhibition	Decker & DruZli	-1	0	0	35
+2423	fjo3dm1	12 Months	Fjoggs	-1	0	0	35
+2422	nodm13	The Dark Zone	swelt	-1	0	0	35
+2421	tfa3dm1	Ambush!	acrobat	-1	0	0	37
+2420	vdm1	Regret	Vamp1re	-1	0	0	39
+2419	fjo3geo1	Phing? Phong!	Fjoggs	-1	0	0	1
+2418	invertedpenguin	Inverted Penguin	Fjoggs & voodoochopstiks	-1	0	0	35
+2417	ts_dm6	Crystal of Life	TymoN	-1	0	0	7
+2416	qxctf2	Spill the Blood	Quaker-X	-1	0	0	8
+2415	eocmappack	The Engines of Creation Mappack	Eraser, r3tina & SithLord	-1	0	0	7
+2414	avrdm1b	Get up, Stand up	poub	-1	0	0	37
+2413	mktech	MKTECH - Technophobia	Killer	-1	0	0	1
+2412	thasliseth	THASLISETH!	JonnYReds	-1	0	0	7
+2411	bja1dm	The Brush Rush	BJA	-1	0	0	3
+2410	woa	War of Angels	Quint	425	10	0	7
+2409	map_dm-fora_q3duel5	The Immortal Coil	Foralarx	-1	0	0	3
+2408	ermap5	Bones' Basement	Eraser	-1	0	0	3
+2407	pendulum	PENDULUM	JonnYReds	-1	0	0	3
+2406	ermap2	Celestial Mechanics Q3A	Eraser	-1	0	0	8
+2405	invaders	THE SPACE INVADERS	JonnYReds	-1	0	0	1
+2404	ermap4ctf	House of Dissent CTF	Eraser	-1	0	0	8
+2403	warriorlair	WARRIORLAIR	JonnYReds	-1	0	0	7
+2402	desuraedesota	DESURAEDESOTA	JonnYReds	-1	0	0	3
+2401	lvl-20-years	..::LvL Q3A - 20 Years	..::LvL	450	13	0	39
+2400	gooctf5	Shot Through	Gooball	-1	0	0	8
+2399	gothicspace_ctf	GOTHICSPACE_CTF	JonnYReds	-1	0	0	8
+2398	bluestars	BLUESTARS	JonnYReds	-1	0	0	7
+2397	plokemedoy	PLOKEMEDOY	JonnYReds	-1	0	0	3
+2396	egyziana_2	EGYZIANA 2	JonnYReds	-1	0	0	7
+2395	dk_p	A Phuking Phoenix	dONKEY	-1	0	0	3
+2394	dk_cockblocked	Cock Blocked	dONKEY	-1	0	0	3
+2393	akutadm3	Magnetic Centrifuge	AKUTA	457	15	0	5
+2392	q3map_ossadelubrum	Ossa Delubrum	Martinus	-1	0	0	13
+2391	krds	The Death Strip	KommissarReb (SW12)	-1	0	0	8
+2390	bloodcovenant	Blood Covenant	Max Zim, sst13 & ShiN0	329	12	0	3
+2389	akutadm2	Saxa Liquefacta	AKUTA	453	17	0	7
+2388	toxic_fabric	toxic_fabric	Devils Right Hand	-1	0	0	15
+2387	obs3dm3v2	The Vomitorium (v2)	Obsessed	-1	0	0	35
+2386	scorn-rustarium	Rustarium	Scorn	-1	0	0	3
+2385	scorn-toxicmetal	toxicmetal	Scorn	-1	0	0	3
+2384	demonhouse	DEMONHOUSE	JonnYReds	-1	0	0	7
+2383	scorn-acidburn	Acidburn	Scorn	-1	0	0	1
+2382	tig_gng	Tig's Ghosts 'n Goblins	Tigger-oN	-1	0	0	3
+2381	ep_dissent	Dissent Breach	Eraser	-1	0	0	0
+2380	dungeon_hunters_v2	DuNGeoN HuNTeRS v2.0	Hand & Fingers	-1	0	0	1
+2379	scorn-bloodstone	Bloodstone	Scorn	-1	0	0	3
+2378	ep_wolf3d	Castle Wolfenstein	Eraser	-1	0	0	0
+2377	q3d1hangar	Hangar	Martinus	-1	0	0	7
+2376	serious_wohnung	serious_wohnung	ZaRR	-1	0	0	3
+2375	aty3dm5v2	Europa II	Kaustic	-1	0	0	3
+2374	egyziana	EGYZIANA	JonnYReds	-1	0	0	7
+2373	colvms	COLVMS	JonnYReds	-1	0	0	3
+2372	obs3dm7	The Killing Machine for Q3A	Obsessed	-1	0	0	39
+2371	bigmap02	BIGMAP02	JonnYReds	-1	0	0	5
+2370	q3fig	Final Inspiration	Gooball	-1	0	0	7
+2369	q3oamap_blackh	BlackHurricane	Martinus	436	11	0	19
+2368	spwn3dm3	Frozen Abyss	nanoSpawn	-1	0	0	3
+2367	shkiper3dm1	BathHouse	Shkiper2012	-1	0	0	43
+2366	q3dmp15	Electric Substation 30	fKd	-1	0	0	3
+2365	q3ctfp22_final	Server Overload	fKd	-1	0	0	8
+2364	sonicboil_by_zarr	SonicBoil	ZaRR	-1	0	0	7
+2363	moistboilv2	MoistBoil	ZaRR	-1	0	0	0
+2362	akutatourney8	Running Man	AKUTA	467	24	0	3
+2361	q3map_lighttower	Lighttower and Lighttower_V2	Martinus	-1	0	0	7
+2360	nijoo_ctf	Nijoo CTF Base	Gazerbeam	-1	0	0	8
+2359	water001	Water001	Zangief	-1	0	0	1
+2358	map-13dream_xt	Dreamscape - Extended	sst13	-1	0	0	29
+2357	map-13black_hd	The Black Realm - HD	sst13	-1	0	0	3
+2356	oamap_thebasin	The Basin	Martinus	-1	0	0	29
+2355	czg_sude	Sudden Death (2)	CZghost	-1	0	0	3
+2354	obs3dm5	Time To Kill The Pain	Obsessed	-1	0	0	7
+2353	map-13matrix	The Campgrounds - Matrix Edition	sst13	395	20	0	7
+2352	akutatourney7	Desalination	AKUTA	411	18	0	3
+2351	map-13power	Powerstation - Extended	sst13	408	12	0	7
+2350	map-13power_ctf	Powerstation CTF	sst13	397	15	0	8
+2349	akutadm1	ALIEN	AKUTA	466	25	0	7
+2348	dk_kb_final	Kepple Bay	dONKEY	420	20	0	3
+2347	rota3dm4	Rashmi	Rota	457	14	0	7
+2346	akutatourney6	Deep Purple	AKUTA	454	27	0	3
+2345	blooddm3	Siderea	BLOOD	-1	0	0	7
+2344	map-q3rst1	Closed by Repairs	RoosTer	-1	0	0	3
+2343	q3map_audiorum	Audiorum	Martinus	-1	0	0	15
+2342	akutatourney5	Core Gravity Drive	AKUTA	450	15	0	3
+2341	fx-techdamn	Technical Damnation	FractalXX	-1	0	0	7
+2340	q3ultradm13	Q3ultraDM13	Ney	-1	0	0	8
+2339	rev1	rev1	Benjamin Pulido	40	10	0	15
+2338	dk_db	Doodlebug	dONKEY	-1	0	0	2
+2337	akutatourney4	Military Complex	AKUTA	432	14	0	3
+2336	akutatourney3	PowerStroke	AKUTA	446	13	0	3
+2335	dm-dogmeat-dt	DM-DogMeat-DT	Hot[DOG]	-1	0	0	5
+2334	q3dmp29	Jackal	fKd	440	10	0	3
+2333	obs3dm4	Chronophagia	Obsessed	429	12	0	3
+2332	e1m2red	E1M2: Deva Plant	FractalXX	-1	0	0	3
+2331	hotdog2	HotDog2	Hot[DOG]	-1	0	0	1
+2330	q3map_forttown	FortTown	Martinus	-1	0	0	13
+2329	q3sy17	Shipyard 17 and Shypyard 17 Boss Battle edition	Martinus	-1	0	0	17
+2328	2myhousenew	2myhouse	Hot[DOG]	-1	0	0	3
+2327	simple-dm7	Ancient Hall	r3x.theCat	-1	0	0	37
+2326	q3map_unholysanctuary_v1d	Unholy Sanctuary	Martinus	-1	0	0	15
+2325	overskillctf	OVerSKill CTF	V1979	-1	0	0	8
+2324	map-rd3ctfq3	WaterFear	arcan770077f	-1	0	0	13
+2323	trespass	Trespass	Pat Howard	472	25	0	3
+2322	sr3dm11	DeadStrong	Takkie	-1	0	0	3
+2321	simple-dm5	Hit the Floor	r3x.theCat	-1	0	0	7
+2320	ztn2dm3	The Rage (2)	the Shib	-1	0	0	7
+2319	hydra	Hydra	Pat Howard	472	18	0	1
+2318	sr3dm10x	DustBowl	Takkie	-1	0	0	3
+2317	ztn2dm2	The Killing Machine	the Shib	-1	0	0	3
+2316	minictfarena	MiniCtfArena	Diman8369	-1	0	0	8
+2315	simple-functf2	Catch Up	r3x.theCat	-1	0	0	8
+2314	phantq3dm6_mc	Geotechnic	Phantazm11	463	16	0	1
+2313	ep_duckhunt	Duckhunt, Duckhunt DOOM! and Duckhunt VR	Eraser	-1	0	0	0
+2312	perterbia	Perterbia 'A snap Judgment'	B{ooDK{oTz	-1	0	0	8
+2311	q3gwdm2	Endurance	flipout	462	25	0	1
+2310	axdm1	The Heinous Place	AndehX	-1	0	0	1
+2309	simple-dm6	Deck 2k7	r3x.theCat	-1	0	0	3
+2308	simple-functf1	Block	r3x.theCat	-1	0	0	40
+2307	goldleaf	Goldleaf	Pat Howard	462	17	0	7
+2306	rota3dm5	Kora	Rota	444	16	0	7
+2305	bloodm1v2	Cosmic Cathedral	BLOOD	-1	0	0	1
+2304	q3sg1abc	q3sg1a, q3sg1b, q3sg1c	Camel-XP	-1	0	0	9
+2303	simple-dm4	No One	r3x.theCat	-1	0	0	35
+2302	bloodrust	Bloodrust	Scummy	-1	0	0	1
+2301	q3dmz_carnage	Carnage grounds	*ZeRo*	405	11	0	3
+2300	vq2dm1ctf	The Double Edge 1	V1979	-1	0	0	8
+2299	vq2dm2	Tokay's Towers	V1979	-1	0	0	3
+2298	map-13agony_ctf	Agony CTF	sst13	-1	0	0	12
+2297	blooddm2	blooddm2	BLOOD	-1	0	0	1
+2296	vmpteam6	Space Vortex	V1979	-1	0	0	13
+2295	vq3dm19ctf	The Deepest Void	V1979	-1	0	0	12
+2294	vq2dm1	The Edge (2)	V1979	-1	0	0	3
+2293	vq3dm6ctf	The Double Camping Grounds	V1979	-1	0	0	13
+2292	simple-dm3	Mech	r3x.theCat	-1	0	0	7
+2291	rustgrad	Rustgrad	Hipshot	478	40	0	5
+2290	aty3dm9msc2013	Sector 9 'The Cytherean Outpost'	Kaustic	418	11	0	3
+2289	vq3dm1ctf	Arena Gates	V1979	-1	0	0	13
+2288	rtctf5	No Man's Land (2)	tekros	-1	0	0	13
+2287	ct3tourney3_final	McSarge's	cityy	447	20	0	35
+2286	aty3dm6	Day At The Villa	Kaustic	-1	0	0	1
+2285	q3sg-source-extended	Q3 Stargate pack source	Camel-XP	-1	0	0	0
+2284	simple-ctf2	The Longest Fall	r3x.theCat	-1	0	0	8
+2283	simple-ctf1	Faces of Quake	r3x.theCat	-1	0	0	8
+2282	ironwood	Ironwood	Pat Howard	440	15	0	8
+2281	vq3dm7ctf	Temples of Retribution	V1979	-1	0	0	13
+2280	vmpteam9	The Very End of Reality	V1979	-1	0	0	15
+2279	atydm17	The Yard Of Stone And Steel	Kaustic	-1	0	0	3
+2278	mbt_dm2	House Of The Rising Sun (2)	Malzbiertrinker	439	13	0	7
+2277	eigelstein	Eigelstein Pain	Ryzzdorf	-1	0	0	3
+2276	q3dm13t	Lost Space	T-kolok	-1	0	0	3
+2275	ump1	Unofficial Map Pack 1	Various	-1	0	0	24
+2274	ump2	Unofficial Map Pack 2	Various	-1	0	0	24
+2273	map_oxodm4	cs_italy for Quake 3	OXOTHuK	-1	0	0	37
+2272	map-13tomb	Ziggurat Tomb	sst13	464	11	0	5
+2271	actf_maps1	Alliance CTF Map Pack 1	Various	-1	0	0	8
+2270	actf_maps2	Alliance CTF Map Pack 2	Various	-1	0	0	8
+2269	tig_bz	Battlezone	Tigger-oN	427	11	0	5
+2268	map-13circle	Circle Of Death	sst13	440	10	0	8
+2267	r7dm2	Aqua Dock	Rust7	-1	0	0	3
+2266	r7dm1	The Grit Halls	Rust7	-1	0	0	3
+2265	map_oxodm3	cs_assault for Quake 3	OXOTHuK	-1	0	0	1
+2264	q3work1	Pitbull	fKd	-1	0	0	3
+2263	thephhortress	thephhortres	<secs.>	460	10	0	5
+2262	q3r7ctf1	ThornDuels	Rust7	-1	0	0	8
+2261	cu3dm1a	cu3dm1a	cuirass	-1	0	0	37
+2260	thecourtyard	The Courtyard (V2)	Martinus	408	12	0	5
+2259	q3rgdl	Railgun Arena	arcan770077f	-1	0	0	7
+2258	uce-cloister	Cloister of Unnamed Colony	Rust7	-1	0	0	1
+2257	scummymap	Scummymap	Scummy	-1	0	0	5
+2256	aty3dm1v2	The Ancient Place	Kaustic	-1	0	0	1
+2255	r7-myhome	My Real Home ++ Super Edition	Rust7	-1	0	0	3
+2254	ep_survival-v1	Survival	Eraser	-1	0	0	0
+2253	q3ctfp13	High Speed Graffiti	fKd	425	12	0	8
+2252	city1	City 1	KRAFTWERK2K1	435	10	0	1
+2251	nyo3tourney1	Shivers	nyoshk	-1	0	0	2
+2250	q3s-dm1	The Cave of Blood	Rust7	-1	0	0	1
+2249	aty3dm5	Europa Station	Kaustic	-1	0	0	3
+2248	map-solarae	Solar - AEon's Edit	Hipshot & AEon	446	14	0	7
+2247	q3q1pak1	q3Q1pak1 - q3Death, q3Adler, q3Damned	InsaneKid	-1	0	0	7
+2246	vinyl	Vinyl Room	KRAFTWERK2K1	-1	0	0	17
+2245	q3ofg	Opposing Forces	Gooball	-1	0	0	8
+2244	r7-towndm	OrangeTown	Rust7	-1	0	0	7
+2243	underwater	Under Water	T-kolok	-1	0	0	1
+2242	map-13yard	The Lost Yard	sst13	436	21	0	7
+2241	dk_msg4_ctf_entry	Dual Cores	dONKEY	400	14	0	8
+2240	map-czq3p61ctf1	Opposing Teams	CZghost	-1	0	0	24
+2239	q3rdm1	The Sewers of Fate	Rust7	-1	0	0	3
+2238	lun3dm5	You'll Shoot Your Eye Out	Lunaran & KungFuSquirrel	465	39	0	35
+2237	av	Ancient Valley	NaturalSpringWater	-1	0	0	0
+2236	map-13agony	Agony (2)	sst13	-1	0	0	3
+2235	map-13plant	Incineration Plant	sst13	-1	0	0	8
+2234	q3tlg	The Lair	Gooball	-1	0	0	2
+2232	ct3_20b2	La Petite	cityy	429	12	0	35
+2231	oxodm1	de_dust2 for quake 3	OXOTHuK	460	13	0	37
+2230	q3d3pak1	q3D3pak1 - Eclipse, Edge2, Hellplay	InsaneKid	-1	0	0	5
+2229	oxodm2	Aero Blood Run	OXOTHuK	-1	0	0	33
+2228	q3_redq3dm5	panopticon	redfella	388	14	0	3
+2227	q3wpak4	Threewave - q3wpak4	Threewave	-1	0	0	24
+2226	xpteam001	XPTEAM001	Meteorkid & aluminium	-1	0	0	5
+2225	map-aedm7	AEon's DM7 Redux	AEon	443	24	0	1
+2224	map-acid3dm10	Interstellar Waltz	acid	418	10	0	7
+2223	q3scamp20b	Space Invaders N Junk	Scampie	383	10	0	1
+2222	perramses	The City of Per-Ramses	Darth Blade	-1	0	0	5
+2221	xccc_dm7	Bloodfactory	Kaffeewunder	-1	0	0	5
+2220	map-13void_xt	Dark Void - Extended	sst13	-1	0	0	29
+2219	q3dmp23	Undergod	fKd	428	17	0	7
+2218	dawnoftimeb3	Dawn of Time	Scourge	400	19	0	13
+2217	jas3dm2	Onion	Takkie	365	10	0	3
+2216	jas3dm3	Yeast	Takkie	-1	0	0	3
+2215	jas3dm4	Lo Tek	Takkie	-1	0	0	3
+2214	glucosa	Glucosa	AiO.Wiz	-1	0	0	3
+2213	map_cpm3a	Use and Abuse (swelt remix)	FxR|jude & swelt	-1	0	0	34
+2212	xccc_dm1	ancient anything	Kaffeewunder	-1	0	0	37
+2211	p61ctf1	Opposing Force	PaN61	-1	0	0	8
+2210	jas3rev1	KwabKamp	Takkie	-1	0	0	3
+2209	jas3dm1	Garlic	Takkie	-1	0	0	3
+2208	bst3dm1	Terminatria	bst	470	26	0	7
+2207	q3wpak3	Threewave - q3wpak3	Threewave	-1	0	0	24
+2206	jul2c	JUL2c	Julek	418	15	0	8
+2205	prejudice2	Ruined city	UDARvEBALO	335	10	0	1
+2204	farkian02	Farkian	AiO.Wiz	-1	0	0	3
+2203	q3tourney3a	Hell's Gate v2	UDARvEBALO	216	11	0	3
+2202	ep_procedures-v5	Testing Procedures	Eraser	413	12	0	0
+2201	pasdm1	Dynasty	EmeraldTiger	452	13	0	53
+2200	romanduel	Roman Duel	Bliccer & DaEngineer	430	14	0	3
+2199	lookingforfreedoom	Looking For Free Doom	DaEngineer	440	23	0	5
+2198	ragequit	Ragequit	DaEngineer	450	10	0	3
+2197	pro-t4_v2	pro-q3tourney4 version 2	UDARvEBALO	-1	0	0	7
+2196	sq3t2	Moonbreath	Scrama	-1	0	0	39
+2195	pasctf4_final	Tactical Assault	EmeraldTiger	-1	0	0	56
+2194	map-rjlctf1	A brush too far	r3tina	-1	0	0	8
+2193	krep1	Carmack Fortress	deQer	277	12	0	0
+2192	q3wpak2	Threewave - q3wpak2	Threewave	-1	0	0	24
+2191	gauntlet	Gauntlet (CCE)	AiO.Wiz	-1	0	0	3
+2190	phantq3dm4	Windsong Keep	Phantazm11	464	26	0	7
+2189	opium	Opium	InsaneKid	-1	0	0	5
+2188	map-rjlctf2	Concrete Void	r3tina	-1	0	0	8
+2187	mbt_dm1	Sacrificial Rite	Malzbiertrinker	-1	0	0	5
+2186	viciousq3	Vicious	_woot_	-1	0	0	3
+2185	paradoxx-dm2-3	Paradoxx-DM2 and Paradoxx-DM3	Martinus	-1	0	0	5
+2184	ct3ctf2	Fluorescent	cityy	461	27	0	40
+2183	lun3_20b1	Ludonarrative Dissonance	Lunaran	447	20	0	3
+2182	knc_dm3	Conquistadores Lost	Kaffeewunder	402	11	0	5
+2181	q3wpak1	Threewave - q3wpak1	Threewave	460	10	0	24
+2180	map-erta1	Celestial Mechanics	Eraser	-1	0	0	24
+2179	czg3team1	The Longest Capture	CZghost	283	10	0	24
+2178	q3gwdm1	Achromatic	flipout	476	26	0	7
+2177	q3shw27	Sanctum	ShadoW	423	14	0	5
+2176	ospdm14rc1	Epilogue	Teddy	-1	0	0	37
+2175	cpm4a	Realm of Steel Rats	Khaile & swelt	-1	0	0	37
+2174	cpm18r	PowaHaus Redux	swelt & Lunaran	-1	0	0	37
+2173	xp-wwands	WaterWoodandStone	Meteorkid	358	10	0	5
+2172	storm3tourney9	Arctica	StormShadow	432	14	0	7
+2171	dk_ng2_final	Angkor the flag	dONKEY	355	11	0	8
+2170	wildberrypoptart	Wildberry Poptart	ACS	-1	0	0	0
+2169	imr3dm1	Industrial Revolution	Imric	-1	0	0	5
+2168	nodm6	Abandoned Rugs	Phage & swelt	-1	0	0	37
+2167	lime_juice	Lime Juice	Stijn Raiguel	314	11	0	3
+2166	jstrq3dm2	Ballistophobia	Jester	453	18	0	3
+2165	xccc_dm4	feel the rush	Kaffeewunder	412	15	0	3
+2164	sanctum	Shattered Tranquility	VerMoorD	-1	0	0	5
+2163	dk_20b	Chicken White	dONKEY	-1	0	0	3
+2162	hangtime	Hangtime	NaturalSpringWater	-1	0	0	0
+2161	q3ccg	Concrete's Contentment	Gooball	-1	0	0	3
+2160	storm3tourney8	Devilish	StormShadow	390	13	0	7
+2159	dk_dk	Quake 3 Steam Arena	dONKEY	-1	0	0	3
+2158	vdamaged	Somewhat Damaged	Brent	-1	0	0	7
+2157	xccc_box	welcome to black delta	Kaffeewunder	-1	0	0	3
+2156	playground	The Playground (2)	=s4n= drachen	-1	0	0	1
+2155	q3dmcod1	q3dmcod1	KOHTPA	-1	0	0	3
+2154	desctf1	Overgrowth	Despair	439	13	0	8
+2153	map-13star	Starforce	sst13	-1	0	0	1
+2152	q3sod3	Q3SOD3	Ney	-1	0	0	0
+2151	q3sod6	Q3SOD6	Ney	-1	0	0	0
+2150	q3ultratourney3	Q3ultraTourney3	Ney	-1	0	0	8
+2149	q3ultradm3	Q3ultraDM3	Ney	-1	0	0	8
+2148	shibam_v1.3	Shibam	DaEngineer	461	28	0	7
+2147	map-13hive	Iron Hive	sst13	464	11	0	7
+2146	padpool	PadPool	ENTE	383	12	0	5
+2145	q3seg	Smalls Edge	Gooball	-1	0	0	18
+2144	q3sod2	Q3SOD2	Ney	-1	0	0	0
+2143	nkstrdm8	Family Fun Factory	Nickster	-1	0	0	7
+2142	nor3ctf1	Derwyll's Castle 2	Noruen	464	21	0	12
+2141	ermap4	House of Dissent	Eraser	427	12	0	7
+2140	q3sod2s	Q3SOD2S	Ney	-1	0	0	1
+2139	q3sod7	Q3SOD7	Ney	-1	0	0	1
+2138	dead_sphere	Deadsphere	KOHTPA	-1	0	0	9
+2137	jstrq3dm1	Danse Macabre	Jester	384	11	0	3
+2136	pukka3tourney7	Tortured	thefury	450	26	0	39
+2135	map_pasctf3	Maximus Overdrive	EmeraldTiger	-1	0	0	24
+2134	tsu-eround	tsu-eround	Panda (Pantsu)	-1	0	0	8
+2133	rg	Random	Gooball	73	10	0	3
+2132	dmeat_sp02b	Lo sota Olt	D-Meat	453	10	1	0
+2131	phantq3dm3_rev	Corrosion	Phantazm11	470	31	2	5
+2130	q3dmp14	Null And Void	fKd	435	22	3	7
+2129	fragment	Fragment	KOHTPA	-1	0	0	7
+2128	beneath	Beneath the Waves	Wakey	-1	0	0	3
+2127	q3sod5	q3sod5	Ney	-1	0	0	0
+2126	solitude	Solitude	Hipshot	464	32	4	35
+2125	kazdm5	Lost at Sea	Kaz	440	13	0	5
+2124	gobl_tourney1	Carved Grounds	Bliccer & g0th	450	10	0	7
+2123	map-13octo	Octagonal Overdose	sst13	-1	0	0	13
+2122	q3poog	Place of Odd	Gooball	83	10	0	11
+2121	ct3dm5	Left Behind	cityy	448	25	5	39
+2120	q3shw26	Battlegrounds	ShadoW	449	22	6	7
+2119	csq3sg1	Camelot Castle / Sahra Catacombs	Camel-XP	413	14	0	13
+2118	tsu-dround	TSU-DROUND	Panda (Pantsu)	-1	0	0	0
+2117	drq1dm4	The Good Place	DeathRock	-1	0	0	3
+2116	q3dm17remix	The Longest yard remixed	Marcin S. & Sebastian G.	158	10	0	5
+2115	ct3tourney1_final	Colors	cityy	-1	0	0	3
+2114	map-13camp	The Campgrounds II CTF	sst13	-1	0	0	13
+2113	quakemapguille42	Ultima Guardia	Guillenet74	318	11	0	5
+2112	q3sod4	Q3SOD4	Ney	-1	0	0	12
+2111	kineticpak	Kinetic	Stijn Raiguel	-1	0	0	3
+2110	resurrection	Resurrection	dev/null	293	10	0	3
+2109	phantq3ctf1_rev	Substation 11	Phantazm11	458	20	0	8
+2108	dmeat_sp01	DIFFICULTY:MAXIMAL First Person Edition	D-Meat	442	13	0	0
+2107	map-13simple	Simple Death	sst13	-1	0	0	3
+2106	scorn-orichalciane	Orichalciane	Scorn	368	15	0	3
+2105	konq3dm1	konq3dm1	KOHTPA	-1	0	0	3
+2104	quake_ballet	Quake Ballet	Stijn Raiguel	-1	0	0	3
+2103	map-13dawn	Gothic Dawn	sst13	434	20	7	7
+2102	mrksrbrt3dm1	23 tons of steel	mrks & rbrt	-1	0	8	5
+2101	lostctf	Lost place	Incognito	-1	0	0	8
+2100	ct3tourney2	Rainy Day	cityy	450	19	9	35
+2099	sq3t1	Right Angles	Scrama	425	12	0	35
+2098	ct3dm4	Paranoid	cityy	434	20	0	3
+2097	suriel	Suriel	Bliccer	426	17	0	7
+2096	q3nemesis	Nemesis	Parhelia	383	12	0	1
+2095	q3shw25	Rotten soul	ShadoW	437	27	10	7
+2094	cinnamonpoptart	Cinnamon Poptart	Kris Barnes	383	10	0	0
+2093	xccc_dm8	Vertical Extended Venegance	Kaffeewunder	328	10	0	3
+2092	1961	1961	vnekOnator	118	15	0	3
+2091	moteof_final2	The Edge of Forever	Sock	486	42	11	0
+2090	xccc_dm3	Temple of the Damned	Kaffeewunder	-1	0	0	5
+2089	q3map_zastavka	Obec: Zastavka u Brna	Maxell	459	20	0	5
+2088	qsc_town	Krichevo Town	D_ooMNiCK	396	11	0	1
+2087	rotary08	Plasma Caves	RotaryFist.cz	-1	0	0	21
+2086	base	The forgotten base	vnekOnator	-1	0	0	1
+2085	complexes	Complexes	vnekOnator	-1	0	0	3
+2084	focal_p132	Focal Point	Sock	405	37	12	7
+2083	dk_ng	A tight little Italian	dONKEY	380	26	0	3
+2082	haunted	Haunted	InsaneKid	433	21	0	5
+2081	map-kellfall	Divided We Fall	Kell	400	14	0	24
+2080	minkdm5	The Cistern	Mink	345	10	0	3
+2079	dreamsindigital	Dreams in Digital	NoVA	-1	0	0	1
+2078	yonydm3	Yonydm3	elpibewer	173	12	0	3
+2077	q3shw24	The Dreadful Place	ShadoW	363	54	0	5
+2076	tabq1dm5	Return to the Cistern	Tabun	421	42	13	5
+2075	q3dmp11	Tech Edge	fKd	441	42	14	1
+2074	pro-q3tourney8	Dark Reign	Anonymous	308	22	0	35
+2073	guille52	Ciudad de Torres	Guillenet74	284	17	0	5
+2072	lvl_10th_anniversary_ffa	..::LvL 10th Anniversary FFA Map pack	..::LvL	410	34	0	1
+2071	lvl_10th_anniversary_duel	..::LvL 10th Anniversary Duel Map pack	..::LvL	464	13	0	2
+2070	lvl_10th_anniversary_ctf	..::LvL 10th Anniversary CTF Map pack	..::LvL	405	16	0	8
+2069	lvl_10th_anniversary_tdm	..::LvL 10th Anniversary TDM Map pack	..::LvL	422	18	0	4
+2068	lvl_10th_anniversary_ca	..::LvL 10th Anniversary CA Map pack	..::LvL	405	11	0	4
+2067	phdm2	Q	Pat Howard	410	54	15	3
+2066	jul38	JUL38	Julek	418	33	0	3
+2065	q3oetoe	Oetoe q3version	Takkie	396	14	0	23
+2064	frozen_ice	Frozen Ice	Ghost	313	16	0	1
+2063	jul32	JUL32	Julek	389	38	0	3
+2062	tabd2map01	Return to the Entryway	Tabun	398	32	0	3
+2061	map-13death	The Place Of Many Deaths CTF	sst13	421	12	0	8
+2060	cobractf1	COBRA CTF1	Bek*{COBRA}*	264	16	0	8
+2059	rocketsplease	Rockets Please!	adamllis	271	14	0	3
+2058	pukka3tourney6	Kamasutra	thefury	393	89	0	35
+2057	pul1duel-q3	Five Steps Ahead - Duel	pulchr	417	31	16	3
+2056	dk_ufm_final	Unfinished Map	dONKEY	229	37	0	3
+2055	q3peer	Peer q3version	Takkie	-1	0	0	3
+2054	q3zacharias	Zacharias q3 version	Takkie	375	12	0	3
+2053	q3dmp9	Sublevel Tokay	fKd	387	50	17	3
+2052	rv3tourney1	VERTICAL INTEGRATION	Rynvord	398	23	0	7
+2051	obs3dm3	The Vomitorium	Obsessed	337	13	0	3
+2050	rotary_small2	The Altar	RotaryFist.cz	387	15	0	3
+2049	t-pak2c	T-pak2c	T-kolok	-1	0	0	11
+2048	crescentfinal	Crescent	Hipshot	413	74	18	3
+2047	anodm4	Manic Depression	StjartMunnen	410	25	19	5
+2046	subair	SubAir Reloaded	DaEngineer	363	15	0	7
+2045	kgbtourney6	Industrial Madness	Meisterlampe	325	11	0	7
+2044	krctf01	Maze-eur	deQer	361	11	0	8
+2043	map_phantq3dm1_rev	Battleforged	Phantazm11	389	46	20	3
+2042	map-13dream	Dreamscape	sst13	447	47	0	8
+2041	rota3tourney1	Adelline	Rota	434	23	21	3
+2040	phdm1_v2	Anyone Seen the Bridge?	Pat Howard	311	14	0	7
+2039	mjkq3actf1	The Valley of Redemption	ShadowZombie	395	14	0	8
+2038	map-acid3dm9	chlorophyl	blemish, ekse & acid	376	43	0	39
+2037	q3shw23	Hipertrofia	ShadoW	375	20	0	3
+2036	kgbtourney4	Raeuber Hotzeplotz is in the House	Meisterlampe	353	18	0	7
+2035	q3_bloodflowers	Bloodflowers	Speaker	356	13	0	5
+2034	q3_curse2	Curse of the Liandri	Speaker	384	14	0	5
+2033	blueray	blueray	Bret C. Sheppard	255	22	0	1
+2032	q3jmdm3	Rat Race	headrot	352	37	0	35
+2031	jumprun	jumprun	NaturalSpringWater	399	22	0	0
+2030	canyadoit	canyadoit	NaturalSpringWater	375	11	0	1
+2029	map-gothicj	Gothic Jumper / Gothic Jumper [mini edition]	Martinus	-1	0	0	9
+2028	obs3dm2	Blood Run tribute	Obsessed	384	28	0	3
+2027	rota3ctf2	Capture the Karin	Rota	418	47	0	8
+2026	cubedotmap	CUBEdotMAP	DaEngineer	319	24	0	3
+2025	pictish_ruins	pictish_ruins	Bret C. Sheppard	254	20	0	3
+2024	bloodsky	bloodsky	NaturalSpringWater	407	25	0	1
+2023	q3sky	Quake 3 Arena skybox collection	Various	428	35	0	0
+2022	q3dmp4	Sublevel 27	fKd	371	37	0	1
+2021	nkstrdm7	Slipgate (2)	Nickster	379	24	0	3
+2020	pohan3dm4	Zacharias	Takkie	349	17	0	3
+2019	thefront	thefront	NaturalSpringWater	340	17	0	1
+2018	map_monsoon	Monsoon by Lukin (xtn's remix)	extone	373	36	0	35
+2017	q3ctfp3	The First Step	fKd	430	21	0	8
+2016	map-13base	Hangar Base	sst13	409	36	22	3
+2015	q3jmdm2	Jumpin' Jack Flash	headrot	416	16	0	33
+2014	canyafigureitout	canyafigureitout	NaturalSpringWater	383	16	0	0
+2013	nova_fortress	Nova Fortress	DaEngineer	358	21	0	8
+2012	blumetal	blumetal	NaturalSpringWater	-1	0	0	1
+2011	empack	EM Pack	Emelis	340	13	0	3
+2010	rota3dm3	Marilyn	Rota	410	63	23	3
+2009	reqtourney1fixed	Still Alive	Requiem	381	30	24	3
+2008	dade_rage	Almost Done - Rage	dAde	296	21	0	35
+2007	weird_wood	Weird Wood	DaEngineer	388	19	0	3
+2006	poptart	poptart	NaturalSpringWater	421	38	0	0
+2005	bball	bball	NaturalSpringWater	386	16	0	0
+2004	lobby	Lobby [The Matrix]	cruelstroke	399	26	0	3
+2003	q3jmdm1	Grease Lightning	headrot	360	24	0	35
+2002	mg_final	Mystic Gemini	Sock & Mr.Lake	425	32	0	8
+2001	map-13ground_xt	The Proving Grounds CTF - Extended	sst13	457	31	0	24
+2000	tlipps_nu	Thunderlipps - A New Beginning	Killumall	392	12	0	1
+1999	e_mc2dm1	Map for Rota	E=mc2	348	13	0	1
+1998	lifeline	Lifeline	Mikko Sandt	372	35	0	5
+1997	map-acid3dm8	rush to the disco	acid	404	31	0	39
+1996	twq3tourney2	Darkness Awaits	Twisted	428	27	25	3
+1995	eadm	EADM Maps	Various	386	21	0	11
+1994	cu3ctf1	Soap on a Rope	cuirass	-1	0	0	40
+1993	brickyard	brickyard	NaturalSpringWater	352	15	0	9
+1992	zih_weirdf	Unholy Formula	Zihaben & Himitsu	436	42	0	1
+1991	map-13island	Stoneface Islands	sst13	400	41	0	13
+1990	map-acid3dm7	unbalanced II	acid	428	34	0	7
+1989	qydm8	Dance Hall 2	FeniX	271	11	0	39
+1988	qydm6	Edge Arena	FeniX	-1	0	0	5
+1987	q3shw22	Simple brushes	ShadoW	366	17	0	39
+1986	map-13cube	Hypercube 13	sst13	361	44	0	3
+1985	nkstrdm5	Exotic Metals	Nickster	-1	0	0	7
+1984	qsc_tourney5pro	Tour of Death (PRO)	D_ooMNiCK	-1	0	0	3
+1983	map_mirea1	MiREA	*ZeRo*	404	13	0	3
+1982	sonne_q3	Sonne	*ZeRo*	392	12	0	3
+1981	q3_ultrav	Ultraviolence	Speaker	273	11	0	3
+1980	spkdm1	Castle of Peladon	Speaker	319	17	0	5
+1979	qsc_tourney5	Tour of Death	D_ooMNiCK	-1	0	0	3
+1978	q3_elkdm2	Iron Trees	Speaker	-1	0	0	3
+1977	vpldm4	rain	r3x.theCat	327	11	0	35
+1976	bloodmart	BLoodmart	Mayhem	255	21	0	3
+1975	q3shw21	Destroyer	ShadoW	363	38	0	39
+1974	map-acid3dm6	rushed	acid	423	29	26	39
+1973	zih_gaj	Gajapoor	Zihaben & Yan Zaraki	416	37	0	1
+1972	zih_roof	East Berlin Roofs	Zihaben & Alex Vishnevsky	448	73	0	1
+1971	nkstrdm6	What's That Smell?	Nickster	363	14	0	1
+1970	quake-shareware	Quake Shareware	id Software	311	27	27	3
+1969	map-casablanca	Sunset Isle	Scourge	406	26	0	1
+1968	dsp3dm1	Not Yet	Xavier Ferrairo	432	19	0	34
+1967	jul24	JUL24	Julek	410	22	0	3
+1966	uranus_nomusic	Passing Uranus	Wakey	439	22	0	5
+1965	dmr3dm3	Rail Circus	DOOMer	327	11	0	0
+1964	n3pak0	Temple of Amun & Temple of Amun 2v2	noctis	428	37	0	7
+1963	jul22	JUL22	Julek	437	49	0	3
+1962	sgdtt7	SGDTT7	Deathhead The Tormentor	296	14	0	3
+1961	sgdtt6	SGDTT6	Deathhead The Tormentor	307	11	0	1
+1960	vpldm3	Neon Light	r3x.theCat	329	14	0	35
+1959	monolith	MonoLith	Sock	402	29	0	3
+1958	simpsons_map	The Simpsons Map	Maggu	406	1395	0	13
+1957	thugluv	Thugluv	One Nutt	-1	0	0	1
+1956	cricketq3dm2	Frag Dungeon	Cricket	281	12	0	3
+1955	fora_rage_final	The Rage	Foralarx	430	26	28	3
+1954	q3shw20	Annihilation	ShadoW	398	31	0	3
+1953	revenga	Revenga!	Strahlemann	447	35	29	3
+1952	hyperblast-q3	Hyperblast-q3	FluSyndrome	374	29	0	3
+1951	map-q3-el3t3	The Summoning	evillair	396	20	0	35
+1950	map-q3-el3t4	Pillamyd	evillair	436	29	30	35
+1949	spirit3ctfduel1	where fears collide	spirit	392	13	0	40
+1948	dk_olt	Ripper's Play Ground	dONKEY	334	24	0	3
+1947	rota3ctf1	Iris	Rota	462	45	0	8
+1946	jul20	JUL20	Julek	423	27	0	3
+1945	spirit3t3a	terror twilight remix	spirit	-1	0	0	35
+1944	spirit3t2	better off dead	spirit	-1	0	0	39
+1943	zl3tourney1	Hypersonic Tourney	zeal0r	450	11	0	3
+1942	glassbirinth	Glassy Blue Labirinth	Pasquake	325	22	0	3
+1941	rota3dm2	KARIN	Rota	436	45	31	7
+1940	dmr3dm2	Let Me Go	DOOMer	371	14	0	3
+1939	xpress	XPRESS YOUR IMAGINATION 3	AmonG0D	349	25	0	8
+1938	2sweet	2!Sweet clan map	2!S*Monk	-1	0	0	4
+1937	seasons	Winternacht & Sommergewitter	Wakey	443	38	0	1
+1936	aty3dm3	Angularity	Kaustic	-1	0	0	1
+1935	rotary07	Hypothermia	RotaryFist.cz	372	16	0	21
+1934	drum	Pampuch 4ever	Rota	-1	0	0	3
+1933	kylemoredm1	Kylemore Castle DM1	187-J4CK4L	-1	0	0	1
+1932	dmr3dm1	Alta Vista Revenge	DOOMer	334	14	0	3
+1931	q30tourney0	The RiP	*ZeRo*	294	13	0	3
+1930	amon3tourney01	Old Church	AmonG0D	328	15	0	3
+1929	map-13gate_xt	Arena Gate CTF - Extended	sst13	433	20	0	8
+1928	map-13stone	Floating Stonefaces	sst13	429	42	0	9
+1927	pohan3dm3	Hastenpu	Takkie	417	15	0	3
+1926	map-13ground	The Proving Grounds CTF	sst13	410	12	0	24
+1925	sgdtt5	sgdtt5	Deathhead The Tormentor	250	17	0	8
+1924	subdm1	subdm1	subst	392	13	0	3
+1923	map-13edge	Claustrophobic Edge	sst13	419	27	32	3
+1922	gc4dm1_nomusic	Projectile Vomiting	StjartMunnen	417	28	0	3
+1921	subdm8	subdm8	subst	367	13	0	3
+1920	jul18	JUL18	Julek	435	25	0	3
+1919	amph-dm01	The Strange House	Amphetamine	400	20	0	5
+1918	mc-tm01	Map-Center's 1st Turtle Speed Map pack	Map-Center	418	24	0	11
+1917	high_speed	HIGH SPEED	AmonG0D	267	12	0	9
+1916	q30dm1	q30dm1	*ZeRo*	350	18	0	5
+1915	q3dm17xos4	The clinky space	Microft768	266	11	0	1
+1914	q3chaosdm3	Psychophobia	dmschaos	410	20	33	7
+1913	rota3dm1	Last Trip	Rota	445	21	34	5
+1912	jul16	JUL16	Julek	439	40	35	3
+1911	map_dm-foradm1	Steep Learning Curve	Foralarx	308	10	0	3
+1910	q3chaosdm2-ho	Lava Tomb - High Octane	dmschaos	382	11	0	5
+1909	850_osp_viewcams	850 Viewcams for Osp	v1|3	-1	0	0	0
+1908	mjdm2	Reise Rei/se	D-Meat	398	23	36	3
+1907	mtl-ctf3	The place of stupid	MaTeL1S	-1	0	0	8
+1906	petrofiedremix	Petrofied Remix	187-J4CK4L	375	14	0	1
+1905	map_dm-fora_match1	Reckless Abandonment	Foralarx	416	11	0	3
+1904	q3nem06	Lithium Flower	NemiX	408	24	37	3
+1903	prejudice	prejudice	spirit	369	12	0	35
+1902	takkie3dm1	Bebels Kwab Kamp	Takkie	-1	0	0	3
+1901	gc4_ra	'Rocket' Arena	remnent	362	13	0	3
+1900	fuktourney1	strafeyard	fubolar	-1	0	0	3
+1899	dm-ut9turbine	Unrealistic TurbiNation	Garlical Onion	-1	0	0	1
+1898	sgdtt3	SGDTT3	Deathhead The Tormentor	-1	0	0	8
+1897	17instamix	Bruce's Rail Yard	DIXOFT<ReMiX<	359	16	0	3
+1896	q3map-moses_dm10	Place without sense	Moses	-1	0	0	5
+1895	q3map-moses_dm7	Abandoned Reality	Moses	435	10	0	5
+1894	pohan3dm1	Poekster	Takkie	-1	0	0	3
+1893	pohan3dm2	Animoe + Animoe'd	Takkie	350	12	0	3
+1892	gon3	gon3	Pasquake	413	22	0	1
+1891	zzz	los angeles	Scorn	300	11	0	1
+1890	sgdtt4v2	SGDTT4v2	Deathhead The Tormentor	-1	0	0	3
+1889	insinuator_dm17_mix_ii	InsinuatoR_DM17	InsinuatoR	396	37	0	3
+1888	desp-dm2	DESP-DM2	D3$P3R4D0	356	12	0	35
+1887	heatctf	canned heat 2	Mj	-1	0	0	8
+1886	q3pong2	q3pong2	cjk2	421	20	0	3
+1885	hideandseek05	Hide And Seek '05	Tscheckepp	-1	0	0	3
+1884	pukka3tourney5	suboptimal	thefury	456	22	38	35
+1883	mvdm15	Past or Present?	Munyul Verminard	405	10	0	35
+1882	nook3dm2pro_final	exit the proFa[tory	the_nookie	444	17	0	37
+1881	q3map-moses_dm6	Critical Decision	Moses	-1	0	0	7
+1880	q3megamix	Schizophrenic remix	DIXOFT<ReMiX<	423	22	0	7
+1879	dk_ib	Icon Basilica	dONKEY	294	22	0	3
+1878	dum	Dum	Rota	395	20	0	5
+1877	v-q3dm1x_ctf	The Largest Yard	Virtu0	275	12	0	8
+1876	q3dm17wep-pack	Q3DM17WEP	Differin	-1	0	0	3
+1875	moonstone	moonstone	orfi	445	25	0	24
+1874	aatourney1	Andeh's Arena	AndehX	408	15	0	3
+1873	processor	Processor	Pasquake	356	17	0	1
+1872	till_the_end	Till the end	Pasquake	372	15	0	3
+1871	pukka3tourney1	Tribute (2)	thefury	415	15	39	35
+1870	uozq3ta3	Given to fly	uoz	-1	0	0	16
+1869	wisdomrun	wisdomrun	orfi	431	16	0	0
+1868	reqkitchen	Nu Clear Lunch Time	Requiem	421	62	0	1
+1867	q3won	World of Nihilism	Vymmiatacz	378	15	0	37
+1866	q3deck_final	Q3Deck	kinetix	414	22	0	5
+1865	pkbrave	The Bravest Yard	Pasquake	-1	0	0	1
+1864	tymo3dm5	Stabilized Warfare: Resurrection	Tymo	431	21	0	7
+1863	shad3dm2	Deep Freeze	Shadowdane	443	63	40	39
+1862	cf	Citadel Fantasia	Myth	437	59	41	5
+1861	galvanized_nomusic	galvanized	zorius	415	17	42	3
+1860	stonemaze	Stonemaze	Pan-(G)	393	10	0	1
+1859	pukka3tourney4	Otherworld	thefury	374	28	43	35
+1858	tribal	Tribal	ROODOG	326	21	0	5
+1857	aim_map	aim_map	Bliccer	364	13	0	7
+1856	derazorarena	Derazor Arena	Pasquake	355	19	0	3
+1855	nook3dm2	exit the Fa[tory	the_nookie	357	14	0	5
+1854	kat1024_master	little rock	kat	403	26	0	3
+1853	rrctf2	Xtreme Force	roughrider[A51]	411	11	0	8
+1852	map_mono	Mono	Mr.Lake	357	11	0	5
+1851	map_sorrow	The New Sorrow	Mr.Lake	369	12	0	3
+1850	20kdm3	Insane Products	<|3FG20K>	-1	0	0	7
+1849	pumatourney4	oktogon	=puppetmaster=	447	19	0	3
+1848	void744	Void 744	Kali	340	10	0	1
+1847	17t6remix	The Very End of The Longest Yard	DIXOFT<ReMiX<	439	20	0	3
+1846	clzdm4	clzdm4	clzmic	-1	0	0	3
+1845	pukka3dm1	Hot Place	thefury	455	28	44	39
+1844	q3shw19	Time to die	ShadoW	358	15	45	35
+1843	swarmdm1	Liquid Tension	swar)v(	-1	0	0	35
+1842	mrh_dm2	Prayers Nest II - Pray Again	Hipshot	433	18	0	3
+1841	pukka3tourney2	Evolution	thefury	468	60	46	34
+1840	hibernia	Platform M26, Hibernia, North Atlantic	gloogun	387	37	0	1
+1839	q3shw18	Holy Blood	ShadoW	-1	0	0	19
+1838	swarmdm2	Puncture Wound	swar)v(	402	14	0	35
+1837	map-mictourney1a	camo-retro	mic	396	11	0	3
+1836	mjkq3adm5	House of Evil	ShadowZombie	413	16	0	3
+1835	sic	Simmetry In Chaos	Vadik	-1	0	0	3
+1834	dayta_dm17	The Quad Yard	Dayta	428	10	0	3
+1833	plduel	Polish Duel Mappack	Various	459	28	47	34
+1832	necro6	Story to tell	NecrosiS	454	30	48	3
+1831	dk_se_final	Storm's Edge	dONKEY	393	19	0	1
+1830	zpdm01	ZPDM01	ZEphYR	-1	0	0	3
+1829	sf3dm3	Third Dimension	SwiFty	-1	0	0	3
+1828	mjkq3adm1_rev	Reign of Fire	ShadowZombie	292	12	0	3
+1827	wolves	wolves	ROODOG	-1	0	0	3
+1826	hellrazor	hellrazor	ROODOG	381	12	0	1
+1825	q3dade4	Missing scene - Hate	dAde	390	10	0	3
+1824	mjkq3adm4	Between Darkness & Light	ShadowZombie	439	18	0	3
+1823	bal3void1	Peaceful Holidays in Egypt	Bal	-1	0	0	3
+1822	ogdm	Dementia	zyg0t3	-1	0	0	5
+1821	oggg1	Gormenghast	zyg0t3	377	15	0	5
+1820	froz	Frozen	Hack-writer	-1	0	0	1
+1819	map-13dyna	Dynablast	sst13	371	13	0	3
+1818	map-13gate	Arena Gate CTF (2)	sst13	428	10	0	8
+1817	ctctf6	Chickenteam CTF - Rocky Rampage	Q	435	10	0	8
+1816	teamtemple_q3a	Egypt Team Temple	BerneyBoy	400	12	0	29
+1815	pn03	Shielded CTF	skin[NCN]master	-1	0	0	8
+1814	draconian-measures	Draconian Measures	ninemil	-1	0	0	40
+1813	dmlctf01	Eccentric Entities	{DEMO}LITION	-1	0	0	8
+1812	bunker_ctf1	The Bunker CTF Edition	Mr.Lake	-1	0	0	8
+1811	leone3ctf1	Space Station Zappa	=PiT=Leone	-1	0	0	8
+1810	face	Face (map pack)	BerneyBoy	350	13	0	25
+1809	mvdm14	Final Honors	Munyul Verminard	-1	0	0	38
+1808	aveq3dm1	Last Minutes Of Pompeii	aVe	377	14	0	1
+1807	map-13vast	The Vast And Furious - 13th RMX	sst13	452	46	0	29
+1806	map-13void	Dark Void	sst13	438	18	0	29
+1805	map-13sky	Dead Sun Skies	sst13	346	17	0	3
+1804	map-13black_se	The Black Realm - Special Edition	sst13	429	17	0	3
+1803	bpool	The Big Pool	KRIS	-1	0	0	1
+1802	fractured	fractured	ROODOG	281	12	0	1
+1801	nookdm3	the GrimSpa[e (v1.1)	the_nookie	363	12	0	3
+1800	on-xra3map1	Captured Arena	on-X	-1	0	0	64
+1799	redq3dm6	tribute	redfella	393	11	0	1
+1798	kazdm1	Misery	Kaz	-1	0	0	3
+1797	q3mrltourney1	Ensiferum - Ferrum Aternum	Mr.LyCon	-1	0	0	3
+1796	prndm1	Coliseum	Peronthious	305	10	0	2
+1795	bal3dm5	Junk Data	Bal	438	14	0	3
+1794	leafland	Leafland	skin[NCN]master	317	19	0	8
+1793	map-kellblack	Black Belvedere	Kell	436	33	0	29
+1792	dm-cursed2	DM-Cursed][	Vymmiatacz	-1	0	0	7
+1791	lcomplex	Lively Complex	Shaviro	-1	0	0	3
+1790	wrt3	WRtourney3	Hack-writer	-1	0	0	3
+1789	pro-q3dm17_beta	pro-q3dm17	<n00b>pall	162	23	0	3
+1788	storm3tourney6	Halls of the Damned	StormShadow	395	16	49	3
+1787	bal3void2	Malfunctioning Nano-Constructor	Bal	359	19	0	3
+1786	jug3dm1	Fort Frag	Juggernaut	-1	0	0	3
+1785	dk_ht_v2	Hell's Teeth	dONKEY	-1	0	0	9
+1784	map-acid3dm4	even darker	acid	375	10	0	3
+1783	map-13black	The Black Realm	sst13	430	16	0	3
+1782	q3_trueblue	q3_TrueBlue	KIIIA	414	13	0	1
+1781	map-13out	Outpost 20-B	sst13	-1	0	0	3
+1780	keenq3dm1	Grillo Works	commander_keen	421	12	0	3
+1779	map-acid3dm5	unbalanced	acid	426	18	50	39
+1778	map-kellanger	The Color Of Anger	Kell	439	19	51	3
+1777	q3shw6	Szko3a	ShadoW	-1	0	0	5
+1776	wolfenwinter	wolfenwinter	ROODOG	339	13	0	1
+1775	pr1ajp	pr1ajp	WidowMaker	-1	0	0	5
+1774	on-xctf5	CONCRATE SPAM	on-X	-1	0	0	8
+1773	wtf-q3a_v3	WTF Q3A v3	Various	448	25	0	8
+1771	sainttourney3	Bricks, Rocks, N' Stuff	Kaz	-1	0	0	35
+1770	dk_c	Closure	dONKEY	-1	0	0	3
+1769	map-tlq3dm1	TLQ3Dm1 - Blood, Sweat, and Frags	Truthful Liar	408	20	52	3
+1768	straledm5	Shake your body	Strahlemann	371	12	0	5
+1767	stchdm2	The State Is Not Your Friend	seremtan	-1	0	0	5
+1766	dk_cotw	Crackle on the wire	dONKEY	-1	0	0	1
+1765	sifarm	Sikoku Farm III	Hack-writer	-1	0	0	3
+1764	polish_midair_mappack	Polish MidAir Mappack	Various	434	32	0	1
+1763	mjkq3adm3	Knightmare Keep	ShadowZombie	383	15	0	3
+1762	eggdm1	Short Fused	Eggman	-1	0	0	1
+1761	qisland	Bones and Pieces of Eight	Blurr	443	48	0	3
+1760	pavilion	Barcelona Pavilion	gloogun	311	11	0	3
+1759	sf3dm2.1	Stronghold in Space	SwiFty	418	11	0	3
+1758	bumboklaatfinal	bumboklaat	ROODOG	-1	0	0	1
+1757	jof3dm2	The Forlorn Hope	JustOneFiX	448	31	53	3
+1756	ts_dm5tmp	Full Moon - Team Edition	TymoN	388	15	0	5
+1755	rsptn_ctf01	Minor Urgency Scenario	RasputiN	-1	0	0	8
+1754	mrh_dm1	Prayers Nest	Hipshot	-1	0	0	3
+1753	leone3dm1	Tokay's Tourney	=PiT=Leone	356	16	0	3
+1752	rotary06	Emerge Station	RotaryFist.cz	388	14	0	1
+1751	map-rzq2dm2	Tokays Towers Q3	Rainbow_Zanadar	319	12	0	3
+1750	quaddamage	quaddamage	ROODOG	-1	0	0	1
+1749	lae3dm3	Ostentatiously Organometallic	Laerth	401	31	54	5
+1748	on-xctf6	The Nudge	on-X	-1	0	0	8
+1747	redq3dm7	graviton	redfella	450	21	55	3
+1746	sainttourney4	Saint Tourney 4 - Disposed	Kaz	-1	0	0	35
+1745	map_sil3tourney3	Mourning Palace	noctis	-1	0	0	3
+1744	map-maze3	Maze3	Nickliff	240	19	0	0
+1743	pom_bots	Pyramid of the Magician	Sock	464	145	56	3
+1742	natedm3	Quake Monkeys	Nathan Silvers	407	33	57	3
+1741	dade_x	Been smoking too long	dAde	305	21	0	35
+1740	sainttourney2	Rust in Peace	Kaz	410	10	58	3
+1739	fjo3tourney2	Everything Else Is Green	Fjoggs	365	13	0	34
+1738	gothic_block	Gothic_Block!	ninemil	-1	0	0	40
+1737	canned	canned heat ctf	Mj	-1	0	0	8
+1736	pro-dcmap7	Fortress 2089	psion	409	43	59	7
+1735	stchdm1	POOLSHARK	seremtan	440	32	0	5
+1734	chitourney1	Ain't no time	Chi	-1	0	0	3
+1733	ogdm2	Claustrophobopolis Again?!?!	zyg0t3	-1	0	0	1
+1732	ogdm3	The Unabandoned Base	zyg0t3	-1	0	0	1
+1731	ancient_pka	Ancient Ways	Anton	405	10	0	1
+1730	tsn_tombv10	<[tSN]> Terror Tombs	<[tSN]=[KbE]>	296	13	0	2
+1729	unitooldm6	Dumb All Over	unitool	413	31	60	35
+1728	pro-bgmp6	The Soremill v2	psion	412	35	0	1
+1727	q3skorectf7	Q3skOreCTF7	skOre	-1	0	0	8
+1726	sbctf1	King of the Castle	W01f	310	12	0	8
+1725	nucleus	The Nucleus	WhiteLegion	-1	0	0	3
+1724	map-thepit	The Rail Pit	Nickliff	225	23	0	1
+1723	l3dm3	Heavy Metal Machine (2)	Lukin	416	16	0	35
+1722	dade_1024	No way	dAde	-1	0	0	3
+1721	map-ermap3	Rusty Browns	Eraser	398	13	0	7
+1720	sinners_prayer	sinners_prayer	JMW	-1	0	0	1
+1719	ww3dm2	Winner is a Killer	Ww3	-1	0	0	5
+1718	darkwood	Dark Wood	chumbucket	-1	0	0	9
+1717	hub3aeroq3a	Aerowalk [Hubster's Remix II]	the Hubster	437	37	61	35
+1716	on-xctf4	Onlsaught	on-X	410	10	0	9
+1715	rmtdm7	Lust Spite & Malice	Richard Tompkins	-1	0	0	3
+1714	ts_t6	Brains War	TymoN	-1	0	0	3
+1713	myxomatosis	Myxomatosis	mIKE	389	13	0	7
+1712	oingo	Oingo Boingo	heXum	-1	0	0	3
+1711	phobosbase1	PhobosBase1 - Prohecy Of Doom	Shub-Niggurath	393	15	0	3
+1710	thegantlet	The Gantlet	..::WHAT!?	354	17	0	1
+1709	pukka3tourney3	Asian Nights	thefury	406	54	62	39
+1708	gas-st_pka	TNK gas station	Anton	460	29	0	1
+1707	dk_aom4	All of Me	dONKEY	-1	0	0	3
+1706	pjw3dm6	Guns	pjw	397	32	63	43
+1705	ts_dm5	Full Moon	TymoN	385	17	0	5
+1704	alm3dm4v2	Arena 13	ALMighty	416	33	0	1
+1703	dk_ttgd	Through the glass darkly	dONKEY	386	11	0	1
+1702	fjo3tourney3	Art, Wood and Carpets	Fjoggs	-1	0	0	3
+1701	dk_pc	Pink and Curly	dONKEY	213	10	0	1
+1700	geit3dm8	Industrial Skin and Bone	Geit	402	23	64	5
+1699	cityrush	Cityrush	Hack-writer	423	43	0	9
+1698	oberon2	Oberon2-Uranus Lunar Base 2	Shub-Niggurath	-1	0	0	1
+1697	aawy	And Also With You	shadowland2000	304	12	0	1
+1696	lollypopdropmap	lollypopdrop	independentkiller	278	10	0	1
+1695	ar_dm_ir	Iron Raiden	ChucK	-1	0	0	1
+1694	q3nem04	Through with you	NemiX	396	14	0	3
+1693	sainttourney1	Saint Tourney 1	Kaz	418	17	65	3
+1692	redq3dm4	sedona	redfella	422	10	66	1
+1691	qxdm4_v2	Grindill 2.0	Quaker-X	448	28	0	1
+1690	q3nem03	The Third Encounter	NemiX	323	12	0	1
+1689	floodbase	The Flooded Base	heXum	-1	0	0	1
+1688	jarq3dm1	The Regulator	Jared Prince	333	16	0	9
+1687	vpdm1	The Epic Battle	VilePickle	-1	0	0	3
+1686	gm3tourney2	Dead Souls	GlassMan	438	62	67	39
+1685	jex3dm1	eulogy	jex	366	17	0	3
+1684	bdog3dm1	BDOG3DM1	Black Dog	418	14	68	3
+1683	dw_gmu	Goth Mit Uns	Dim_Walker	-1	0	0	3
+1682	q32thecore5	Ignalina	Idolator	-1	0	0	1
+1681	qw3dm1	The Sludgeworkz	David Wolsey	-1	0	0	1
+1680	castdm2	Metal Arena	Castigador	-1	0	0	3
+1679	dw_qis	Quake it, Sam !!!	Dim_Walker	348	14	0	3
+1678	jof3ctf1	The Longer Way Home	JustOneFiX	416	23	0	8
+1677	yog3dm6	The Big Chill	Yogi	402	13	0	1
+1676	hexarenaz	Q3Arenaz	heXum	415	10	0	3
+1675	disaster	Disaster Area	X-Nova	400	13	0	3
+1674	bring	Just bring it	Mj	359	16	0	8
+1673	deimos2	Deimos2	Shub-Niggurath	389	20	0	1
+1672	guile09dm3	The Torture Chamber	guile09	348	10	0	3
+1671	sokar3dm5	Ice Storm	SoKaR	402	32	69	35
+1670	mpteam9	Beyond Reality II	id Software	363	21	0	24
+1669	sokar3dm6	Love Thy Enemy	SoKaR	394	12	0	3
+1668	redq3dm1	Pacemaker	redfella	366	11	0	3
+1667	syq3dm1	Far and Away	Scythe	396	14	0	3
+1666	dk_dig	In the days since I found God	dONKEY	-1	0	0	8
+1665	hobotourney2	Hobotourney2	hoboc1de	-1	0	0	3
+1664	ggrdm1_b1a	Arena of Stuff and Things	Geiger AUA Gignatz	-1	0	0	1
+1663	map_noq3dm4	noq3dm4	noname	338	15	0	3
+1662	redq3dm2	redq3dm2'squared'	redfella	341	16	0	5
+1661	q3dade14	Dance Makabre	dAde	-1	0	0	34
+1660	map_ishii	Optimal - Ishii	ydnar	358	16	0	3
+1659	hogwarts	Hogwarts	Comic Relief	426	42	0	1
+1658	mw3tourney3	,,Bleach''	MaGiC-WaLKeR	367	19	0	3
+1657	ra3mw2	Fear Factory	MaGiC-WaLKeR	382	15	0	64
+1656	saintctf2	Saint CTF 2	Kaz	431	18	0	8
+1655	dk_eotl	None Yet	dONKEY	-1	0	0	1
+1654	rebel	Rebel arena	J@geT	-1	0	0	64
+1653	xcm_tricks2	XCM_Tricks2	|XCM|SouL & b3nt	388	86	0	0
+1652	gm3tourney1	Until The Next Life	GlassMan	414	28	70	34
+1651	rpg3dm2	Trial by Error	R.P.G.	434	28	71	34
+1650	map-acid3dm3r	shaman&dragon (remix)	acid	355	10	0	36
+1649	q3shw17	Empty words	ShadoW	-1	0	0	34
+1648	rpg3dm1	A Genius Trapped in an Idiot's Mind	R.P.G.	325	15	0	34
+1647	necro4	necro4	NecrosiS	380	16	0	34
+1646	asnatourney1	Forgotten Temple	AsNagrim	-1	0	0	34
+1645	storm3tourney5	Cajun Hell	StormShadow	396	80	72	34
+1644	stchctf10a	Heart O' The City	seremtan	402	34	0	8
+1643	ts_q3dm13	Lost World - Tourney Edition	TymoN	-1	0	0	1
+1642	q3dade13	Anguis in herba	dAde	318	14	73	35
+1641	heffdm17	DM17 Egyptian Redux	heffalump	323	21	0	3
+1640	q3dade12	Kill You	dAde	360	20	74	0
+1639	q3dade11	Imagine That	dAde	-1	0	0	35
+1638	seqdm1	SecularDM	<secs.>	401	25	0	1
+1637	alm3dm3	LANS Asteroid	ALMighty	402	28	0	1
+1636	painfromspain	Pain From Spain	Binaryshi & Munyul Verminard	394	29	75	5
+1635	guile09dm2	The Shield Generator	guile09	398	34	0	3
+1634	ctf-cintoast	CTF Cinnamon Toast	SomeRhino	304	12	0	8
+1633	colosseum	The Colosseum (2)	{DEMO}LITION	-1	0	0	3
+1632	pjw3dm5	Jam Number 17	pjw	424	26	76	32
+1631	pro-q3tourney7	Almost Lost	id Software	442	50	77	3
+1630	ts_pm2	Battlefield (2)	TymoN	408	10	0	34
+1629	rsptn_tdm01	Kom-Pak-Tek	RasputiN	-1	0	0	32
+1628	q3shw16	Dotyk mierci	ShadoW	-1	0	79	34
+1627	sgq3t2	Readymix	sTiVen	359	11	78	34
+1626	noq3dm5	noq3dm5	noname	411	14	0	3
+1625	saintctf1	Saint CTF 1	Kaz	406	21	0	8
+1624	chartres	Chartres	QkennyQ	390	39	0	3
+1623	g-lab	Gravity Lab	Anton	374	23	0	1
+1622	space	Space	Wiggles	337	19	0	1
+1621	map-aedesert	AEon's Desert	AEon	417	25	0	5
+1620	q3shw15	Wysokie napiecie II	ShadoW	381	13	0	5
+1619	x_blacktown_xpac	Black Town	XPac	384	53	0	3
+1618	totens_gate	Totens Gate	Storm{SmF}	-1	0	0	3
+1617	map-aeneon	AEon's Neon Light	AEon	441	35	0	5
+1616	bgmappakii	Viralis - Burial Grounds Map Pak 2	Various	408	110	0	5
+1615	dk_ft	Faerie Tale	dONKEY	-1	0	0	2
+1614	f_q3dm01	Sewage Treatment Plant	Fiend	335	12	0	1
+1613	ne_duel	Never Enough	The cess Map Team	426	31	80	34
+1612	wvwq3dm7	Decidia	wviperw	429	52	81	1
+1611	q32thecore_pack1	2thecore pack 1	Idolator	371	13	0	7
+1610	jof3dm1	The Long Way Home	JustOneFiX	419	95	82	5
+1609	sokar3d	Dimension Of The Doomed	SoKaR	419	21	0	3
+1608	reptctf12	Wilderness!	Firethrottle	96	39	0	8
+1607	reptctf11	Two Worlds Collide!	Firethrottle	108	31	0	8
+1606	map-charon3dm13	5quid	Charon	412	41	83	35
+1605	map-eg_ctf1	Evil Gemini CTF	Mr.Lake	408	122	0	8
+1604	map-bunker	The Bunker (2)	Mr.Lake	403	78	0	3
+1603	q3mdctf1	Passive Valley	PassiveAggressor	385	10	0	24
+1602	hextowers	The Tower Battleground	heXum	378	10	0	3
+1601	reaperdm3	The Reaper's Monastery	Reaper	252	11	0	1
+1600	reptctf3	Chilli Pepper's Marble Palace!	Firethrottle	100	38	0	8
+1599	kritische_masse	Kritische Masse	-cha0s-	438	48	84	7
+1598	qxdm3	Station 52	Quaker-X	418	35	0	5
+1597	mas3dm1	Savagery	Slaveboy	-1	0	0	3
+1596	map-13place	Place Of Two Deaths (2)	sst13	405	24	0	7
+1595	req24	Gone In 24 Hours	Requiem	-1	0	0	3
+1594	obounce	overBounce	Dim_Walker	373	12	0	1
+1593	jb3ctf1	Freak's Fortress	johnboy	-1	0	0	8
+1592	lsdm17_map_lvl	Octopus Revenge	LordSquart	431	89	0	3
+1591	reqdm5	Infernal Nocturnal	Requiem	350	11	0	34
+1590	ts_pm1	Duel Arena	TymoN	385	12	0	34
+1589	dk_tyger	tyger tyger	dONKEY	-1	0	0	3
+1588	smfdm1	The Die is cast	Storm{SmF}	-1	0	0	5
+1587	reqdm1	The Sound of Death	Requiem	-1	0	0	3
+1586	requiem	RequieM	Requiem	-1	0	0	1
+1585	bah	BAH	cRunCh	-1	0	0	1
+1584	on-xctf3	Got Wood	on-X	385	12	0	8
+1583	obs3dm1	Beasty Twist	Obsessed	-1	0	0	3
+1582	mikectf3	My iron lung	mIKE	398	10	0	24
+1581	mikectf2	Like spinning Plates	mIKE	416	11	0	24
+1580	jugulatordm2v2	Howling Wilderness v2	Jugulator	408	45	85	5
+1579	gregyptctf1	gregyptctf1	skin[NCN]master	-1	0	0	15
+1578	castle-of-lanaholics-q3a	Castle of LANaholics	187-J4CK4L	-1	0	0	5
+1577	labc12	LabC12	Frank__i	-1	0	0	2
+1576	sokar3dm3	Capture In Distress	SoKaR	414	35	0	3
+1575	my_map_q3dade8	Crash & Burn	dAde	-1	0	0	35
+1574	tscabdm3	Blood and Iron II	Tscaboid	-1	0	0	4
+1573	kothill	Kothill	heXum	-1	0	0	3
+1572	steel_plant	Steel Plant (sp1)	Kirk Barnes	-1	0	0	3
+1571	joo1dm1	Saint's End	kangajoo	-1	0	0	3
+1570	ci	Citadel Insatiable	Myth	441	25	0	7
+1569	map-leaks2	Leaks2	Speedy	390	29	0	3
+1568	miket2	Nice dreams	mIKE	-1	0	0	7
+1567	nkstrdm4	Nectar	Nickster	-1	0	0	3
+1566	atkq3adm01	Sewer	Adrian Kurtin	-1	0	0	1
+1565	sota	Spirit Of The Age	187-J4CK4L	379	13	0	5
+1564	suckit	SUCKIT	Gazoline	313	10	0	3
+1563	quash	Teh Quash-Dome	kangajoo	-1	0	0	3
+1562	lun3dm4	Pull Your Socks Up	Lunaran	420	70	86	35
+1561	dk_gbi	Gut Blue Ice	dONKEY & RasputiN	239	11	0	3
+1560	map-aecap	AEon's Capture	AEon	-1	0	0	8
+1559	map-aepyra	AEon's Pyramid	AEon	428	24	0	3
+1558	map-aetime	AEon's Timeless	AEon	442	26	0	7
+1557	leather	Leather & Space	187-J4CK4L	-1	0	0	3
+1556	agony	Agony	Boffo	-1	0	0	3
+1555	map-estatica-cardigan	Estatica	Cardigan	441	159	87	3
+1554	stchctf9a	Courtyard Reloaded	seremtan	420	25	0	8
+1553	pm_incognita	Terra Incognita	MopAn	392	45	0	24
+1552	the_waterworks	The WaterWorks	ninemil	250	10	0	24
+1551	ump3	Unofficial Map Pack 3	Various	380	21	0	24
+1550	on-xctf2	Hydrophobia	on-X	-1	0	0	8
+1549	ame7q3ctf1	Head in the Clouds	amethyst7	-1	0	0	8
+1548	xcmctf-pak1	XCMCTF-Pak1	|XCM|SouL	333	12	0	8
+1547	puttyq3ctf	Putty CTF	Sillyputty	-1	0	0	8
+1546	q3dade10	Hang on	dAde	-1	0	0	35
+1545	anctc	Ancient Tower Construct	Jan Janele	-1	0	0	3
+1544	burnzdm2	Apocalypse	Burnz & Moze	358	16	0	3
+1543	mvdm13	Space For Two	Munyul Verminard	-1	0	0	3
+1542	rjldm3	State Prison 36	r3tina	406	32	0	5
+1541	ta_dk2627	26/27	dONKEY	-1	0	0	16
+1540	mstourney1	MSTourney1	Mikko Sandt	-1	0	0	3
+1539	gctf2	G-shock	Genitex	-1	0	0	8
+1538	mvdm11	Forgotten	Munyul Verminard	-1	0	0	34
+1537	mvdm12	Where's My Mummy?	Munyul Verminard	-1	0	88	34
+1536	jb3dm14	CannonFodder's Revenge	johnboy	389	11	0	1
+1535	xcm_ffa1	The Core	|XCM|SouL	315	10	0	1
+1534	q3jdm9a	q3jdm9a	the Hubster	413	23	89	34
+1533	map-uzul3	Uzuldaroum III	Vondur	437	40	90	34
+1532	map-acid3dm3	shaman&dragon	acid	414	23	0	34
+1531	dayve3dm1	Eternal Scream	Dayve	365	10	0	1
+1530	q3whdm2	Guts and Glory	Wilhelm Hell	-1	0	0	3
+1529	q3whdm3	The Longer Yard	Wilhelm Hell	-1	0	0	3
+1528	q3whdm4	The Bouncy Cube	Wilhelm Hell	-1	0	0	3
+1527	tower2	The Tower (3)	Boffo	-1	0	0	3
+1526	reqbath	Deathroom Bathroom	Requiem	414	71	0	1
+1525	ts_t5	Blue Stone	TymoN	384	17	0	3
+1524	sokar3tny1	Lost At Satan's Sea	SoKaR	341	11	0	3
+1523	ontherim	On the Rim	Lake Trout	-1	0	0	12
+1522	petrofied-q3a	Petrofied	187-J4CK4L	-1	0	0	1
+1521	lanaholics-training-camp-q3a	Lanaholics Training Camp	187-J4CK4L	253	10	0	3
+1520	scorp	Scorpion's Lair	Scorpion	-1	0	0	1
+1519	map-katdm3	Inner Sanctum	kat	453	40	0	1
+1518	ts_dm4	Perfect Place	TymoN	328	10	0	3
+1517	ame7q3dm2	Sleep to Dream	amethyst7	360	13	0	1
+1516	hobotourney1	Satan's CountryClub	hoboc1de	-1	0	0	3
+1515	alphaville-q3a	Moon Base Alphaville	187-J4CK4L	-1	0	0	3
+1514	railboxv2	Railing Box Remix	[EK]	-1	0	0	2
+1513	gaeldm1	Ascension	Gael	416	40	0	3
+1512	ame7q3dm3	Sweet Surrender	amethyst7	319	13	0	37
+1511	bo3dm8a	no sleep	poub	338	10	0	37
+1510	q32thecore2	Slug Storehouse	Idolator	-1	0	0	3
+1509	drgcpm1	Murder of a King	Drazse	406	22	0	35
+1508	nodm5	foolish legacy	swelt	374	42	91	36
+1507	nodm4	Winter chill	swelt	433	13	0	36
+1506	map-cyhaz3dm3	iFrag	cyberhazard	-1	0	0	1
+1505	svr_wb	WolkenBruch	Schulz-VR	434	19	0	1
+1504	falling-water-q3a	Frank Lloyd Wright's - Falling Water	187-J4CK4L	400	16	0	1
+1503	jaxdm10_jaxtourney3	Dead of Winter	Jax_Gator	392	41	92	35
+1502	mw3tourney2	Untouchable	MaGiC-WaLKeR	425	12	0	3
+1501	q3towerod	Tower of despair	Devlin	368	15	0	3
+1500	map-20kctf1	Out of My Head	<|3FG20K>	-1	0	0	8
+1499	evilslave_nosoundtrack	EvilslavE	MF	296	13	0	8
+1498	mvdm10	Iron Lady: Bigger	Munyul Verminard	-1	0	0	3
+1497	map_noq3dm2pt2	noq3dm2pt2	noname	-1	0	0	3
+1496	rsptn_trn01	PainKiller RMX	RasputiN	-1	0	0	3
+1495	rsptn_ffa01	NeverSummer Nights	RasputiN	300	13	0	3
+1494	bo3dm10	Bitter Space	poub	-1	0	0	3
+1493	axzctfmaps	axzctfmaps	Derkesthai	-1	0	0	8
+1492	lsjg_coop	MaXimus	LordSquart & Jax_Gator	415	59	0	1
+1491	map-20kdm2	Return to Castle: Quake	<|3FG20K>	388	17	0	3
+1490	x3maps_v1	X3maps_v1	Various	375	11	0	24
+1489	q3_hfmpak	q3_hfmpak	hell<>fire	-1	0	0	1
+1488	qvisions	Qvisions map pack	Quint	399	36	0	3
+1487	q3shw14	Memento Mori	ShadoW	413	19	0	33
+1486	map-q3hexdm2	q3hexdm2	Hex	-1	0	0	1
+1485	ospra3map1	Ra3map1 OSP	Mortal	388	17	0	68
+1484	devlinpack1a	Devlinpack 1	Devlin	-1	0	0	1
+1483	eggctf1	Wrong Again	Eggman	355	11	0	8
+1482	psidm7	cynosure	psion	412	121	93	1
+1481	sgq3t1	The Playground	sTiVen	-1	0	0	35
+1480	map-q3arc1	Lune-Base	blaster9	-1	0	0	3
+1479	tm5	Turtlemap 5	Various	339	16	0	11
+1478	guile09dm1	Arena of Despair	guile09	379	19	0	7
+1477	ame7q3tny1	Take to the Sky (Tornado Remix)	amethyst7	364	13	0	3
+1476	ra3mw1final	In Perfect Harmony	MaGiC-WaLKeR	398	12	0	64
+1475	rush3t2	A Shot In The Back	RushFur	431	16	0	3
+1474	sixth_sense	Sixth_Sense	CP]I[Omega	169	29	0	3
+1473	reqdm4	Temple Of Solstice	Requiem	362	15	0	1
+1472	aqua	Aqua Arena	Phillip Quilter	413	15	0	7
+1471	bubtny4	Dirty Little Secret	ButterB	438	27	0	35
+1470	teddm1	Deep Inside	Teddy	339	13	0	37
+1469	map-charon3dm12	Stir Fried Rocks Attack	Charon	409	14	0	35
+1468	mcbugzzq3dm7	Lurkin' Grounds	McBugzz	-1	0	0	3
+1467	maza	DMmakkintosh	M@kkintosh	-1	0	0	3
+1466	teddm2	Bullet Ride (2)	Teddy	395	19	0	39
+1465	storm3tourney4	The Platform	StormShadow	422	16	0	35
+1464	g3dm8	The Happy Rocketjumper	GormenDIzer	-1	0	0	1
+1463	monkshaven	Monkshaven	Europa	-1	0	0	1
+1462	btc	Beyond The Cemetery	Kirk Barnes	290	13	0	1
+1461	man0man	man0man	DeadEyes	314	11	0	1
+1460	arena999	Arena 999	BUN	-1	0	0	3
+1459	nodm2	powahaus	swelt	425	10	0	37
+1458	malice	Malice	Mj	-1	0	0	1
+1457	tanq3a_dm1	Crescents	tanyeli	322	16	0	1
+1456	gf1dm1	The Quick And The Deadone	CrUdE	-1	0	0	1
+1455	tri_clonus	Tri_Clonus	GranMasterQ	-1	0	0	1
+1454	hindustry	heavy industries	froofy	-1	0	0	1
+1453	love	Love Comes To Town	Pila	-1	0	0	3
+1452	ek3dm1	The Abandoned Post	Electro & Killazontherun	416	105	94	35
+1451	map-burning1	Burning Reminders	Mr.Lake	417	223	95	1
+1450	ptm	Pass The Map	Various	375	12	0	1
+1449	dae3dm3	dae3dm3	Daemion	-1	0	0	3
+1448	nodm1	Hommage to the Bad	swelt	-1	0	0	35
+1447	p3fun	Pigs Pit	occ|pigbomb	387	27	0	3
+1446	twogods	Two Gods	BUN	-1	0	0	3
+1445	wvwq3dm6	Kryptonite	wviperw	420	14	96	35
+1444	mvctf01	A Small Rush	Munyul Verminard	-1	0	0	8
+1443	mw3tourney1	TecH TeRRoR II	MaGiC-WaLKeR	348	11	0	3
+1442	ldaq3a05ctf	LDAQ3A05CTF	Lee David Ash	297	15	0	8
+1441	dm-turbine4	Unreal Kingdoms	Ocrinair	-1	0	0	1
+1440	q3whdm1	Tomb of Retaliation	Wilhelm Hell	-1	0	0	3
+1439	tm4_baal-peor	Baal-Peor's Urban Psychosis	Baal-Peor	-1	0	0	1
+1438	q3dm47	Temple of Many Deaths	Fraggel*of*Quebec	223	14	0	9
+1437	official-cmp1_v2	Community Map Pack 1	CMP team	410	17	0	7
+1436	pjw3tourney3	Pretend Girlfriend	pjw	409	14	97	35
+1435	neoctf1	I'm the One	Neotic	-1	0	0	8
+1434	r9ra3	Mozelles Dream Child	Evil_Cremator	-1	0	0	64
+1433	gs3dm5	Tatatu	GrindSpire	449	20	98	5
+1432	q3mrldm2	Lucifer's Hideout	Mr.LyCon	325	11	0	1
+1431	ev_tpmc	Ev_tpmc	Eversor Omni Rei	417	13	0	12
+1430	xeronimous_final	Xeronimous	<<<ALIEN>>>	-1	0	0	3
+1429	spacearena3	SpaceArena 3	Deek	238	20	0	8
+1428	frozencolors	Frozen Colors	79DieselRabbit	436	43	0	24
+1427	dk7	dk7	Maniac	255	10	0	3
+1426	ldaq3a06dm	LDAQ3A06DM	Lee David Ash	358	13	0	1
+1425	runonemty	runonemty	RAD[BITCH]	318	10	0	1
+1424	cmp1-dm5	Take to the Sky	amethyst7	414	16	0	3
+1423	tm4	Turtle Map Pack 4	Various	305	19	0	11
+1422	map-wangctf1	Attack of the Giant Space Dildoes	WangButter	430	10	0	24
+1421	zaxxonia	zaxxonia	<<<ALIEN>>>	388	58	0	3
+1420	spacearena1	SpaceArena 1	Deek	292	13	0	1
+1419	spacearena2	SpaceArena 2	Deek	302	11	0	9
+1418	spacearena4	SpaceArena 4	Deek	280	10	0	9
+1417	cttourney1	Cold Metal	Geit	404	35	0	35
+1416	pur3ra3map3	Enemy Among Us	RivrStyx	-1	0	0	64
+1415	flip_tourneypack	flip_tourneypack	flipmode	-1	0	0	3
+1414	eyeofthestorm	Eye Of The Storm	bwf & Shub-Niggurath	373	11	0	1
+1413	dm-turbine2	Unreal Realms	Ocrinair	-1	0	0	1
+1412	wwq3dm1	Xtreme Insanity	WarMachine	403	17	0	3
+1411	evilcathedral	The Evil Cathedral	[D.A.]Vincent Vega	-1	0	0	1
+1410	tang01	Tang Dynasty 01	archql(china)	391	11	0	1
+1409	devodm1	Jocko Destructo	G0DR0CK3T =D3V0=	-1	0	0	1
+1408	sitnor	Sacrifice in the Name of RA	Max3Dguru	-1	0	0	3
+1407	polaris	Polaris	MopAn	385	92	0	24
+1406	on-xctf1	The Bad Ball	on-X	402	22	0	8
+1405	asteroid	Asteroid	Dodo	371	17	0	8
+1404	srdm1	St3v3n's Tomb	St3v3n	-1	0	0	1
+1403	matlab101_simple	Simple	Matt Cole	-1	0	0	1
+1402	stormatordm1	Stormatorium	Evil_Cremator & StormShadow	393	28	0	5
+1401	ss7	Storm Sector 7	An7hrax	-1	0	0	1
+1400	1024ucontestpack	210u map contest	Various	-1	0	0	3
+1399	q1dm4v2	The Bad Place (3)	Mink	358	12	0	3
+1398	duel	Duel	Kirk Barnes	-1	0	0	3
+1397	q3shw12	Pora umiera? (Time to die)	ShadoW	389	11	0	35
+1396	q3map-dez3dm6	Pulp Friction	DEZPERADO	-1	0	0	3
+1395	q3map-dez3dm5	Dark Arches of Pain	DEZPERADO	-1	0	0	5
+1394	purgatory	Purgatory	BUN	-1	0	0	3
+1393	neotech_lcn	Neotech	Mr.LyCon	315	12	0	3
+1392	ensptourney1	spielplatz	eNFlamed	-1	0	0	3
+1391	lsdm3_v1	Eternal Blue V.1.0	LordSquart	396	29	0	3
+1390	q3w_newbiecomp	Q3W Newbiecomp	Various	349	20	0	3
+1389	hmtfinal	Heavy Metal Town	Ekat	424	30	0	21
+1388	rjdm2	Delusions of grandeur	jpx	-1	0	0	3
+1387	sykodm3	Pyramid of Death	syKo	-1	0	0	1
+1386	af3gate-final	Pharaoh's Gate	haste	427	38	0	8
+1385	mvdm09	Green	Munyul Verminard	348	12	0	35
+1384	kmdm3	Bad Behavior	Christopher (killer) Miller	-1	0	0	3
+1383	skytown2	Skytown II	Anton	365	36	0	1
+1382	uozq3ta1	Crossed World	uoz	-1	0	0	16
+1381	uozq3ta2	Lost in time	uoz	293	10	0	16
+1380	th_after11x	After Forever	Raven & KnightMB	435	17	0	16
+1379	ta_arena110	...eam reliqui marmor	Anwulf	383	10	0	18
+1378	map_black_star	Black Star	*papri-K*	-1	0	0	3
+1377	lanaholics-forever-q3a	Lanaholics Forever	187-J4CK4L	-1	0	0	3
+1376	kitfinal	Victimized	Kit Carson	413	44	0	35
+1375	ffdm2	Patibuh's Lair	blemish	427	26	99	35
+1374	akumaq3dm8	HardWired	Akuma	423	23	0	35
+1373	llag_q3dm1	bloodclouds	llagavuul	-1	0	0	1
+1372	tfzse1	avengeance	psion	413	32	0	3
+1371	trajectory_final	Trajectory GeoComp	Mr.LyCon	425	22	0	3
+1370	bo3dm9a	Come as you are	poub	-1	0	0	35
+1369	kesq3dm1	Chains of Darkness	Kestrel	371	12	0	1
+1368	srdm2	Ghost Town	St3v3n	-1	0	0	1
+1367	spaceneed	The Ultimative Need for Space	Bene	-1	0	0	3
+1366	quimera	Quimera	JAJ	408	19	0	3
+1365	wvwq3dm4	Geometrica	wviperw	416	40	0	1
+1364	stauf	Stauf's Last Stand	David M. Law	327	11	0	3
+1363	q3fp2002	The Frag Pipe 2002	Simon	348	14	0	3
+1362	hal_palindrome	Palindrome	Hal9000	366	29	0	24
+1361	mikectf1	Volkskammer	mIKE	323	10	0	8
+1360	hydrogen	Hydrogen	keditok	366	11	0	24
+1359	map-the_eternal_prisoner	The Eternal Prisoner	Morgoth (Hubert Pongratz)	391	16	0	1
+1358	bk_thetruth	The Truth	Robert Muetzner	-1	0	0	3
+1357	wvwq3dm5	Walk Don't Run	wviperw	382	14	0	35
+1356	shad3dm1_v11	Shad3DM1 - Damaged (v1.1)	Shadowdane	388	20	0	3
+1355	hdm2	Maximum Carnage	}{ammer	379	20	0	1
+1354	skytown	Skytown	Anton	351	23	0	1
+1353	d2map01ultra	Entryway Ultra Remix	Amphetamine	-1	0	0	1
+1352	lichtwaerts	lichtwarts	-cha0s-	393	32	0	1
+1351	l3dm1	Just Like Suicide	Lukin	321	12	0	35
+1350	jb3dm7	Flashback (2)	johnboy	-1	0	0	3
+1349	pdcottage	Pile Driver's Cottage	MF	-1	0	0	2
+1348	dm6b2r	BRIDGE 2 RAIL 2 SESAMESTREET	ibt.tbat & ibt.illu	-1	0	0	0
+1347	map-qfraggel3	Swiss Cheese Trickster	Q-Fraggel	432	172	100	37
+1346	mvdm08	Pure Ugly	Munyul Verminard	318	14	0	35
+1345	hongx	Hong Exploder	Wren Hong & Johnny Hong	396	28	0	1
+1344	map-acid3dm2	bern.stein.zimmer	acid	408	24	0	3
+1343	utopia	Utopia	Anton	-1	0	0	1
+1342	cmp1-dm6	DSI:4.7	evillair	390	25	0	3
+1341	obsolete_tourney	Obsolete	EpicGlottis	390	12	0	3
+1340	turboctf01	Green Nightmare	Turbo	368	10	0	24
+1339	bario_dm2	once was one way	BARIO	-1	0	0	1
+1338	genstart2	Eternal Arenas	Amphetamine	310	10	0	3
+1337	stei11	courbe dominante	Elmar Steinbock	337	15	0	3
+1336	bo3dm8	Do you remember Love	poub	-1	0	0	37
+1335	doghouse	Doghouse	Sara	363	12	0	1
+1334	mwr	Majors War Room	<P>Xeon	235	10	0	3
+1333	soo	Soo	Totr	-1	0	0	3
+1332	tig_mouldy	Mouldy Old Bastard	Tigger-oN	417	52	101	35
+1331	bastir	La Bastille	Sock	391	57	0	24
+1330	cascades	Cascade Rails	shadowland2000	393	22	0	1
+1329	towers	Towers of death	Anton	223	12	0	3
+1328	metalmeat	MetalMeat	Jora	-1	0	0	3
+1327	10kdm8	High in the Sky	A10k	-1	0	0	3
+1326	nafley_b	Nafley pack b1	oNiCkz	381	20	0	3
+1325	dm3-space	Darkman]I['s Space	Darkman]I[	430	10	0	1
+1324	tranquil	tranquil place	Mj	-1	0	0	1
+1323	neongenesis-q3a	NEON GENESIS	187-J4CK4L	125	11	0	3
+1322	brmctf1	BicycleRepairMan's CTF 1: SPEED	BicycleRepairMan	133	10	0	8
+1321	geckdesert	Geckos Desert	gecko	386	28	0	3
+1320	crem2	60 minutes of hell	Evil_Cremator	266	14	0	3
+1319	pit	Lava Pit	Anton	-1	0	0	3
+1318	lostcanyon-q3a	Lost Canyon	187-J4CK4L	300	19	0	3
+1317	hampster	Cute Hampsters Association	cavefish	394	24	0	3
+1316	srtourney1	St3v3n's Arena	St3v3n	-1	0	0	3
+1315	c-arena	Chemical Arena	Anton	-1	0	0	3
+1314	qbw	Quake, Beer, and Wrestling	{MoD}SnyperKiLL	314	14	0	1
+1313	q3macho6	respawnfrag	macho	-1	0	0	35
+1312	zipdm3	once upon a brush	Zippie	404	105	0	3
+1311	vso3dm1	Scorchio	viper	-1	0	0	3
+1310	dubneoc	Neorganic Epiphany	Dubbilan	379	56	0	3
+1309	ktsdm4	Six Sided Figure	Krash	406	26	0	3
+1308	waxxgeo1	n i t r a	psion	410	34	0	1
+1307	neoluxor	NeoLuxor	Jester Spaz	-1	0	0	3
+1306	storm3tourney2	Nuclear Wasteland	StormShadow	412	125	102	3
+1305	geit3ctf2	Des Hertogens Hove	Geit	433	38	0	24
+1304	lctimewell	In The Well of Time	Blurr	401	42	0	1
+1303	jayctf	Theoretical Probability	Lake Trout	-1	0	0	8
+1302	qbeast_nomusic	Qbeast	Quint	398	54	0	3
+1301	mvctf02	4 for a Laugh	Munyul Verminard	320	24	0	8
+1300	pjw3dm4	Beneath A Distant Sun	pjw	345	36	0	35
+1299	1024_vs_me	1024_vs_me	mIKE	405	10	0	3
+1298	map-rdq3dm8f	Here comes the pain	RedDot	-1	0	0	3
+1297	sk8park-q3a	SK8 PARK	187-J4CK4L	280	34	0	1
+1296	gon2_nomusic	GON2 - Back to Navarone	Quint	407	19	0	1
+1295	under_the_hammer	Under The Hammer	IMMORTAL	383	15	0	5
+1294	huan3cpm1	Veinte de abril del noventa	Huan	-1	0	0	35
+1293	dk_gc2	Murder Hole	dONKEY	-1	0	0	3
+1292	pur3ra3map2b	Operation: Mark of the Beast	RivrStyx	348	15	0	64
+1291	wvw_ra3	Sinking Deeper	wviperw	-1	0	0	64
+1290	pjw3radm1	shine on	pjw	-1	0	0	3
+1289	thedomeofmayhem	The Dome Of Mayhem	Shub-Niggurath	241	16	0	1
+1288	q3di	Desert Installation	Jester Spaz	-1	0	0	1
+1287	cyb3tourney1	Secluded Complex	Cyben	330	11	0	35
+1286	szq2dm1ish	Q2DM1-ISH: The Edge Remix	Jamin Bulyk	408	29	0	3
+1285	2pmc-pak	chaosquake.de 2.part map contest	Various	-1	0	0	3
+1284	jb3dm13	Foghorn's Palace of Hate	johnboy	-1	0	0	1
+1283	knivesdm1	era	knivesOUT	-1	0	0	1
+1282	bgmappak1	SYSTEM FAILURE - Burial Grounds Map Pak 1	Various	410	133	0	1
+1281	outpost	Egyptian Outpost	Q	428	28	0	21
+1280	map_vulcan_dmu	Vulcan Death Grip	BodyCounter-DMU-	-1	0	0	3
+1279	bubctf1	The Vast and Furious	ButterB	416	53	103	24
+1278	freefall	Freefall	Myth	392	18	0	3
+1277	novacain	Novacain	Lavaman	300	10	0	9
+1276	10ks2	Simplicity (2)	A10k	-1	0	0	3
+1275	pjw3tourney2	Harder Than Hate	pjw	367	18	0	35
+1274	ra3techx	Time Machine	Techx	-1	0	0	96
+1273	gridlocked	Gridlocked	Dave Schwan & Max Fiordalisi	-1	0	0	9
+1272	dystopia	Dystopia	EraSerX	283	10	0	3
+1271	teqdm2	Propaganda	tequila	390	26	0	5
+1270	wvwq3dm3	Vacant	wviperw	401	17	0	35
+1269	rh3trny2	THY UNLIGHT	HATRED	-1	0	0	3
+1268	tfzij4	Cellblock: Q3	psion	367	12	0	1
+1267	wtf-q3a_v2	WTF-Q3A-v2	Various	368	81	0	8
+1266	kgbtourney2	wusel-dusel-place	Meisterlampe	379	12	0	3
+1265	kgbdm2	Good Bye [KGB] , we'll miss you	Meisterlampe	-1	0	0	1
+1264	feldm1	Petty Larceny	Felonious	367	19	0	1
+1263	deadmeat	Deadmeat	Pete Parisi	395	52	0	3
+1262	wdw3dm4	No Remorse!	Wiebo de Wit	-1	0	0	3
+1261	tm3	Turtle Speedmap #3	Various	332	19	0	11
+1260	hellra3map1	Dude, You Can Go To Hell	<|3FG20K>	-1	0	0	64
+1259	fatal	Fatal Fastness	Q	375	12	0	1
+1258	jmdm2	More Foolery	JEDMaster	-1	0	0	3
+1257	crem1	Pure Evil (2)	Evil_Cremator	333	10	0	3
+1256	maligo	Maligo	Sloanbone	192	27	0	1
+1255	ctctf	Chickenteam CTF - Mappack 1	Chickenteam	392	101	0	8
+1254	m3amap2	Let The Good Times Roll	m3a team	-1	0	0	96
+1253	ra3slob2	Forgivable Sins	SLoB	354	12	0	64
+1252	q3macho5	Revenge Of Ra	macho	-1	0	0	3
+1251	mapsparth	sparth	nunuk	391	46	0	3
+1250	mksteel	MKSTEEL - Fistful of Steel	Killer	428	28	104	5
+1249	lsdm2_full	Mustaine Return	LordSquart	404	40	0	3
+1248	panzerq3dm6	Quarantine	Panzer	-1	0	0	1
+1247	alm3dm2	Darkness of Christ	ALMighty	346	19	0	1
+1246	darkfortress	dark fortress	flipmode	-1	0	0	1
+1245	map-dqndm02	Kozmik SN4K3	dauqn	-1	0	0	3
+1244	chiropterata	ChiropteraTA	Alcatraz, nunuk & Sock	466	22	0	16
+1243	chiropteradm	ChiropteraDM	Alcatraz, nunuk & Sock	420	141	105	3
+1242	polo3dm5	Berserker	polo	398	15	0	33
+1241	jaxdm9	Invalid Transmission	Jax_Gator	345	21	0	3
+1240	gomore	One Down (2)	Gear	-1	0	0	8
+1239	lotbot_map01	Invade The Space	Lotbot	-1	0	0	3
+1238	subd25	Subd25	Slater	-1	0	0	1
+1237	dk_dmv2	Hall of Valhalla-Meat Yard	dONKEY	-1	0	0	1
+1236	poq3dm5	Deeper blue	blemish	367	27	0	37
+1235	c2kdm2	an eye for an eye	Cart2K	307	15	0	3
+1234	map-tdof	The Department of Frag	keditok	345	10	0	24
+1233	jmmstation	Mada Station	JEDMaster	-1	0	0	1
+1232	oingy_boingy	Oingy_Boingy	Y-STU-K	-1	0	0	3
+1231	map-muttdm1_32se	The House of Quad Special Edition	-Muttly-	-1	0	0	3
+1230	enig-dm1	Deathfall	Enigma1625	-1	0	0	3
+1229	rjldm2	Renaissance	r3tina	406	21	0	1
+1228	qxctf1_ta	Speed Metal (TA)	Quaker-X	408	15	0	16
+1227	necro_gate1	Temple of Nanna called Sin	Arcana	-1	0	0	9
+1226	flashpoint	Flashpoint	Bubo	-1	0	0	1
+1225	map-rdq3dm9	Blood red	RedDot	-1	0	0	3
+1224	q3sfb	Space Factory Battleground	GregQ & Andy-S	-1	0	0	1
+1223	gamershome	Home of the gamer	Fiesling	421	34	0	1
+1222	el3dm1	[ e v i l s p a c e ]	evillair	388	21	0	3
+1221	park	Central Park	LooF	379	13	0	3
+1220	dustrun	DustRun	*papri-K*	352	11	0	3
+1219	dw_fb	Forbidden Basement	Dim_Walker	-1	0	0	1
+1218	grimdm1	GRIM DM 1	Grimbob	-1	0	0	3
+1217	rockit	Rockit	1stBloodHunter	-1	0	0	3
+1216	bap3dm2	Cachectic Machination	Shallow[BAP]	397	53	0	3
+1215	bubtny2	Empty Voice of Despair	ButterB	423	13	0	3
+1214	zipdm2	roquefort	Zippie	372	36	0	1
+1213	asb_dm3	The Fire Temple	arshishb	400	10	0	1
+1212	acquiescence	Acquiescence	Europa	-1	0	0	1
+1211	crueltrick	CruelTrick	h0peless	-1	0	0	1
+1210	assault	ASSault	LEVELORD?	314	46	0	1
+1209	ame7q3dm1	Alatair Keep	amethyst7	400	10	0	1
+1208	alkdm14	Journey	[Kona]	381	13	0	3
+1207	tymo3t3	Flashback	Tymo	400	15	0	3
+1206	map-quake_tundra	Not Quite Tundra	DakroN	-1	0	0	3
+1205	10kt5	Running Around	A10k	-1	0	0	3
+1204	wharehouse	It's go time!	Hell_Bender	-1	0	0	1
+1203	tm2	Turtle Speedmap #2	Various	357	17	0	11
+1202	wintergames	Winter Games	Comic Relief	451	40	0	1
+1201	storm3tourney1	GLooM	StormShadow	414	45	106	3
+1200	druel2	Mali'e (Running Through Propellers)	Dru	-1	0	0	3
+1199	towerdm	Tower Death Match	The Boy	-1	0	0	3
+1198	theplant	The Plant	Gibd	-1	0	0	3
+1197	kineterra1	Kineterra1	Kit Carson & Nemo	424	80	0	24
+1196	hymn	A Hymn To Rocket Launcher	IMMORTAL	404	46	0	1
+1195	giantshome	Home of the Giant	Fiesling	413	20	0	1
+1194	map-digital	The Digital Arena	MATADOR	321	13	0	35
+1193	gshores3	Grim Shores 3 ~ Atlantis	Sir Fragalot	396	69	0	8
+1192	ascend	Ascendancy's Gym	Gear	-1	0	0	0
+1191	zeus	Temple of Zeus	Psycho	-1	0	0	1
+1190	xdm4	xdm4	the Shib	371	17	0	35
+1189	praetorian	The Praetorian	DECAY	357	11	0	1
+1188	pjw3dm3_tourney	Jumping to Contusions - Tourney Version	pjw	313	10	0	3
+1187	tscabdm2	FreeBase	Tscaboid	323	13	0	1
+1186	map-rubic-dmu	Rubic's Back and He's Pissed!	RaiLBaiT! -DMU-	365	15	0	3
+1185	zm3dm1	Suicidal Dream	zamolxis[morphine]	-1	0	0	1
+1184	mkvdv	MKVDV - Vorsprung durch Vernichtung	Killer	405	30	0	1
+1183	mvdm07	MVDM07 - Born to Jump	Munyul Verminard	-1	0	0	3
+1182	quintdm3	The Wisdom Machine	Quint	388	16	0	1
+1181	nb3dm1	Shotgun Shindig	Neil Beech	-1	0	0	3
+1180	qd3dm1	Space BattleGround Pro	Qd	350	13	0	3
+1179	q3fc	Funeral Complex	GregQ	-1	0	0	1
+1178	rdogdm4	Epoch	Reservoir DoG	426	58	107	39
+1177	wvwq3dm2	Drift Away	wviperw	421	24	0	37
+1176	rodez	RODEZ	SilverClem	366	38	0	1
+1175	storm3dm2	Beneath the Remains	StormShadow	354	13	0	1
+1174	safari	Safari	Futureprobe	321	13	0	3
+1173	wos	Wings of Satan	bryant777	-1	0	0	1
+1172	mvdm06	MVDM06 - MunY Oh Won	Munyul Verminard	-1	0	0	3
+1171	dantesca_nomusic	Dantesca - Book One	Quint	319	23	0	3
+1170	zeitgeist	ZeitGeist	-cha0s-	408	27	0	3
+1169	unlimited	unlimited	Rebel Assault	340	13	0	3
+1168	q3acdm4	The Bunker	An7hrax	-1	0	0	3
+1167	placid	Placid	RaiLBaiT! -DMU-	-1	0	0	3
+1166	afearofstone	A Fear Of Stone	flyingmonk	-1	0	0	1
+1165	hrewty3ctf1	Funk dat!	Quakeulf	290	12	0	8
+1164	scandm1	Lunar Landings	Scancode	365	18	0	3
+1163	metalharmonics	Metal Harmonics	keditok	228	10	0	3
+1162	q3nbdm5	NBDM5 - Ouange - Grostarin DM4	Grostarin	394	18	0	35
+1161	map-dreadnought	Dreadnought	keditok	378	10	0	16
+1160	jaxtourney1	Stranglehold	Jax_Gator	403	37	0	3
+1159	map-charon3dm11v2	Liquid Carbon (v2)	Charon	425	76	0	3
+1158	pjw3dm3	Jumping to Contusions	pjw	401	19	0	5
+1157	deck-eb	Deck EB	Europa	-1	0	0	3
+1156	ctf1_fpp_pl	CTF1 for www.fpp.pl	Knight Lore''FC	-1	0	0	8
+1155	map-dm1_ctf	Arena Gate CTF	sir capalot	-1	0	0	8
+1154	map-charon3dm10	inextremis	Charon	411	115	108	3
+1153	jaxdm7	Stranglehold (FFA)	Jax_Gator	390	22	0	35
+1152	tm1	TurtleSpeedmap 1	Various	302	21	0	11
+1151	castle	Dark Castle	Jan Janele	348	15	0	1
+1150	marvssiw	MarVSSiw : Marcus Vs Siw@go2.pl	Marcus & Siw	-1	0	0	3
+1149	x0r3	The 3 Dayer	the Shib	395	14	0	35
+1148	smfctf1	smfctf1	Storm{SmF}	-1	0	0	8
+1147	rdogdm2-v1.1	Shakedown	Reservoir DoG	417	21	0	35
+1146	minimojo	Mini Mojo	GONNAKILLYA!	-1	0	0	3
+1145	match03ver1	A LARGE FLUFY CAT OF DEATH!	Castle	-1	0	0	3
+1144	spacial	spacial	Rebel Assault	345	10	0	3
+1143	match02v1	Match 2! Dark Castle	Castle	-1	0	0	1
+1142	ww3dm1	Nethren	Ww3	-1	0	0	3
+1141	jaxdm8	Iron and Stone	Jax_Gator	403	51	0	3
+1140	polo3ctf1	revolution 909	polo	404	24	0	8
+1139	polo3dm4	apologie	polo	413	19	0	3
+1138	qxctf1_q3	Speed Metal Q3	Quaker-X	400	12	0	24
+1137	xsdm1	Dual Fantome	the Shib & fhn-SweepeR	432	11	0	35
+1136	poq3dmix	Deep blue	VIAGRAA	-1	0	0	37
+1135	ut_japangarden	The Japanese Gardens	Devlin	-1	0	0	8
+1134	ilp2001	ILP2001	Kit Carson	-1	0	0	64
+1133	wtf-q3a	WTF-Q3A	BerneyBoy	375	59	0	8
+1132	q3_evilf-ta	Evil Machina (TA)	Flava Clown	-1	0	0	16
+1131	q3_evilf	Evil Machina	Flava Clown	-1	0	0	3
+1130	q3hjdm2	MR Fry's Revenge	BIGFooT_47	343	10	0	1
+1129	q3hjdm1	Hurt so good	BIGFooT_47	-1	0	0	1
+1128	klzegypt	Tomb of Necrobiosis	Killazontherun	400	53	0	3
+1127	platform6	Platform6	Cyben	433	55	0	1
+1126	pjw3dm1	Kiss the Sky	pjw	303	19	0	1
+1125	skeeter	Skeeter	BadMonkey	-1	0	0	0
+1124	q3axctf2	A HAIL OF RAIL	axbaby	302	15	0	8
+1123	map-dmmtp	Temple at Full Moon	kat	-1	0	0	1
+1122	hctf3	Orbital Rampage	}{ammer	396	42	0	8
+1121	fusiondm04	Blobby Goo	Fusion	385	21	0	3
+1120	kctf3	Pharaoh's Revenge	Dutch[K]	381	32	0	8
+1119	teamtemple	Team Temple (Q3A)	BerneyBoy	352	34	0	12
+1118	asb_dm1	The Shortest Yard (2)	arshishb	-1	0	0	3
+1117	ldaq3a01dm	LDAQ3A01DM	Lee David Ash	-1	0	0	1
+1116	sithtdm1	Black Knight s Fragyard	<BKA]|[Cu$ith>	358	10	0	5
+1115	map-20kdm1	Tempered Graveyard	<|3FG20K>	-1	0	0	1
+1114	millennium3	Millennium3	DeFrag[SK]	-1	0	0	1
+1113	egyptians	LOST EGYPTIAN	Elmar Steinbock	-1	0	0	1
+1112	octagon-dtd	Octagon	dTd	-1	0	0	3
+1111	ldaq3a02dm	LDAQ3A02DM	Lee David Ash	360	10	0	3
+1110	dubenigma	Lucid Enigma	Dubbilan	417	61	0	3
+1109	jaxdm5	Deimos	Jax_Gator	373	36	0	1
+1108	concrete	Concrete	wviperw	-1	0	0	35
+1107	casdm9v1	Water Giant	Castle	381	41	0	24
+1106	desperation	Desperation	Gael	405	11	0	1
+1105	doom_rail_v2	Dead Simple (5)	BerneyBoy	377	35	0	3
+1104	q3-map-masafi	Masafi Oasis	Knight Cloud	-1	0	0	1
+1103	fraghouse	fraghouse	apfrag	349	24	0	1
+1102	gr_arena110	Fiemus Ravi	Anwulf	321	17	0	2
+1101	teamtemple_ta	Team Temple	BerneyBoy	390	31	0	16
+1100	megadm1	Sudden Death	MegaMan	-1	0	0	3
+1099	sacrament	The Sacrament	GibbaWho?	-1	0	0	1
+1098	tig_out	Out on a Limb	Tigger-oN	413	80	109	3
+1097	q3hctourney1	Ranger's Playground	hOlycOw	379	17	0	3
+1096	q3ndm3	Cadavre's domain	nihil	401	63	0	1
+1095	coldwar-ta_v3	ColdWar[TA]	sedric	430	22	0	16
+1094	bubdm1	Giants Among Us	ButterB	367	21	0	7
+1093	gentledm1	The Very Beginning Of Me	swar)v(	340	10	0	3
+1092	q3lojtourney2	Aerumnosus	LoJiK	-1	0	0	3
+1091	q3pacman	Q3Pacman	CuBeBoY	367	16	0	3
+1090	psyco3dm3	Der Mond	Psycotic	385	13	0	1
+1089	kitdm10	are friends gothic?	Kit Carson	394	23	0	5
+1088	excq3dm20	Revenge At The Gates Of Hell	Excelsiore	-1	0	0	3
+1087	q3otown	otown	fuel	352	12	0	0
+1086	q3a2-v2	Return To Atlantis	Imric	379	14	0	3
+1085	killfactor	Kill Factor	RUSKULL ]CWA[	-1	0	0	24
+1084	sinbolik	sinbolik	CoOL_bEr	-1	0	0	1
+1083	unavi	unavi	Rebel Assault	377	13	0	1
+1082	genvv	Villain's Village	{STD}General	401	47	0	1
+1081	geit3dm6	Black Shining Leather	Geit	423	33	110	3
+1080	boxen	Bouncin 'Tween Da Boxen	BadMonkey	352	17	0	1
+1079	hrodm01	Bridging the Gap	Hr.O	378	29	0	1
+1078	fast_baby	Fast Baby	*papri-K*	-1	0	0	2
+1077	kamq3dm2	Discontent	Kamarov	411	118	111	3
+1076	jaxdm6	Kiss Of Death	Jax_Gator	352	35	0	1
+1075	rq3dm3	Gothic Strike	McBugzz	340	10	0	3
+1074	dw_nona	The Nona	Dim_Walker	-1	0	0	3
+1073	sykodm2	Aerial Dreams	syKo	312	15	0	3
+1072	sykotrny3	Emptied	syKotic	-1	0	0	3
+1071	sykotrny1	No Rest For The Weary	syKo	-1	0	0	3
+1070	hodq3dm1	God Of Emptiness	RRROOOAAARRR	399	55	0	1
+1069	htourney2	Space Jam 2	}{ammer	363	21	0	3
+1068	dae3tourney1	Night of Full Moon	Daemion	-1	0	0	3
+1067	mjkq3adm2	The frayed end's of sanity	ShadowZombie	-1	0	0	3
+1066	nexus9	Nexus-9	TwitchFactor	373	11	0	1
+1065	dq3a	DQ3A	Deny	-1	0	0	1
+1064	bbq3dm2	Mental Oasis	Bushboy	377	17	0	1
+1063	jntourney1	Bullet Ride	Qthulu	368	20	0	3
+1062	bloodstream	blood stream	FRENZIC	425	12	0	3
+1061	casablanca	Casablanca	Comic Relief	429	32	0	1
+1060	cstourney2	Outpost of Heaven	<BKA]|[Cu$ith>	-1	0	0	3
+1059	dag3tourney1	The Garden	Dagheti	355	11	0	3
+1058	toface	ToFace	Hans Anthes	-1	0	0	8
+1057	unholy	Unholy	Hans Anthes	-1	0	0	3
+1056	marsv1	Vermilion Dream	Goose & Castle	411	25	0	5
+1055	alm3dm1	Power Metal	ALMighty	407	82	0	1
+1054	birthmachine	The Birth Machine	Quint	392	23	0	3
+1053	arena110	subtilis et simplex	Anwulf	-1	0	0	3
+1052	battledome	Battledome	XenoGenic	-1	0	0	3
+1050	coldwarctf_v3	ColdwarCTF	sedric	413	39	0	8
+1049	sith3tourney3	Cross of Pain	<BKA]|[Cu$ith>	265	10	0	2
+1048	celticcross	Celtic Cross	DanRok	-1	0	0	1
+1047	polo3dm3	dead boy's poem	polo	383	26	0	35
+1046	gon_no_music	The Guns Of Navarone	Quint	393	48	0	1
+1045	trictf1	Foreshadows CTF	Dragonne{TRIAD}	371	34	0	8
+1044	wasted	Wasted Space	Christopher (killer) Miller	310	10	0	1
+1043	xcess	xcess	Scalp	-1	0	0	3
+1042	ruin	The ruin	LooF	232	15	0	8
+1041	monkhell	MonkHell	Slater & Europa	-1	0	0	1
+1040	geit3ctf1	Castle CTF	Geit	408	53	0	8
+1039	match04v1	The Potato	Castle	-1	0	0	25
+1038	grieverdm2	Zeus' Logic	Griever	280	10	0	3
+1037	headroom	Headroom	Europa	-1	0	0	1
+1036	map-charon3dm9	Anticipating Oblivion	Charon	384	19	0	3
+1035	skye3ctf1	Spaced Out (2)	Skye	-1	0	0	8
+1034	deathtube2	Welcome To My Deathtube	ManicGibber	-1	0	0	3
+1033	dm_temple	The death temple	Chris.	-1	0	0	3
+1032	lsdm1	Desert Temple	LordSquart	427	86	0	1
+1031	casdm8v2	Heads Down	Castle	-1	0	0	3
+1030	electro_gothic	Electro_Gothic	{Dark_Prophet]vor[	-1	0	0	1
+1029	relixdm8	Gradual Panic	Relix	348	10	0	1
+1028	gd_rail	Rail Kill	DaeHawk	-1	0	0	0
+1027	gd_tourney1a	Thril Kill	DaeHawk	-1	0	0	3
+1026	muttdm1	MuttDm1: The House of Quad	-Muttly-	-1	0	0	3
+1025	simplerockets	Simple Rockets!	Europa	-1	0	0	1
+1024	map-fi_ctf1m	Flatiron	Snickelfritz	376	66	0	8
+1023	casdm3v2-ta	Halls of Death (Ver 2)	Castle	-1	0	0	24
+1022	turbodm03	Under Pressure	Turbo	361	14	0	3
+1021	nullq3ctf	Wall of Cement	NULL	363	15	0	8
+1020	jb3dm12	jb3dm12	johnboy	-1	0	0	1
+1019	cellars	Cellars	Europa	-1	0	0	1
+1018	jb3dm11	another abandoned base	johnboy	-1	0	0	1
+1017	mrcq3t6	Bitter Embrace	Mr.CleaN	416	159	112	35
+1016	casdm7v1	Pure Evil	Castle	416	23	0	1
+1015	hh-ta	Hong Heaven	Wren Hong	-1	0	0	16
+1014	emptdm1_final	Retribution & Despair	Empit	-1	0	0	1
+1013	jb3dm10	space camp	johnboy	-1	0	0	3
+1011	map-lzctf1v2	Nebulus	Lanzelot	400	89	0	24
+1010	c2kdm1	New World Disorder	Cart2K	362	13	0	3
+1009	pjw3quickie2	Kao Phat Chance	pjw	-1	0	0	3
+1008	batcula	batcula	nunuk	397	83	0	1
+1007	map-ricedm1	Ko (Arc)	ricemice	-1	0	0	3
+1006	crewctf	Shinning Forces	Crewmaac	419	17	0	24
+1005	open_sore	Intestinal Distress	EASE	396	28	0	1
+1004	geit3dm4	simplicity	Geit	396	13	0	3
+1003	stei_05_21	Painkiller	Elmar Steinbock	-1	0	0	3
+1002	jm3dmx	dodge and plan	headrot	-1	0	0	3
+1001	fenixpack2	Exhaust Station 1404	FeniX	-1	0	0	3
+1000	gearctf	The Longest CTF	Gear	-1	0	0	8
+999	lvl-dcpack	Dreamcast Maps (..::LvL Edition)	..::LvL	312	55	0	11
+998	uvtemple	Unvasted Temple	SheBitch	260	12	0	8
+997	azazel	azazel	neg!ke	-1	0	0	1
+996	edgy1	Generator Duty	Edgy	-1	0	0	3
+995	biolab2	Biolab-II	semerandum	223	11	0	1
+994	ik3dm2	Meatball Grinder (v1.1)	Fingers	414	99	113	3
+993	padgallery_dl	PadGallery (DeLuxe Version)	ENTE	416	39	0	1
+992	airking	Airking	Christopher (killer) Miller	393	11	0	1
+991	map-aedm17	AEon's DM17	AEon	388	21	0	3
+990	map-aearcs	AEon's Arcs	AEon	325	14	0	1
+989	fenixpack1	Quad Yard/A Warm Place	FeniX	-1	0	0	1
+988	uozq3dm4	Up & Down	uoz	387	31	0	1
+987	deepspace1	Deep Space 1	cyberhazard	368	18	0	3
+986	stei6	the lost warriors	Elmar Steinbock	385	15	0	3
+985	jb3dm9	Jumping Jack Flash	johnboy	-1	0	0	1
+984	map-hrdm	Hong Reactor	Wren Hong	-1	0	0	1
+983	stei8a	between the conduits	Elmar Steinbock	363	21	0	3
+982	straledm3	Dissoda	Strahlemann	-1	0	0	3
+981	jb3dm8	Camp Johnboy	johnboy	-1	0	0	1
+980	bfgdm4	Suspended Animation	<|3FG20K>	-1	0	0	3
+979	map-academy	HONG Academy	Mesh Hong	-1	0	0	1
+978	q3a-qxtourney2	Dead Cells	Quaker-X	385	35	0	3
+977	hrewtymp1	Jump Nyabinghi	Quakeulf	-1	0	0	3
+976	longscreams	The Longest Screams	neg!ke	334	11	0	1
+975	storm3dm1	Robot Calm	StormShadow	405	11	0	1
+974	q3basex	Base X	D-Bone_[HAGG]	388	40	0	1
+973	q3f_juz1	Blast Food	Juz	393	38	0	0
+972	alkdm13	Butchered Creatures	[Kona]	356	13	0	3
+971	rottendq3	Rotten	VIAGRAA	255	15	0	3
+970	awg4	LIQUID HONG (A Watery Grave IV)	Johnny Hong	-1	0	0	1
+969	jb3dm6	A Tribute To Dale Earnhart	johnboy	-1	0	0	3
+968	lun3dm3	A Load of Useless Bloody Loonies	Lunaran	404	56	114	35
+967	unitooldm5	The Abandoned Crate	unitool	365	33	0	3
+966	alc3dm1	Source of Agony	Alcatraz	379	12	0	1
+965	leviat~1	Leviathan	MopAn	367	30	0	8
+964	ta_pimap2	Guttersnipe	Rinc	-1	0	0	16
+963	dapak	DA PAK	Atle Holm	-1	0	0	3
+962	eternity	The Gardens of Eternity	Darth Blade	318	10	0	1
+961	alkdm12	Offworld	[Kona]	375	28	0	3
+960	ldaq3a00ctf	LDAQ3A00CTF	Lee David Ash	338	15	0	8
+959	dracula	Dracula	Priv	361	20	0	1
+958	vert2	Vert2	[Ice B]	-1	0	0	3
+957	thetourney	The Tourney	EmaentrA	334	11	0	3
+956	jb3dm3	just2fast	johnboy	-1	0	0	3
+955	pur3ra3map1	Operation: MINDCRIME	RivrStyx	366	16	0	64
+954	q3tastronghold	Stronghold Opposition (TA)	SithLord	-1	0	0	16
+953	ex3ctf1	Chromos Propaganda	Equino-x Forever	308	10	0	8
+952	survivor	Survivor	Rebel Assault	355	11	0	3
+951	wvwq3dm1	Under My Skin	wviperw	-1	0	0	3
+950	madddm1	Abandonment	Maddman99	-1	0	0	1
+949	q3strongholdv2	Stronghold Opposition for Q3A	SithLord	-1	0	0	8
+948	nkstrmp1	Concreteology	Nickster	-1	0	0	16
+947	fpstourney1	Fps_Tourny1	Bill Brooks	336	11	0	1
+946	madddm2	Amongst Ancient Ruins	Maddman99	-1	0	0	3
+945	jb3dm4	The End	johnboy	-1	0	0	3
+944	teqtrny3	Subversive Tendencies	tequila	392	24	0	3
+943	bfgdm3a	Space Station 1138	<|3FG20K>	-1	0	0	3
+942	map-fs3dm3	FS Arena2	Futo	-1	0	0	3
+941	q3a-map-aeroq2	Aerowalk (2)	Bunker	-1	0	0	3
+940	mvdm05	Together We Frag, Together We Fall	Munyul Verminard	325	11	0	3
+939	space_ta	Nebula in Space	Rinc	-1	0	0	16
+938	altarbeta_no_music	AltarBeta	79DieselRabbit	385	22	0	3
+937	ta_pimap1	Infinite Circles (TA)	Rinc	-1	0	0	16
+936	q3anthraxdm1	Free Fire Zone	An7hrax	-1	0	0	1
+935	map-rfwq3dm2	Climbing up the walls	rfw	-1	0	0	1
+934	q3monsto4	15 Days to BoilerMaker	Monsto Brukes	375	17	0	3
+933	arena66	The Janus Syndrome	Anwulf	364	11	0	1
+932	200bc1	200 Brush Map Comp	Various	288	14	0	3
+931	jb3dm2	Johnboy's Castle	johnboy	-1	0	0	3
+930	jb3dm1	Foghorn's Revenge	johnboy	-1	0	0	1
+929	lvl-pq-pack2	..::LvL & PlanetQuake Pack 2: The Top Peg	..::LvL	423	15	0	3
+928	contortion	Contortion	GONNAKILLYA!	399	27	0	1
+927	q3_prison	A Prison for wicked Clown's (q3a)	Flava Clown	-1	0	0	3
+926	q3_prison_ta	A Prison for wicked Clown's	Flava Clown	-1	0	0	16
+925	akuq3dm3	Outpost 0240	Akuma	350	16	0	3
+924	jaltourney2	The Chastity Belt Duel	JaLisk0	380	37	0	35
+923	q3aerowalk301	Quake 3 Aerowalk	Centaura	-1	0	0	3
+922	ravedm2	Abandoned Hope Ravenant	Ravenant	-1	0	0	1
+921	map-charon3dm8	Flea Fights	Charon	405	46	115	1
+920	jaxdm4_v21	Burial Grounds	Jax_Gator	413	103	0	1
+919	laststand	The Last Stand	Christopher (killer) Miller	-1	0	0	3
+918	q3f_oxid	oXid	KiKoMaN	-1	0	0	8
+917	ttjq3dm1	everybodys darling	TTJ	-1	0	0	3
+916	ravedm1	The Way Of All Flesh	Ravenant	-1	0	0	3
+915	colo2001	colo2001	Tirmex vel Yeltzyn	355	14	0	1
+914	j-1	mosh	tetsuo -Q-	91	30	0	3
+913	thunda3dm2	Degree of Power	Thunda	400	79	0	5
+912	lstourney3	Fallen Fortress	LordSquart	-1	0	0	3
+911	toejam3	toejam3	Toetag[tex] & ManicGibber	-1	0	0	3
+910	alkdm10v2	Impaled	[Kona]	293	11	0	9
+909	knightmb1-ta	All Your Base Are Belong To Us	KnightMB	393	28	0	16
+908	excq3dm18	The Rustwerkz	Excelsiore	-1	0	0	1
+907	roomdm	Roomdm	MopAn	355	15	0	1
+906	map_beton	Beton	Knight Lore''FC & QuackTKT	325	10	0	1
+905	map_bkula	BKULA	Knight Lore''FC	-1	0	0	3
+904	remorselessdm1	A New Beginning	ReMoRsELeSs	355	11	0	3
+903	maddctf1	Incandescent Reality	Maddman99	-1	0	0	8
+902	map_sw9kl	SW9KL	Knight Lore''FC & QuackTKT	357	11	0	1
+901	riotarena	Riot Arena	Tim Jewell	-1	0	0	3
+900	2001	2001	del99	-1	0	0	3
+899	mkbase	MKBASE - Feel The Base	Killer	407	88	0	9
+898	starli~1	Starlight	MopAn	-1	0	0	8
+897	4_type_lvl	Scream and q3gmctf1	GiBmAcHiNe	-1	0	0	10
+896	infiltrate	Infiltrate	amethyst7	-1	0	0	8
+895	haltactf10_v2	Revenge of the Vortex	Hal9000	361	11	0	16
+894	halq3ctf10_v2	Revenge of the Vortex - Q3	Hal9000	336	11	0	8
+893	q3sdm1	Space BattleGround	Qd	363	19	0	3
+892	map_psyho	Psyho	Knight Lore''FC	329	23	0	1
+891	lava_fetish	Lava Fetish	Gleeb	-1	0	0	3
+890	q3wpak0	Threewave Compilation Pak1	Threewave	417	61	0	24
+889	ta_mappak2	Team Arena Map Pak #2	Various	424	19	0	16
+888	shovq2dm1_cpm	The Edge Revisted!	ShoveL	393	44	0	35
+887	alana	oops, lost my map file...	weasy	302	12	0	1
+886	sa5	Sergej Arena V	Josef Vlach	318	11	0	1
+885	polo3dm2	SadSpace	polo	350	11	0	3
+884	evilcastle	Evil Castle	bYxio	-1	0	0	3
+883	hauntedchurch	Haunted Church	Curt Collins & Manfred Neber	-1	0	0	1
+882	bridgebattle	Battle Over The Bridge	amethyst7	-1	0	0	8
+881	padshop	PC Gamer presents PadShop	ENTE	373	85	0	1
+880	azradm1	Into the Void	oly|Azrael	-1	0	0	1
+879	sleep	Troubled Sleep	Rroff	418	31	0	5
+878	platypus	platypus	nunuk	402	111	0	3
+877	tamckinley	McKinley's Vengeance for TA	Eraser	388	12	0	16
+876	scorpions_small	Facing Scorpions	IMMORTAL	-1	0	0	3
+875	map-q3fool	Gooseberry Fool	Islonik	-1	0	0	3
+874	map-tafool	Gooseberry Fool (TA version)	Islonik	-1	0	0	18
+873	dead1	DEAD	bwf	359	11	0	3
+872	map-charon3dm7	Mice are Blue	Charon	389	25	0	3
+871	q3chaosdm4	Jump	Spank	351	149	0	1
+870	ra3slob1	No UnKiLLable Thrills	SLoB	-1	0	0	64
+869	unitooldm4	peccary of destiny	unitool	390	89	0	3
+868	ctfrunaround	Runaround	Neotic	300	18	0	8
+867	vendadm1	A Battle Lost & Won	Vendaface	-1	0	0	3
+866	diadm1	Modern Warfare	John Seward	-1	0	0	3
+865	pjw3dm2	Cellular Rage	pjw	372	29	0	1
+864	map-ta-chaotic_collision	Chaotic Collision	Vr|Ebag	-1	0	0	24
+863	map_atatbase	ATATBase	Knight Lore''FC	-1	0	0	1
+862	at	Alien Temple	EmaentrA	390	19	0	3
+861	lstourney2	Temple of Balance	LordSquart	-1	0	0	3
+860	map_sw7kl	SW7KL	Knight Lore''FC	-1	0	0	1
+859	q3-maps-kcdm1	The Cold Weather of Abu Dhabi	Knight Cloud	217	12	0	1
+858	q3map_stjaerthaal	Stjaerthaal	8ada55	-1	0	0	3
+857	bal3dm4	Scrap Metal ][	Bal	415	102	116	3
+856	beyond_gothic	Beyond Gothic	Bentarr	393	47	0	1
+855	in_hell	In Hell I Born	IMMORTAL	378	40	0	5
+854	wmgdm1	Ancient Greek Arena	ResidentSCUM	416	19	0	1
+853	saltctf3	Old Skool	SaLT	-1	0	0	8
+852	rama	RAMA	Trenox	-1	0	0	3
+851	titans_ta	T I T A N S (TA Edition)	Johnny Law	374	23	0	16
+850	titans_ctf	T I T A N S (Classic Edition)	Johnny Law	383	53	0	8
+849	haltactf8	Clavious	Hal9000	363	15	0	16
+848	mkexp	MKEXP - Industrial Experience	Killer	420	29	0	1
+847	xenospace1	Spaced Out	XeNo	-1	0	0	1
+846	lstourney1	Four Towers	LordSquart	-1	0	0	3
+845	spacemap-nkd	spacemap-nkd	nakedape	381	28	0	1
+844	fil3dm2	catch22	Filter113	368	10	0	3
+843	gbdm1	The Bad Place Deluxe	Christian Bergstrand	-1	0	0	3
+842	q3hell	HellSpawned	CerealKiller	-1	0	0	1
+841	map-charon3dm5	The Crucified Colony	Charon	396	30	0	3
+840	rqm3arena2	A Cold Wind	Requiem (Alan Scott)	392	15	0	35
+839	rqm3arena1	Wasted Time	Requiem (Alan Scott)	403	16	0	0
+838	sedistic	sedistic	sedric	403	22	0	1
+837	dm17gothic	Gothic Yard	D0kt0r X	289	22	0	0
+836	hub3aeroq3	Aerowalk	the Hubster	410	101	0	35
+835	gshores2	Grim Shores 2 ~ Devil's Island	Sir Fragalot	390	84	0	8
+834	q3mckinley	McKinley's Vengeance	Eraser	377	17	0	8
+833	dae3dm2	Down to Zero	Daemion	-1	0	0	1
+832	blr-dm6	Palingenesis [bbB]	Bomerlunder	367	41	0	1
+831	dufftourney1	Duff's Castle	duff-miver	399	131	0	3
+830	avctf1	Sonic Bounce	Vyper	-1	0	0	8
+828	geit3dm3	and when death descends...	Geit	-1	0	0	1
+827	final_q3f_konks	q3f_konks	KiKoMaN	-1	0	0	8
+826	map-brithneyc	Brithney Spears Castle	Seb	284	31	0	1
+825	tofu3dm1	Shafting the Moist Hole	>Silken--Tofu<	240	30	0	3
+824	doom_v19	doom_v19	id Software	367	47	0	0
+823	bitter_pak	bitter_pak	nakedape	342	12	0	64
+822	hub3dm1	Dismemberment	the Hubster	415	93	117	35
+821	map-minimanq3	Miniman	THS	401	59	0	1
+820	mmachine	misanthropy machine	neg!ke	320	10	0	1
+819	pjw3quickie1	Tandoori Despair	pjw	-1	0	0	3
+818	lvl-pq-pack1	..::LvL & PlanetQuake Pack 1: Space Madness	..::LvL	426	29	0	3
+817	mex_arena	Mex Arena	ZIPA	268	11	0	1
+816	spaced-out	spaced-out	johnboy	-1	0	0	3
+815	sewerage	Sewerage	Happyquaker	-1	0	0	3
+814	m3amap1	When Worlds Collide	Various	402	65	0	64
+813	ra3infidel1	Golden Green	infidel	-1	0	0	64
+812	q3dpduel	Darkpact duel - Pit of Despair	LoJiK	381	17	0	3
+811	diadm2a	Space Ettiquitte	John Seward	-1	0	0	3
+810	sdm6	Reanimator	SackMan	-1	0	0	1
+809	tig_ra3	Certain Ruin	Tigger-oN	407	32	0	64
+808	ktsdm3v2	H2SO4	Krash	416	146	118	1
+807	blpalace	Badlands Palace	Sock	323	12	0	1
+806	hydro	Hydropain	Beefster	372	43	0	8
+805	mbdm5	Palace of Pain	Meatball	-1	0	0	1
+804	straledm2	worse but faster	Strahlemann	-1	0	0	3
+803	mbctf3	Place of many deaths	Meatball	-1	0	0	8
+802	gmdm1	Lost in Space	GuitarMan	-1	0	0	3
+801	skylancer	Skylancer	Priv	387	39	0	3
+800	ztn3tourney1	Blood Run Tourney	ztn	433	98	119	35
+799	sw4kl	SW4KL	Knight Lore''FC	318	11	0	1
+798	custq3dm	Customs	Priv	382	15	0	1
+797	saiko_tourney1a	Vertigo	Sai-KO	378	47	0	3
+796	oli3ctf1	Holy Space!	Oliver	334	76	0	8
+795	hydracockpit	The Cockpit	Hydra	-1	0	0	3
+794	acity	Ancient City	Comic Relief	334	19	0	1
+793	ikzdm1	The Doom That Came To Dunwich	Fingers & Zdim	423	187	120	1
+792	halq3ctf7	Mostly Harmless	Hal9000	363	56	0	8
+791	haltactf7	Mostly Harmless (TA)	Hal9000	395	10	0	24
+790	satier	Sergej Arena Tier	Josef Vlach	-1	0	0	3
+789	trldm1	Eighty-eight	Trurl	-1	0	0	3
+788	sw_dm17ta	SW_DM17TA	Knight Lore''FC	-1	0	0	19
+787	curved	Curved Space	Kommissar	378	29	0	8
+786	jaxdm3	House of Shannara	Jax_Gator	390	73	0	1
+785	excq3dm16	Metal Fire	Excelsiore	-1	0	0	3
+784	qxtourney1	Gothic Rage	Quaker-X	403	55	121	3
+783	map-lobdm01	Mission:Control!	lobster	385	13	0	3
+782	dangercity	Dangercity	M. Kupfer	419	168	0	1
+781	geit3dm2	It's blue and it smells funny	Geit	386	14	0	1
+780	q3f_power	Power	WEXAL	-1	0	0	8
+779	alkdm11	Early Settlers	[Kona]	402	50	0	1
+778	q3ngiarena3	Fade in Gothic	Kit Carson	269	16	0	5
+777	uozq3dm3	Two Souls	uoz	383	22	0	3
+776	q3f_xenon	XENON	WEXAL	356	12	0	8
+775	warmplace	A Warm Place	Dross	402	80	0	3
+774	metro_ru	Metro (2)	Priv	355	16	0	1
+773	noescape2	The No Escape	Liquid Fly	-1	0	0	3
+772	hrewtytourney	Htog 2:More of the same	Quakeulf	325	11	0	3
+771	mvdm04	Iron Lady	Munyul Verminard	311	16	0	3
+770	q3casdm1	Ghost in the Hall	Claymarz	-1	0	0	1
+769	mnky_dm1	Heartburn	[MNKY]AkaokA	369	40	0	3
+768	econ-v	Econ-V	Europa & Slater	-1	0	0	1
+767	ta_mappak1b	Team Arena Map Pak #1	Various	388	44	0	16
+766	cpm11	Tribute to n1*dK	DruZli & xfoo	380	55	0	39
+765	map-charon3dm666	Version 666	Charon	381	68	0	1
+764	ra3shov1	M.I.A (Made In Australia)	ShoveL	-1	0	0	64
+763	bap3dm1	Eat Steak	Shallow[BAP]	390	31	0	1
+762	corbearena	The CorbeArena	Lorecorbe	-1	0	0	1
+761	ra3raw2	Spleen	Geit	-1	0	0	64
+760	ra3raw1	I'd rather have a pitchfork in my brain	Geit	-1	0	0	64
+759	klznureht	Nureht's Revenge	Killazontherun	340	10	0	1
+758	zb_ctf_1	Duplicate Planes	Z_Buffer	-1	0	0	8
+757	geit3dm1	Slingshot	Geit	331	16	0	1
+756	catcath	Catfish Cathedral	Catfish	360	10	0	1
+755	foo3dm1	Dry Ice	Foo	317	16	0	35
+754	map-charon3dm4	Mu.innellim	Charon	403	70	0	1
+753	mrcq3dm5	Abusive Intentions	Mr.CleaN	407	52	0	37
+752	mvdm03	Zero Cube 74	Munyul Verminard	188	12	0	0
+751	rq3dm4	Blood Cage	McBugzz	333	20	0	3
+750	miz3dm1	Simplified Demise	miz	-1	0	0	1
+749	q3macho4	009	macho	314	13	0	1
+748	time2fly	Time2Fly	Binaryshi	357	14	0	3
+747	excq3dm14	Eternal Asylum	Excelsiore	-1	0	0	1
+746	k-tourney	outta world arena	Chris.	-1	0	0	3
+745	q3_race	the ultimate race	Chris.	313	17	0	1
+744	church	Haunted Salvation	David M. Law	-1	0	0	3
+743	davinci	Davinci	WaSp	373	39	0	1
+742	ssub	The Plaza	Scancode	339	37	0	1
+741	jnydm1	Phantasmagoria Revisited	Eggman	389	11	0	3
+740	map-rktourney1	Major Pain	RKone	356	17	0	3
+739	excq3dm11	Tomorrow's Gone	Excelsiore	-1	0	0	3
+738	octagon2	Octagon II - The Revenge	Futureprobe	-1	0	0	3
+737	octagon2t	Octagon II - The Tiny Revenge	Futureprobe	-1	0	0	2
+736	ra3sgwdw	All The Aces	SgtGhost & Wiebo de Wit	382	14	0	64
+735	halterra1	Chill Factor	Hal9000	338	12	0	16
+734	juzdm3	Zero Hour	Juz	389	25	0	1
+733	yog_7	Don't Look Down: Arena	Yogi	313	10	0	3
+732	vesperas	Vesperas	IMMORTAL	-1	0	0	5
+731	fs3dm2	Ancient Palace	Futo	-1	0	0	3
+730	plutonians	flying plutonians	nunuk	407	216	122	3
+729	jher3t1	A Forgotten Creed	Jherax	383	25	0	3
+728	dubrhap	Rhapsody In Blue	Dubbilan	395	30	0	1
+727	bk_noremorse	No Remorse	Robert Muetzner	313	12	0	1
+726	agr	on an all game radio	Scampie	365	41	0	3
+725	map-charon3dm3	Reassimilation	Charon	412	61	123	3
+724	alkdm09	Sinda Legend	[Kona]	-1	0	0	1
+723	q3smdm3	Fight Fire With Fire	ALMighty	-1	0	0	1
+722	q3smdm2	The Spider And The Fly	ALMighty	-1	0	0	3
+721	map-q2dm3	The Frag Pipe	sillybilly	306	13	0	3
+720	spwn3dm2	Aethernal Nights	nanoSpawn	392	30	0	3
+719	turbodm02	TEKvolution	Turbo	-1	0	0	3
+718	skeet	Skeet	g1zm0	-1	0	0	0
+717	skeetrip	Skeet Rip	Casey	355	11	0	0
+716	duck	Duck Hunt	g1zm0	351	36	0	0
+715	nkstrdm3	The Utility Structure	Nickster	-1	0	0	1
+714	downfall	Downfall	Mr. Tom	-1	0	0	3
+713	yog_4	Lucid Dream	Yogi	357	23	0	1
+712	teqtrny2	The Candy Factory	tequila	338	10	0	3
+711	q3ngiarena2	Q3NGI Arena2	Kit Carson	365	38	0	5
+710	ishus	House of Ishus	RushFur	386	14	0	1
+709	bigbox	petroleum center	maxxus	-1	0	0	1
+708	badhaus	The Bad Scheishaus	Banana	-1	0	0	3
+707	klzicecoldctf	Ice cold	Killazontherun	385	26	0	8
+706	rq3dm1	Big Mix	McBugzz	345	14	0	3
+705	q3hlvs01	Total Anarki	HELLvis	392	36	0	1
+704	amfq3dm3	Space Ziggurat	Foebane	-1	0	0	1
+703	manic4c1	Gloom Keep	ManicGibber	-1	0	0	3
+702	jaxdm2	Re-Gib Coliseum	Jax_Gator	390	10	0	1
+701	cpm1a	Wicked (cpm1a)	FxR|jude & Decker	366	71	124	35
+700	midnight	Midnights Possession	Christopher (killer) Miller	352	12	0	3
+699	slipgate	Slipgate	izeColt	406	75	0	0
+698	amfq3dm2	The Mausoleum	Foebane	-1	0	0	1
+697	map-levelsq3	LevelsQ3	Jackass	386	21	0	0
+696	neverland	Neverlands Industrie	GrEG	165	10	0	1
+695	recess	Recesses of the Mind	Psykinator	-1	0	0	3
+694	amfq3dm1	Death Cross 3	Foebane	-1	0	0	3
+693	map-fs_dm3	The Red Light District	Firestarter	338	12	0	3
+692	ramp3ctf1	Carpe Diem	Rampage	272	15	0	8
+691	fortress	space fortress	KRIS	-1	0	0	3
+690	q3map_spacerocket	SPACEROCKET	job15	-1	0	0	3
+689	alkdm06	GrindMill	[Kona]	405	60	125	3
+688	trifixion	stairs of hell	IMMORTAL	356	56	0	1
+687	map-bluejam	BlueJam	Islonik	-1	0	0	3
+686	monkey1	Tiamat's Revenge	suckmonkey	307	58	0	8
+685	temple	temple	KRIS	-1	0	0	2
+684	map-charon3dm2	Timeless Classic	Charon	409	132	0	1
+683	yog_8	DEADline	Yogi	399	34	0	3
+682	q3ngiarena1	Q3NGiarena1	Kit Carson	-1	0	0	5
+681	mbctf1	No man's Land	Meatball	256	13	0	8
+680	gs3dm4	Entertain Us (v2)	GrindSpire	402	84	0	3
+679	nphq3dm1	The Night Shrine	Nephilim	-1	0	0	1
+678	mvdm02	Worlds Apart	Munyul Verminard	377	15	0	1
+677	rcfq3dm4	Above & Beyond	Excelsiore	-1	0	0	9
+676	kctf1b	The Kindred's Keep	Ken Hawver	270	20	0	8
+675	riscq3ctf2	Morphium Seeky	Riscchip	367	44	0	8
+674	center	tech station	KRIS	-1	0	0	3
+673	map-post	Post-industrial?	G A Z E B O	368	32	0	3
+672	unholyx	Unholy Xperience	Trenox	-1	0	0	3
+671	rcfq3dm3	Forbidden Conquest	Excelsiore	-1	0	0	9
+670	bal3dm3	Disinformation	Bal	415	217	126	1
+669	efdattourney2	Kummerfeld	eFDAT	390	24	0	3
+668	badmojo	Bad Mojo	GONNAKILLYA!	384	19	0	1
+667	crossroom	The Crossroom	SithLord	-1	0	0	1
+666	rcfq3dm1	Gargoyle's Roost	Excelsiore	-1	0	0	3
+665	rcfq3dm2	Revenge Served Cold	Excelsiore	-1	0	0	1
+664	lvl-pack	..::LvL Pack - The cream off the top	..::LvL	380	61	0	3
+663	d3xf1	Up Close and Personal	DruZli	395	142	127	34
+662	qfraggel2a	Last Fortress	Q-Fraggel	398	91	0	33
+661	footyctf	footyctf	slight	367	19	0	8
+660	curvy	Curvy (aka Slopy:Arena)	Aardappel	310	17	0	3
+659	psyco3dm2	I'm Bleeding Again	Psycotic	-1	0	0	3
+658	vexar3	WhirlWind	Vexar	398	63	0	3
+657	lod1	Lair of Demons 1	Jammer	290	10	0	3
+656	spk3dm1	Complication	spike-	359	20	0	1
+655	psyco3dm1	The portent of a Birth	Psycotic	-1	0	0	3
+654	wnoise	White Noise - F3 Edition	Publius	375	65	0	8
+653	ma_nate1	r33t arena	Nathan Silvers & nakedape	-1	0	0	64
+652	ra3mapkit1	No Love Map	Kit Carson	284	14	0	64
+651	sw3kl	SW3KL	Knight Lore''FC	389	11	0	3
+650	sw1kl	SW1KL	Knight Lore''FC	-1	0	0	3
+649	rjldom1	Waste Processing Plant 13	r3tina	271	11	0	1
+648	fok	Fun Of Killing	wozio	-1	0	0	3
+647	imperialbase	Imperial Base	Knight Lore''FC	334	14	0	3
+646	hauptbad	Hauptbad 2000	THS	348	15	0	3
+645	map-charonra3map1	Shadowlands	Charon	374	17	0	64
+644	pandora	Pandora's Playgrounds	Christopher (killer) Miller	-1	0	0	33
+643	teqdm1	Upon a Cross of Gold	tequila	387	15	0	1
+642	badassdm1	Hell in a very small place	8ada55	263	10	0	3
+641	forkdm2	forkdm2	nnc.Fork	-1	0	0	3
+640	teqtrny1	The Musashi Encounter	tequila	340	12	0	3
+639	rcq3dm1	A Glasswork Fishbowl	Redchurch	406	96	0	1
+638	eight15f	The Garden of Eight	izeColt	302	13	0	3
+637	fr3dm1	Iron Yard	Friction	430	262	128	1
+636	nkstrdm2	Hell's Other Atrium	Nickster	-1	0	0	1
+635	pfq3dm5	Pyroclastic Lair	PfhorSlayer	-1	0	0	1
+634	basicinstincts	Basic Instincts	QPsiren	-1	0	0	1
+633	razors_edge	razors_edge	WaSp	293	11	0	3
+632	spacedm1	$p@cE's $hrine	$p@cE	390	25	0	3
+631	cdeath	Creeping Death	Robert Muetzner	370	10	0	3
+630	ddream	Demented Dream	Dr Faustus	271	13	0	2
+629	klcurves_small	kleskonian curves	nunuk	405	130	0	3
+628	padkitchen	PadKitchen	ENTE	409	110	0	1
+627	gs3dm3	Boiling Mercury	GrindSpire	369	17	0	3
+626	mb3dm2	The Ded Fort	RottingGibber	-1	0	0	3
+625	q3phatdm1	Phat Deathmatch 1	Phats	-1	0	0	1
+624	cyber13f	Cypertheater	izeColt	336	14	0	3
+623	rdogdm1	Zero Tolerance	Reservoir DoG	-1	0	0	3
+622	xbounce	Xbounce	XaleX	-1	0	0	3
+621	mkoxide	Iron Oxide	Killer	372	18	0	1
+620	stigmata	Stigmata	Behemoth	363	17	0	2
+619	q3tm1	Reflex	TosheR	-1	0	0	3
+618	csdmtourney1	Place of Anger	<BKA]|[Cu$ith>	-1	0	0	3
+617	b3dm1	b3dm1	.:BAPHOMET:...IRL	-1	0	0	1
+616	q3macho3	Lost Arena	macho	-1	0	0	3
+615	readyornot	ReadyorNot?	skinner	160	10	0	1
+614	auh3dm1a	OverWhelming Hostility	Auhsan	412	275	129	35
+613	alkdm07	Devonaire	[Kona]	371	13	0	3
+612	lost_mines	the lost mines	l0st h0p3	319	16	0	1
+611	uozq3dm2	The Shiny Cage	uoz	347	15	0	3
+610	mb3dm1	The Flatties	RottingGibber	-1	0	0	3
+609	blr-dm5	DeathMatch [bbB]	Bomerlunder	353	17	0	3
+608	axbabyra3	AXBABYRA3	axbaby	-1	0	0	1
+607	simetrik	Si'Metrik	Sock	412	180	130	1
+606	klzdeadly	Deadly Grounds	Killazontherun	363	14	0	3
+605	q3f_avernus	Avernus	WEXAL	-1	0	0	8
+604	gumbase	Human experiments	Gummo	396	33	0	1
+603	dubbilan2	Reverberation	Dubbilan	292	13	0	3
+602	q3a-qxdm2	Broken Silence	Quaker-X	383	18	0	1
+601	polo3t1	neogouffre	polo	-1	0	0	3
+600	haruspicina	haruspicina	Rustie	-1	0	0	3
+599	efdatdm3	a longer shadow	eFDAT	387	17	0	1
+598	bloodhouse	Bloodhouse	Gamma	403	185	0	5
+597	tgdm6	Master's Range	Todd Guthrie	-1	0	0	3
+596	boombox	BoomBox	Wizard	-1	0	0	1
+595	q3fort	Q3Fort	GregQ	-1	0	0	1
+594	jrpdm1	Chances are	jrp	308	10	0	3
+593	tgdm5	East Guard Tower	Todd Guthrie	-1	0	0	3
+592	maze	The Maze	Tscheckepp	308	27	0	1
+591	devdm3	INFERNAL GENESIS	DeV	410	97	0	35
+590	df3dm1	Crippled Ice-Cubes	DeFrag[SK]	365	15	0	1
+589	blasteddm	Blasted Acid	GrindSpire	372	23	0	3
+588	spwn3dm1	The Spawn's Killing Zone	nanoSpawn	-1	0	0	3
+587	gtra3	Watch your step	8105 *GT*	-1	0	0	2
+586	dropme	Drop Me	Comic Relief	-1	0	0	1
+585	yog_6	Reloaded	Yogi	403	54	132	1
+584	htourney1	Space Jam	}{ammer	398	78	0	3
+583	alkdm08	Until The End Of Time	[Kona]	373	15	0	1
+582	misterrocket	Mister Rocket	Dross	396	89	0	1
+581	map_korea_full	Deftones	Mr.Lake	410	121	0	3
+580	forkdm1	forkdm1	nnc.Fork	-1	0	0	3
+579	deckt1	Use of Weapons	Decker	382	58	0	3
+578	d3dm4f	Uncle s inspiration	DruZli	395	116	131	35
+577	q1dm6t	The Dark Zone 2020	[=CC=]Lunacy	330	11	0	3
+576	tgdm7	Lost Temple	Todd Guthrie	-1	0	0	3
+575	octagon	The Octagon	Futureprobe	-1	0	0	1
+574	zsq3dm6	Populass	ZeroSquared	303	15	0	3
+573	q3stronghold	Stronghold Opposition	SithLord	381	90	0	8
+572	map-practice	The Practice of Bleeding	Mr.Lake	367	33	0	3
+571	dominatrix	Dominatrix	Trenox	-1	0	0	3
+570	bfgdm2	Breakthru	<|3FG20K>	306	12	0	3
+569	chemical1_final	chemical1	BIZKIT_DADDY	278	10	0	1
+568	palazzo3	Palazzo	FergusDog	-1	0	0	3
+567	dboxctf2	Crossed Paths	Drunken Boxer	381	108	0	8
+566	pjw3tourney1	Hot and Moist	pjw	403	102	0	3
+565	map_qnrealtime	Qnreal Time	Knight Lore''FC	-1	0	0	3
+564	monkeymadness	MonkeyMadness	GONNAKILLYA!	368	18	0	1
+563	q3ctf555_map	q3ctf555	IMMORTAL	340	10	0	8
+562	quake3stuff	Quake3Stuff	Senn	403	80	133	3
+561	wdw3dm3	Toxic Skirmish	Wiebo de Wit	387	17	0	3
+560	q3chaosdm1	Jailhouse Frag	iGREKKESS	315	18	0	3
+559	excq3dm3	The Tiger Pit	Excelsiore	-1	0	0	1
+558	q3or@ngebutt1	Or@nGeBuTt's Demonic Playground	Or@nGeBuTt	-1	0	0	2
+557	qfraggel1	The Kristall Keep	Q-Fraggel	369	16	0	3
+556	mjkq3adm1	eruption_by mjk	ShadowZombie	-1	0	0	64
+555	e1m7ish3	E1M7-ish III	Jamin Bulyk	360	20	0	3
+554	nkstrdm1	Witchdokterz Arena	Nickster	-1	0	0	1
+553	mfgothicdm2	mfgothicdm2	TheMic	-1	0	0	1
+552	excq3dm2	The Bin	Excelsiore	-1	0	0	2
+551	fff	fff	stecki	407	93	134	3
+550	tymo3t2	Desolation	Tymo	387	41	0	3
+549	turbodm01	Don't Look Down	Turbo	-1	0	0	3
+548	efdattourney1	the last place on earth	eFDAT	-1	0	0	3
+547	v_1_a_3	V_1_a_3	The_Commodore	275	10	0	1
+546	lae3dm2	White Collar Violence	Laerth	405	110	135	3
+545	nedsctf	Dynatron	Ned Man	378	86	0	8
+544	hpak	Hpak	}{ammer	318	48	0	9
+543	inflammable	Inflammable	FergusDog	-1	0	0	1
+542	blr-dm1	Tower of the damned	Bomerlunder	-1	0	0	1
+541	vedq3dm3	Whatever	vedder	358	24	0	5
+540	mountain64	mountain64	sedric	370	71	0	1
+539	padspaceb	PadSpace	ENTE	365	27	0	1
+538	nasalvl	TESTNASA	-=kasper=-	175	87	0	3
+537	ondadm1	ONDA DM1	ONDA	325	15	0	0
+536	kitdm5	Castle of Deceit	Kit Carson	286	11	0	3
+535	god	God told me to	Gummo	364	25	0	1
+534	acl_q3dm1	Acacias Crimson Laboratorie	cyberhazard	358	29	0	1
+533	angryhatred	Angry Hatred	nakedape	309	24	0	1
+532	obiwanshouse	ObiwansHouse	obiwan	392	43	0	1
+531	m_tourney1	INTIMIDATION	monstro	-1	0	0	3
+530	map-q3boing	Boing	Mac Logo	-1	0	0	3
+529	js_tourney1	Welcome Home	Wolfen	348	15	0	3
+528	riscq3ctf1	Smear Campaign	Riscchip	340	15	0	8
+527	storage	Cold Storage	Sp0ofY	-1	0	0	0
+526	fw_dm01	Fall Guy	Fractal_Wave	-1	0	0	2
+525	cpm8	Clowning Around	FxR|jude	399	62	136	35
+524	mvdm01	The Very End Of You Too	Munyul Verminard	413	50	137	3
+523	quarea51	Quarea 51	M. Kupfer	418	56	0	1
+522	xpack	Xpack	XaleX	-1	0	0	3
+521	map-aesculpt	AEon's Sculpture	AEon	-1	0	0	3
+520	riscq3dm3	Big Tobacco	Riscchip	364	16	0	1
+519	hktourney	Ultima Thule	[HK]Vd	342	23	0	1
+518	cnid2	cnid2	QkennyQ	328	15	0	3
+517	smash3	smash3 the revenge	=-DooMaN-=	-1	0	0	1
+516	bbq3dm1	Arenaholica	Bushboy	399	17	0	1
+515	q3coretctf	Q3CoretCTF	MadMac	243	11	0	8
+514	q3macho2	Battlefield	macho	-1	0	0	2
+513	aphdm2	Personal Space	[pd] aPhobic	-1	0	0	2
+512	smdm1	Arena of Dreams	ALMighty	-1	0	0	2
+511	saltctf2	If you want blood...	SaLT	299	36	0	8
+510	dotf-q3	Duel of the Fates	Zymotico	287	19	0	1
+509	halctf4b	An Iteration of Hell	Hal9000	378	80	138	8
+508	samdm17tart	Close to the Edge	Binary Arts Software	379	12	0	1
+507	spacezone1	SpaceZone1	Bill Brooks	363	27	0	1
+506	map-unitooldm3	Cosmik Debris	unitool	401	159	0	3
+505	cthdrldm1	Cathedral of Chaos	Nickster	317	13	0	3
+504	f8sctfpak0	f8smappak0	Crewmaac	304	41	0	8
+503	map_narshaddaa	Nar Shaddaa Loading Terminal	Knight Lore''FC	308	10	0	1
+502	mrcq3t4	Prophecy	Mr.CleaN	408	195	139	35
+501	auh3dm2	The BackStab	Auhsan	400	119	140	3
+500	charonq2dm1v2	Return to the Edge	Charon	409	73	0	1
+499	q3exdm3	Brain Damage	EraSerX	352	12	0	3
+498	cq3dm1	Body of DOOM	Cold	378	16	0	35
+497	botulism	Botulism	PE#668	344	24	0	4
+495	wdw3team1-2	No Class!	Wiebo de Wit	397	47	0	37
+494	shortcircuit	Short Circuit	Binaryshi	403	74	141	3
+493	casdm4full	Castle Liear	Castle	-1	0	0	1
+492	platforms	Platforms	Gear	-1	0	0	8
+491	nutz	Rail-a-rama	Ironuts{NAD}	215	13	0	0
+490	riscq3dm2	The New Flesh	Riscchip	395	20	0	1
+489	darkhallz	Darkhallz	NaadWickeD	-1	0	0	3
+488	casdm3full	Halls of Death	Castle	356	17	0	9
+487	hellplay	Hells Playground	-Blitzkrieg-	-1	0	0	1
+486	frontier	frontier	Gear	230	10	0	8
+485	casdm2full	Hells Left Nut	Castle	355	11	0	1
+484	q3dmsit	Situational	PiX	215	10	0	1
+483	lroom2	Less Room	Viet	-1	0	0	3
+482	natedm2	Natestah's Beotch	Nathan Silvers	409	143	142	3
+481	distonic_small	distonic_small	nunuk	412	180	143	3
+480	pfq3dm4	Space Platform 7400	PfhorSlayer	-1	0	0	1
+479	fmftourney1	nebulosity	fatmanfat	345	10	0	3
+478	pfq3dm3	Dismal Vengeace	PfhorSlayer	-1	0	0	3
+477	r_tourney8c	Old School	r_speeds	378	43	0	3
+476	tpalace	Twisted Palace of Hate	Sock	356	25	144	1
+475	mfspacedm3	mfspacedm3	TheMic	-1	0	0	1
+474	q3macho1	Blood-bath	macho	-1	0	0	2
+473	pfq3dm2	The Crypts	PfhorSlayer	323	12	0	1
+472	pureandsimple	Pure and Simple	Goose	305	16	0	3
+471	qtctf_tubewars	Tube Wars	notime	216	14	0	11
+470	q3ds	Dead Simple (4)	[iF]Gonad	390	57	0	1
+469	harshg	Harsh Grounds	Beefster	377	175	0	8
+468	gladiatorspit	Gladiators Pit	SLoB	-1	0	0	2
+467	durdm2	The Tower (2)	dur	-1	0	0	3
+466	canyonoasis	Canyon Oasis	Knight Lore''FC	-1	0	0	3
+465	kitdm6	Submarine	Kit Carson	317	13	0	3
+464	slobra3	VirtualMayhem!!	SLoB	-1	0	0	1
+463	coralctf	Coral ctf	Willow	375	51	0	8
+462	map_tube_trans	Tubular Transport	Alchemist	355	15	0	1
+461	alkdm05	The Devil Deranged	[Kona]	268	14	0	3
+460	niv3space1	niv3space1	NiVeN	270	14	0	3
+459	hydrathepool	The Pool	Hydra	279	12	0	3
+458	map-smo2v2	Smo's Tower	Tim Smulders	343	20	0	1
+457	mfspacedm2	mfspacedm2	TheMic	-1	0	0	1
+456	pindm2	pindm2	Pinball	142	31	0	2
+455	druzli	bullshit	DruZli	382	76	0	35
+454	pipack1	Infinite Circles & Guttersnipe	3.14159265	232	11	0	8
+453	arena_2	Sirius Arena	(Sirius)	283	45	0	2
+452	niv3dm1	Tourniquet	NiVeN	384	25	0	3
+451	rqm3dm1	Duel Twilight	Requiem (Alan Scott)	326	35	0	3
+450	dm3dm17	The Lenghtned	Deathmonger	274	25	0	3
+449	devdm2	MIND CONTROL	DeV	392	97	145	35
+448	w4warehouse	Genom Warehouse [DM Edition]	W2k	359	69	0	1
+447	innate	Innate	Atle Holm	-1	0	0	1
+446	battle	Battle zone	Quid	218	18	0	3
+445	q3_mmctfpak0	Q3 High and WaReHoUsE x2	RivrStyx	260	21	0	8
+444	skeetersfolly	Skeeter's Folly	strangelove	388	10	0	1
+443	deviant	Deviant	Kiltron	283	38	0	8
+442	pkcdm1	PKCDM1: Frag & Bone	Pikachu	-1	0	0	1
+441	catq3dm_sf	Space Fog	Catalyst	-1	0	0	2
+440	skull	Skullduggery	DieharD	397	148	0	35
+439	tartq3tourney1	Voodoo's Revenge	JonTart	355	20	0	2
+438	osirisq3a	Temple of Osiris	DaveBulow	300	12	0	3
+437	grimfate	The Grim Fate	Michael Reed	325	13	0	3
+436	ofke1	Apotheosis	Tulip	390	19	0	3
+435	r_tourney3i	House of the Rising Sun	r_speeds	349	33	0	35
+434	iminhell	im in hell	Scampie	270	20	0	3
+433	poq3dm2	TUBULAR death	VIAGRAA	285	10	0	1
+432	q3stigdm1	Divine Retribution	stigmata	-1	0	0	3
+431	b2kpit	The Pit	B2K	250	11	0	1
+430	dodropin	DoDropin	Earthworm	-1	0	0	1
+429	bal3dm2	Golconda	Bal	410	219	146	3
+428	mrcq3t3	Heavy Duty	Mr.CleaN	408	175	147	35
+427	mario_opposing_castles	Mario Opposing Castles	Pen-Pen	324	42	0	8
+426	haust3wk	haust 3 : Wounded Knee !!	haust	-1	0	0	1
+425	dust_dm1	The Lost Village	GipsyXtrem	-1	0	0	3
+424	q3hwdm5	Based on HexenWorld DeathMatch 5	Alchemist	-1	0	0	1
+423	lun3dm2	Let's Drink Beer and Shoot Things	Lunaran	408	219	0	3
+422	yngtourney1	Lunar Outpost	Yngwie	383	36	0	35
+421	amp1	Tekkno Tournament	Amphetamine	-1	0	0	2
+420	cage	The Cage (2)	toad	266	20	0	3
+419	q3shov3	Steel Belted!	ShoveL	361	16	0	2
+418	map-smokem	Smokem	Z_Buffer	352	14	0	1
+416	map-bloodf	Blood-Feud	ZOD	179	13	0	1
+415	q3zdm1_v2	Andronicus	Zarathustra	405	164	0	5
+414	q3tbdm4	Lost Forever	KODIAK	397	162	0	3
+413	reptile1	Reptilian1	Scampie	334	33	0	3
+412	map-k-za-cage	k-za-cage	keditok	278	17	0	1
+411	map-dcdom1f	Dark Temples	mac	328	15	0	1
+410	nedsword	Caliburnus	Ned Man	414	158	148	5
+409	supacaca	Supacaca	SPRAM	-1	0	0	1
+408	q3matt2	Railgun Void	Mista T	333	20	0	0
+407	blackforest	Black Forest	todd gantzler	318	30	0	8
+406	spank1	Spank Me! Chapter One	spanksteR	125	24	0	3
+405	berserkq3	= Berserk =	THS	261	23	0	1
+404	q3lazarusdm2	q3lazarusdm2	Lazarus	-1	0	0	1
+403	map-mbdm1	Garden of Death	Meatball	-1	0	0	1
+402	rq3dm5	final shutdown	McBugzz	350	14	0	3
+401	thunda3dm1	Beans and Disease	Thunda	338	10	0	1
+400	fmfdm2	Sanctus	fatmanfat	369	18	0	1
+399	siegewar	SiegeWar	Trenox	-1	0	0	3
+398	pressure	Pressure Cooker	Joseph Stalin	152	13	0	3
+397	lord	Goths in Space	Lunachick	361	16	0	1
+396	odam	My Very Own Room	DoMiNiQuE	287	23	0	3
+395	q3d13ctd	Drakon13's CTF maps	Drakon13	306	12	0	8
+394	bdra3-2	Sector5a	Bulldog	390	89	0	0
+393	cvdm	CV DM	TokeNter	361	43	0	1
+392	q3newst1	q3newst1	brutal1ty	383	13	0	3
+391	facingworlds	Facing Worlds	Bauul	306	127	0	8
+390	minimap	Minimap	ShFDaem0n	-1	0	0	3
+389	esq3dm1	ESQ3DM1	Etienne Smith	359	16	0	1
+388	black_pack	Black/Q1DM2	Digital1 [69]	331	26	0	3
+387	durdm1	Gotham	dur	380	69	0	9
+386	crom7dm1	Banana Mango II	crom7	-1	0	0	1
+385	catq3tourney03	Powerslave	Catalyst	221	12	0	64
+384	fastwaytodie	FastWay to Die!!	SLoB	350	24	0	0
+383	fs3dm1	FS Arena	Futo	-1	0	0	3
+382	mfgothicdm1	mfgothicdm1	TheMic	-1	0	0	1
+381	natedm1	r33t ownAge	Nathan Silvers	382	46	0	5
+380	jk_tourney2	A Dark Secret	PowZeR	376	31	0	3
+379	map-hb3	The Q3 Hivebrain experience	Rokscott	360	64	0	0
+378	dootourney	THE P.H.4.T. BASE	DooBall	329	12	0	2
+377	torn	Torn	elixir	-1	0	0	8
+376	brenterctf1	Flagging	[DPS]Brenter	-1	0	0	8
+375	hardcore	HardCore	dTd	-1	0	0	1
+374	fstier1	Fugue State:Tetrad	fuguestate team	401	99	0	1
+373	rayq3dm2	Invadors	Ray	-1	0	0	3
+372	hctf1	Fast and Furious	}{ammer	373	73	0	8
+371	camelctf	Camel-Camel CTF	MeNtHoL	371	24	0	8
+370	theaiigmanon	The Aiigmanon	thanatonaute	307	18	0	3
+369	mfspacedm1	mfspacedm1	TheMic	116	16	0	1
+368	nm3dm1	The Gate of Dreams	Prophet	355	27	0	3
+367	lloydmdm2	Ancient Archipelago	Lloyd Morris	421	384	149	1
+366	quartzdm0	The Old Neighborhood	QuartZ	350	20	0	3
+365	powerstation	PowerStation	Dragonne{TRIAD}	227	11	0	8
+364	klzillust	Klzillust - Illustrious	Killazontherun	-1	0	0	1
+363	morpheus	Drastic(Morpheus)	Mark Wheeler	-1	0	0	1
+362	d3c_lcdivide	The LC Divide	[LC]d3CIb3L	378	26	0	1
+361	qd	QD	Jack	-1	0	0	3
+360	kken1	Kken1	Patrik Bruckner	298	28	0	3
+359	klhights	kleskonian hights	nunuk	407	187	150	3
+358	orbplat	Titan Orbital Platform	[QR]Boner	344	31	0	1
+357	fs_dm2	ET Experience	Firestarter	373	11	0	1
+356	rpgq3ds	Dead Simple (3)	R.P.G.	321	18	0	3
+355	dm17duel	The Longest Yard - Duel	Ma{DM}aX	169	12	0	2
+354	map-fourtc	The Four Towers Complex	ZOD	-1	0	0	1
+353	pillarsofreason	Pillars of Reason	Hyperion	-1	0	0	1
+352	overunder	Over Under	TwitchFactor	370	27	0	1
+351	quatrix	Quatrix	M. Kupfer	399	126	0	1
+350	temple_ctf1	McKinley Remember'd	rmbuddha	337	17	0	8
+349	psycho	House of Psycho	Psycho	-1	0	0	1
+347	aod	Arena of Death	Gamma	364	21	0	3
+346	infirmity	.::Infirmity::.	ImPaQT	260	13	0	3
+345	moncul	MonCul_dm & tourney	thanatonaute	257	11	0	3
+344	map_rfwq3dm3	Space Confusion	rfw	355	42	0	3
+343	chronic	Chronic	MasterPlan	366	183	0	1
+342	catq3ctf01	Divine Intervention	Catalyst	-1	0	0	8
+341	q3crypt	The Crypt	Catalyst	-1	0	0	3
+340	catq3ctf02	Meet Mr. Frag	Catalyst	173	12	0	8
+339	nedmaj	Majesty	Ned Man	407	191	0	3
+338	padgarden	PadGarden	ENTE	388	42	0	1
+337	middle	The Middle Of Nowhere	Ivan	380	53	0	3
+336	obiq3dm1	Quick And Painless	Obiwan	-1	0	0	3
+335	rev-dream1	DREAM	IGUANA	-1	0	0	1
+334	q3_rtsindm1	rtsindm1	Flava Clown	235	12	0	3
+333	phwtour1	Da Monkey Luv Shak	WEXAL	185	12	0	3
+332	complex	Goldeneye's Complex	SMKnight	274	37	0	1
+331	3dcondm1	Reaping Flesh	Dave Waters	347	31	0	3
+330	alpha3d	Alphanoid 3d	snail	397	84	0	1
+329	dvd3dm1	INTENSE!	David Davidson	373	27	0	3
+328	ofke3	Boneyardz	Ultima	325	12	0	1
+327	elite	Elite	Goetzenzar	-1	0	0	11
+326	aearena	AEon's Arena	AEon	344	39	0	5
+325	annoyance	Annoyance	Erlandr	390	93	0	3
+324	hex3tourney1	Unnatural Selection	Hexadecimal	390	60	0	3
+323	alkdm03	Tusk and Bone	[Kona]	277	14	0	3
+322	q3tbds1	Dead Simple (2)	KODIAK	353	16	0	3
+321	q3tbds2	Deep Space	KODIAK	-1	0	0	3
+320	headsab	HeadsAb!	DrWildPet	352	125	0	8
+319	reloader	Reloader	WaSp	369	34	0	7
+318	dil3dm1	Life Functions Critical	Dilvish	351	19	0	3
+316	frostedq3dm1	Mordaunt Castle	Frosted_Enema	327	11	0	3
+315	q3mbd	Moon Base Delta	Philfox	-1	0	0	0
+314	reine13	Once upon a Frag	Ygdrazil	389	44	0	1
+313	tastier	The Tas Tier v1.1	Arcane & Krusty	351	18	0	1
+312	dm3dm01	INmiseri?ordi@	Deathmonger	182	11	0	1
+311	q3arenax	Q3 ARENAX	TheQleaner	232	56	0	2
+310	relief	Relief	Balder	315	12	0	1
+309	mariotowers	MarioTowers	Madmardagan	178	22	0	3
+308	pillars	Pillars of Hell	Kneecapt	150	14	0	3
+307	tig_den	Tig's Den	Tigger-oN	406	418	151	3
+306	ktulu	The Call of Ktulu	Robert Muetzner	390	152	0	3
+305	delirium	Delirium	Gummo	356	25	0	3
+304	gothicwaters	Gothic Waters	SLoB	221	23	0	0
+303	q3rctf	Public Execution	Ricochet	374	77	0	8
+302	q3mexxctf1b	Devolved CTF v.2	mexx	362	140	0	8
+301	mapel4b	Can I Take It To The Bridge? (2nd Ed)	Pax	358	160	0	8
+300	finalc	Final Crossing	Beefster	295	21	0	8
+299	thespan	The Span	froofy	229	17	0	8
+298	vkctf01	Tribute to shmitz	Wreta	202	21	0	8
+297	mrcq3t2	Mutually Assured Destruction - Tournament ed.	Mr.CleaN	408	135	0	3
+296	map_rfwq3dm1	The castle	rfw	390	77	0	3
+295	rocknroland	RocknRoland	Binaryshi	391	73	0	1
+294	ktsdm2	Asimetryk	Krash	317	13	0	1
+293	map-thecage	THE CAGE	FUNATIC	352	15	0	1
+292	gsdm2	Nervous Meltdown	GrindSpire	-1	0	0	3
+291	deadly_hall	Deadly Hall	Balder	-1	0	0	1
+290	padcenter	PadCenter	ENTE	367	88	0	1
+289	q3kel2	Veterans Haunt	marc kelly	330	14	0	1
+288	bdra3	BDRA3 - Rail Arena	Bulldog	384	158	0	0
+287	lostd	The Lost Dungeon	Harrynator	197	128	0	1
+286	court	The Court of the Vadrigar	Harrynator	368	33	0	1
+285	arena	Arena	Zero	91	38	0	2
+284	meatpak_two	MeatPak Two	Pete Parisi	407	194	0	1
+283	arrakeenalpha	Arrakeen Alpha	Smack2[SiN]	293	14	0	1
+282	arrakeenbeta	Arrakeen Beta	Smack2[SiN]	-1	0	0	1
+281	arrakeengamma	Arrakeen Gamma	Smack2[SiN]	-1	0	0	3
+280	arrakeendelta	Arrakeen Delta	Smack2[SiN]	-1	0	0	3
+279	map-q3dmren1	Outpost Omega	RENEGADE -187-	389	69	0	5
+278	excq3dm1	The Shortest Straw	Excelsiore	252	12	0	1
+277	mortality	Well of Mortality	Shmitz	341	22	0	1
+276	q3dmk02	The Tower	Daemonik	296	11	0	1
+275	fmfdm1	The Hot Tub	fatmanfat	-1	0	0	1
+274	gargoyledm1	The Gargoylian	Kilagan	271	12	0	1
+273	q3tbdm3	Pit and the Pendulum	KODIAK	408	203	152	3
+272	kmldm1	Ministry of Death (v3)	Snotman	369	23	0	3
+271	q3tbdm2	Event Horizont	KODIAK	357	29	0	3
+270	hardsteel	Hard Steel	Shmitz	343	54	0	9
+269	drasticcity	Drastic City	Mark Wheeler	351	26	0	1
+268	aps_maps	APS Maps	BodyCounter [APS]	-1	0	0	3
+267	hikeeba1	Hikeeba!'s Level Pack #1	John Long	238	10	0	1
+266	apodm1	Heavy Metal Machine	Apocalypso the Miraculous	172	29	0	1
+265	chaosdungeons2	Gate to Hell	nihil	400	149	0	1
+264	jlctf1	Grazer Station	Johnny Law	373	147	0	9
+263	q3sdm9	Eighty Tons	Shmitz	376	105	0	1
+262	brute	Brutality	Brute	320	16	0	1
+261	lvl_twctf	ThreeWave Textures	Threewave & ..::LvL	373	25	0	0
+260	aps_dm4	The Haunting	BodyCounter [APS]	353	22	0	1
+259	q3sody4	Space Odysseys 4	Yuri Davidoff	383	43	0	1
+258	q3shov2	Oblivion Temple	ShoveL	359	32	0	1
+257	mq3dm1	BROGAN	Myth	344	16	0	1
+256	tddm2	The Colosseum	Armageddon	248	15	0	1
+255	lupohse3	Lupo House 3	Destroy	263	17	0	1
+254	t8dm5	Kihaku (Intensity)	Mr.CleaN	412	281	153	1
+253	dez3dm2	TIENIALTALAVISTA	DEZPERADO	387	84	0	1
+252	clocktwr	The Clock Tower	Destroy	258	15	0	1
+251	runtfest2	Runtfest	Xzed	416	428	154	1
+250	sabbac	Sabbac's Revenge	Renegade	-1	0	0	3
+249	ex3dm1	Gauntlet III	Equino-x Forever	353	19	0	3
+248	alleyq3dc2	AlleyQ3 - The Directors Cut 2	THS	393	50	0	5
+247	w3mansion	The Mansion	Willennium	331	21	0	1
+246	catq3tourney02	Ichy Pooh	Catalyst	-1	0	0	3
+245	map-islonik	The Islonik	Islonik	-1	0	0	1
+244	senndm2	Falling Higher	Senn	410	175	0	3
+243	lun3dm1	Coriolis Storm (v2)	Lunaran	421	429	155	1
+242	mario_arena	Mario Arena	Pen-Pen	353	45	0	9
+241	q3zvendm1	Stairway to Heaven	Itchy	354	14	0	3
+240	semper01q3	Crewel Lye	Renegade	-1	0	0	3
+239	ordm1	Delta Station 07b	Orion	-1	0	0	1
+238	q3_dmk01a	Unholy Refuge	Daemonik	-1	0	0	1
+237	bleed3dm1	Symmetrical Insanity	blEEd	333	12	0	1
+236	dm_mm1	Masher's Playground	Mr.Masher	-1	0	0	1
+235	q3exdm2	The Dirtchamber	EraSerX	-1	0	0	1
+234	marioctf	Mario Quaked	Johnny Death	302	33	0	8
+233	aodm3	The Art of Kanly	Q	323	14	0	1
+232	square7	Square To Seven	SillyCone	-1	0	0	1
+231	octagonal	Octagonal	Rize	-1	0	0	3
+230	macq3dm1	Macs Pain Centre	Kenneth MacDonald	-1	0	0	1
+229	q3dmbi	Beyond Infinite	keditok	-1	0	0	1
+228	bal3dm1	Ash Rain	Bal	407	115	0	3
+227	schadctf	Schadenfreude CTF	Cornelius	386	146	0	8
+226	rjldm1	Eagles Temple	r3tina	-1	0	0	1
+225	fabtourney2	Tube in $p@cE	$p@cE	-1	0	0	3
+224	69pickup1	Coitus Interuptus	[69]Streamer	407	192	156	35
+223	genghis_khan	Genghis Khan	WaSp	-1	0	0	1
+222	deadsimple	Dead Simple	Rize	-1	0	0	3
+221	lemdm1-v12	Teleporting Inferno v1.2	lem	-1	0	0	1
+220	tig_qubert	Tigger-oN Goes Q*bert	Tigger-oN	382	27	0	3
+219	lloydmdm1	The Omnipresent Eye	Lloyd Morris	407	115	0	1
+218	meatpak	MeatPak	Pete Parisi	407	203	0	1
+217	tubdm1	The Vile's Anguish	Tub	-1	0	0	1
+216	mg3dm1	Killing Grounds	Morgoth	-1	0	0	1
+215	jail	Jailbait	Gummo	285	10	0	1
+214	q3slacker1	Slacker's Rail Arena	Slacker	285	10	0	0
+213	dungogt	The Dungeons of Gvatter Tod	Golney	-1	0	0	1
+212	dooctf	DooBall's CTF Pack	DooBall	342	24	0	8
+211	antilogic	AntiLogic	Zoid	349	25	0	1
+210	jet2	Chamber of Sorrows	[QR]Boner	-1	0	0	1
+209	jnydm4	Five Deadly Venoms	Eggman	-1	0	0	1
+208	q3tbdm1	Airborne	KODIAK	392	18	0	1
+207	pain	Pain	Da Imp	-1	0	0	1
+206	area15	Area15	Da Imp	-1	0	0	1
+205	stingdm1	Hall of Impurity	Sting	-1	0	0	1
+204	abomination	Abomination Complex	Apocalypso the Miraculous	-1	0	0	1
+203	ztn3dm1	Blood Run	ztn	420	386	157	35
+202	r_dm1	H.P. Lovecraft	r_speeds	-1	0	0	1
+201	bdtourney1	BD Tourney 1	Bulldog	363	31	0	3
+200	q3dm4ctf	The Place Of Many Captures	Antonio Valcarcel	252	12	0	8
+199	r_ctf2	Light and Darkness	r_speeds	325	18	0	8
+198	q3mkctf1	McKinley Arena	MapLAB	296	30	0	8
+197	catq3dm03	Dark Apocalypse	Catalyst	-1	0	0	1
+196	map-ctf_gutterlandmusic	Gutterland_CTF	Gutterman	346	19	0	8
+195	q3kel3	the den	marc kelly	-1	0	0	1
+194	poa	Palace of Arioch	Yngwie	-1	0	0	1
+193	halven	Halven	Neo Cerberus	347	16	0	0
+192	q3wh	WareHouse	RivrStyx	-1	0	0	1
+191	t8dm6	Mindfields	Senn	407	160	0	3
+190	jk_tourney1	Golgotha Core	PowZeR	369	33	0	1
+189	bq3tier1	Tier Afterlife	bonesaw	-1	0	0	3
+188	cjdm1	The Shortest Yard	Cactus Jack	-1	0	0	2
+187	willpower	Willpower	Spiike	374	36	0	11
+186	fusion	Fusion Plant	[uM]Greenthumb	391	77	0	3
+185	q3q1dm4	The Bad Place (2)	Mike Zuber	379	36	0	3
+184	po2k	Place of Two Kings	DaveBulow	342	13	0	3
+183	reservoir_dog	Reservoir Dog	Dizzy	-1	0	0	3
+182	q3matt1	Turbulance	Mista T	-1	0	0	1
+181	maldm1	The Vestibule	MaLFuNCTioN	-1	0	0	1
+180	godsgun	Gods Gun	RivrStyx	-1	0	0	1
+179	quartzdm2	Fallen From Space	QuartZ	322	16	0	3
+178	hate	Burning Hate	DiSTuRBeD	-1	0	0	1
+177	skytemple	The Sky Temple	Splash	-1	0	0	1
+176	q3hipdm1	The Edge of Oblivion	Mike Zuber	353	33	0	1
+175	equinox	Equinox	Joseph Stalin	-1	0	0	3
+174	nemesis	Nemesis Online	Vondur	409	159	158	1
+173	chaosdungeons	Chaos Dungeons	nihil	382	11	0	1
+172	damn	The Damndest Thing	Tom Fritzon	-1	0	0	3
+171	vanish	Vanishing Hope	[uM]Greenthumb	374	70	0	3
+170	jk_dm4f	A Very Bad Place	PowZeR	348	25	0	1
+169	map-s20dm4	Undeniable Opression	Suicide20	364	25	159	1
+168	map-yurch	Yurch's Domain	snail	298	12	0	1
+167	m	Moon and blood	dd SCREAM	-1	0	0	1
+166	fragcity	Fragcity	DarkArtist	282	11	0	1
+165	q3tlf	The Lost Garden	Fred	-1	0	0	8
+164	glorixs_arena	Glorix's Arena	[TCS] Glorix Jim	-1	0	0	1
+163	palace	The Palace of Pain	Pirate	-1	0	0	1
+162	q3mexx1	Devolved	mexx	405	200	0	1
+161	eq3dm1	Malthusian Temple	Equim	317	15	0	1
+160	catq3tourney01	Close Proximity	Catalyst	-1	0	0	2
+159	bn	Very bad neibors	dd SCREAM	266	14	0	1
+158	exfiltrate	exfiltrate	Fishyben	-1	0	0	1
+157	darkayne	Darkayne	Bauul	100	15	0	1
+156	jtnctf1	Mathen At The Base	Infern0	259	11	0	8
+155	sin	Sinister Purpose	Wiebo de Wit	400	103	0	3
+154	devdm1	Invitation to Darkness	DeV	377	26	0	3
+153	lithdm2small	Endocrine	Lithium	-1	0	0	1
+152	clockwerks	Clockwerks	Timewax*HUNTER*	349	41	0	3
+151	hope	We all need hope!	Spiike	374	39	0	1
+150	vedq3dm1	I Like Your Hair Long	vedder	363	29	0	1
+149	w2storage	Storage Facility 2	Willennium	-1	0	0	1
+148	ohramon	Ohhh Ramon	King Alf	-1	0	0	3
+147	dbdm1	Fog of War	Dj Bob[TDS]	-1	0	0	3
+146	lae3dm1	Nothing At All	Laerth	401	121	160	3
+145	q1dm6	The Dark Zone for Q3	Povo-HaT	321	14	0	3
+143	3deaths	The Three Deaths	wozio	-1	0	0	1
+142	69tourney1	Let's do the 69!	[69]Streamer	-1	0	0	2
+140	quartzctf1	Cast Into Shadows	QuartZ	382	163	0	8
+139	pureskillz1	Pure Skillz Map 1	Hijinks	-1	0	0	3
+138	ktsdm1	Cuts Both Ways	Krash	-1	0	0	1
+137	jnydm2	Liquid Swords	Eggman	-1	0	0	1
+136	warctf1	Keepers Bridge	Thred	349	17	0	8
+135	sindm9	SiNdm9	Jon	360	22	0	1
+134	w1reactor	The Reactor	Willennium	-1	0	0	1
+132	tddm1	The Killer Rig	Armageddon	291	14	0	1
+131	g3dm1	A Shorter Yard	Gila	323	10	0	3
+130	catq3dm02	Air Superiority	Catalyst	334	17	0	3
+129	catq3dm01	Boing!	Catalyst	-1	0	0	3
+128	ownarama	'own'arama	PrED	-1	0	0	3
+126	druel1	Mali'e (Further Away)	Dru	335	12	0	3
+125	obiq1dm3	The Abandoned Base III	Obi-Wan	349	23	0	1
+124	keep	The Keep	Legarto	371	231	0	1
+123	metro	metro	Bauul	361	19	0	1
+122	railroad	railroad	Jon	404	26	0	1
+121	q3exdm1	The Wrong Place	EraSerX	-1	0	0	1
+120	sacrifice	RUSKULL'S DOMAIN	Russell Challenger	313	10	0	1
+119	railarena	Rail Arena	Ivan	306	20	0	2
+118	q3jdm9	q3jdm9	FxR|jude	365	13	0	35
+117	q3q1dm2	Claustrophobopolis	Mike Zuber	389	11	0	3
+116	jmdm1	Simplisity	Thingie	-1	0	0	3
+115	sw	Space War	<<MiLeS>>	-1	0	0	1
+114	pqarena	PQ Arena	BugBear	402	161	0	1
+113	q3q1dm1	Place of Two Deaths	Mike Zuber	336	14	0	3
+112	lightduel	Lightning Duel	Shadow	-1	0	0	2
+111	inkadm	inkadm	Patrik Bruckner	-1	0	0	1
+110	tantrum	tantrum	WaSp	-1	0	0	1
+109	q3castle	Castle at Dawn	[HSF] Psycho	289	14	0	1
+108	q3revdm6	de-FRAG-mentation	RevelatoR	-1	0	0	1
+107	ztn3dm2	Beatbox	ztn	412	243	0	35
+106	mkfingers	MKFINGERS - Itchy Trigger Finger	Killer	394	83	0	3
+105	houseby	House by the cemetery	Gummo	384	30	0	1
+104	gsdm1	Recursive Shutdown	GrindSpire	342	15	0	1
+103	q3rar1	Temple of Boom	Kchrk K'a	-1	0	0	1
+102	gothic	Gothic	OUTCAST	-1	0	0	1
+101	s	Sincity rebuilt	dd SCREAM	267	12	0	1
+100	s20ctf1	Two Halves	Suicide20	374	62	0	8
+99	malcath	The Malevolent Cathedral	Inflict	340	19	0	8
+98	jarena02	L-Complex	miljam	340	15	0	8
+97	lsdctf	Lsdctf (2 maps)	SaLT & Loco	297	24	0	8
+96	gsctf1	The Goblin Stronghold	undeaddemon	256	17	0	8
+95	aetctf	Ascension to Uncertainty	Aeternus	-1	0	0	8
+94	q3jvx1	GrayLiotta	Slowtreme	360	20	0	1
+93	riscq3dm1	The Ring of Bone	Riscchip	376	22	0	1
+92	q3onezone	onezone	Joacim Nitz	-1	0	0	1
+91	joust2	Mowjoes' Joust Hall 2	Mowjoe	308	22	0	1
+90	coc	Clash of Colors	Blink	143	15	0	8
+89	p791	P79.1 - First flight	Pecora79	240	12	0	1
+88	purpleroom	The Purple Room	Dross	-1	0	0	1
+87	dmmq3dm7	Conflicting Interests	Wolfen	335	10	0	1
+86	dmmq3dm6	Bad Blood	ztn	395	32	0	1
+85	dmmq3dm5	Face To Fate	Peej	351	23	0	3
+84	dmmq3dm4	Last Rites	Mr.CleaN	356	21	0	1
+83	dmmq3dm3	Lonely Planet	SmallPileOfGibs	409	133	161	1
+82	dmmq3dm1	Asunder	Laerth	404	102	0	1
+81	dmmq3dm2	The Crossroads	AzrKnight	296	11	0	1
+80	overkill	Overkill!	Wiebo de Wit	419	265	162	5
+79	d-house	The House Of The Desolate	Inflict	-1	0	0	3
+78	onenightdm	One Night Stand	smeghead	392	83	0	3
+77	wdf	wdf	WEB DESIGN FACTORY	381	54	0	1
+76	sincity	Sin City	Jon	404	32	0	3
+75	zfxcat	The Catacombs of Pain	ZFX	-1	0	0	1
+74	vault	The Vault	Lizardman & BugBear	-1	0	0	2
+73	asylum	the Asylum of Remorse	death chicken	-1	0	0	1
+72	q3mmdm2	Postmodern	Matija Micin	-1	0	0	1
+71	halctf2	Castles Arrrghhh	Hal9000	371	127	0	8
+70	zeistdm1	Zeist - The Coming	Karma	394	37	0	3
+69	madm02	Hall Of Confusion	Kiltron	277	13	0	1
+68	q3_q2dm1	The Edge	Finko	300	40	0	1
+67	plutoniq	PLUTONIQ	MIKE LEAKE	-1	0	0	1
+66	q3morden	Castle Morden	Castle	-1	0	0	1
+65	sdm4_q3	SDM04: Maximum Security	Shmitz	-1	0	0	1
+64	klzdm1	Klzdm1	Killazontherun	-1	0	0	1
+63	q3_spacectf1	Opposing Platforms	RedLick	358	30	0	8
+62	train	The Train Station	DarkArtist	275	12	0	1
+61	maxchaos	Maximum Chaos	TwitchFactor	354	27	0	1
+60	2castlesctf	2CastlesCTF	BeLaC	292	36	0	8
+59	zv4q3	Ziggurat Vertigo	Jamnbam	339	16	0	1
+58	obiq3dm2	Insanity	Obi-Wan	-1	0	0	1
+57	skytourney	Sky Tourney	Tom Palen	335	10	0	3
+56	morpheusx	MorpheusX	Chainsaw	311	14	0	3
+55	c_phobia	Claustrophobia	Paul Martin	218	11	0	1
+54	addict	Quake3:Addiction	Peej	407	348	163	35
+53	sdm3_q3	SDM3: The Nothing	Shmitz	-1	0	0	1
+52	hole	Hole	DevilMan[CBD]	-1	0	0	1
+51	koaladm1	Wallaby Control	Fierce Koala	-1	0	0	1
+50	eo_tourney1	Extreme Overload	KILLSPY	252	21	0	0
+49	kaos	Khaooohs	Vondur	406	148	164	1
+48	ruutq3dm8	A Night at The Fragsbury	G.C.	329	21	0	1
+47	adsa3dm1	thought for death	RoboRock	-1	0	0	3
+46	jnyctf	Dead Wrong	Eggman	313	42	0	8
+45	q3jpdm1	Tower of the Ancients	JPA(GON)	-1	0	0	1
+44	japanc	Japanese Castles	g1zm0	411	342	165	9
+43	reine11	Haven of Lost Lords	Ygdrazil	-1	0	0	1
+42	bodies	Bodies	Gila	-1	0	0	2
+41	atomic	Atomic Flow	Cole Savage	392	58	0	1
+40	fognhell	Fog in Hell	Matt Sefton	354	14	0	1
+39	q3scctf1	CTF Longest Yards	Schlong Chimp	240	17	0	8
+38	sdmrail	The Rail Yard	Jon	-1	0	0	1
+37	shiz_q1dm2	Claustrophobopolis - The Return	shizbaz	368	14	0	3
+36	bedlam	Bedlam	The Partisan	280	10	0	3
+35	zq3dm4	The Bad Place	ZeroSecond	-1	0	0	3
+34	2fort9ctf	2fort9CTF	=UA=Static	198	41	0	8
+33	ruutq3dm6	Organicfusion	G.C.	338	16	0	1
+32	q3jdm8	Wicked	FxR|jude	405	202	0	2
+31	gdm3_q3	Golney's DM3 Arena	Golney	-1	0	0	1
+30	sg_rail1	The Railing Box	SgtGhost	-1	0	0	0
+29	zipdm1	grey matter	Zippie	361	31	0	3
+28	reine10	SPRING OF QUAKE	Ygdrazil	290	13	0	1
+27	vexar2	Vexar's Level Pak 2	Vexar	405	77	0	1
+26	hero_dm1	Hero's Dojo One	Oliver Schumann	-1	0	0	1
+25	q3rev	Revelation	Darren Lafreniere	408	174	166	3
+24	satan	Satan's Playground	[uM]Greenthumb	394	85	0	1
+23	reactivedm1	Midnight Requiem	Papa	351	22	0	1
+22	moddm17	The Even Longer Yard	LedMan	278	16	0	11
+21	tomzig08	Tomzig08	Tom Palen	-1	0	0	1
+20	ik3dm1	Future Brownie	Fingers	402	230	167	3
+19	trc_gs	Garden Satanica	PrimeviL	356	16	0	3
+18	qxdm1	Lots O' Frags	Quaker-X	367	47	0	1
+17	vexarpk3	Vexar's Level Pak 1	Vexar	404	65	0	1
+16	nightdm31	Temple of the Rail God	NightStalker	298	12	0	1
+15	q3dead1	The Dead Simple	Cyber	393	15	0	1
+14	insdm2	Domination	Orion	-1	0	0	1
+13	charondm1	A Shadow Lost	Charon	336	18	0	1
+12	jnydm	Phantasmagoria	Eggman	-1	0	0	1
+11	conundrum	Conundrum	Snicker	233	12	0	65
+10	fiab_dm1	Beaumaris Keep	Neo Genesis	300	17	0	1
+9	pambos	pambos	Kevin James Krupa	-1	0	0	1
+8	tig_one	One Down	Tigger-oN	327	28	0	3
+7	evil1_q3a_v2	The Evil One	Tom Fritzon	317	24	0	1
+6	phlxydm1	The Cross Of Pain	MegabitE	-1	0	0	1
+5	jackflash	jackflash	Tom Winger	265	13	0	1
+4	senndm1	Agony & Ecstasy	Senn	396	106	0	1
+3	q3wctf	Threewave CTF	Zoid & Casey	401	249	168	8
+2	mustaine	Mustaine Madness	ParadoX	400	59	0	3
+1	quartzdm1	The Final Hour	QuartZ	334	23	0	1
