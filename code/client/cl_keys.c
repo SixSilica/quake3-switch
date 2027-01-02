@@ -1372,6 +1372,92 @@ void Key_ResetPadBinds( void ) {
 	Key_BindPadDefaults();
 }
 
+// Read only bind lines. Running default.cfg here would also apply
+// non-input settings and any other commands supplied by the mod.
+static qboolean Key_ReadDefaults( char **defaults ) {
+	void *file;
+	char *line, *next;
+	qboolean found = qfalse;
+
+	if ( FS_ReadFile( "default.cfg", &file ) < 0 ) {
+		return qfalse;
+	}
+	for ( line = file; line && *line; line = next ) {
+		int key;
+
+		next = strchr( line, '\n' );
+		if ( next ) {
+			*next++ = '\0';
+		}
+		Cmd_TokenizeString( line );
+		if ( Cmd_Argc() < 3 || Q_stricmp( Cmd_Argv( 0 ), "bind" ) ) {
+			continue;
+		}
+		key = Key_StringToKeynum( Cmd_Argv( 1 ) );
+		if ( key < 0 || key >= MAX_KEYS || Key_IsPadKey( key ) ) {
+			continue;
+		}
+		if ( defaults[key] ) {
+			Z_Free( defaults[key] );
+		}
+		defaults[key] = CopyString( Cmd_ArgsFrom( 2 ) );
+		found = qtrue;
+	}
+	FS_FreeFile( file );
+	return found;
+}
+
+// The active game supplies keyboard and mouse defaults. Switch supplies
+// the pad layout. A single action only reclaims its own default keys.
+qboolean Key_RestoreBinds( const char *command ) {
+	char *defaults[MAX_KEYS] = { NULL };
+	int i;
+
+	if ( !Key_ReadDefaults( defaults ) ) {
+		Com_Printf( "No binds in default.cfg. Keeping current binds.\n" );
+		return qfalse;
+	}
+	if ( Key_IsUrT() ) {
+		for ( i = 0; i < ARRAY_LEN( urtPadBinds ); i++ ) {
+			int key = Key_StringToKeynum( (char *)urtPadBinds[i].key );
+
+			if ( key >= 0 ) {
+				defaults[key] = CopyString( urtPadBinds[i].cmd );
+			}
+		}
+	}
+	Key_PadDefaults( defaults );
+	for ( i = 0; i < MAX_KEYS; i++ ) {
+		const char *old = Key_GetBinding( i );
+		const char *tap = Key_ShiftTapCommand( old );
+
+		// Resetting SHIFT on a button that already has it keeps its tap.
+		if ( command && tap && defaults[i] && !Q_stricmp( command, "+padshift" )
+			&& !Q_stricmp( defaults[i], command ) ) {
+			Z_Free( defaults[i] );
+			continue;
+		}
+		if ( !command || ( defaults[i] && !Q_stricmp( defaults[i], command ) ) ) {
+			if ( defaults[i] || ( old && *old ) ) {
+				Key_SetBinding( i, defaults[i] ? defaults[i] : "" );
+			}
+		} else if ( old && !Q_stricmp( old, command ) ) {
+			Key_SetBinding( i, "" );
+		} else if ( tap && !Q_stricmp( tap, command ) ) {
+			Key_SetBinding( i, "+padshift" );
+		} else if ( tap && !Q_stricmp( command, "+padshift" ) ) {
+			char keep[MAX_STRING_CHARS];
+
+			Q_strncpyz( keep, tap, sizeof( keep ) );
+			Key_SetBinding( i, keep );
+		}
+		if ( defaults[i] ) {
+			Z_Free( defaults[i] );
+		}
+	}
+	return qtrue;
+}
+
 // the default controller binds, for a player other than the first
 void Key_PadDefaults( char **binds ) {
 	int		i;
@@ -1432,6 +1518,27 @@ static void Key_SwitchPadBinds_f( void ) {
 	qboolean force = ( Cmd_Argc() > 1 && !Q_stricmp( Cmd_Argv( 1 ), "force" ) );
 	qboolean urt = qfalse;
 	int i;
+
+	// Copy before reading default.cfg, which reuses the command tokenizer.
+	if ( Cmd_Argc() == 3 && !Q_stricmp( Cmd_Argv( 1 ), "default" ) && Cmd_Argv( 2 )[0] ) {
+		char action[MAX_STRING_CHARS];
+
+		Q_strncpyz( action, Cmd_Argv( 2 ), sizeof( action ) );
+		CL_NxMenu_FinishBinds();
+		Key_RestoreBinds( action );
+		return;
+	}
+	if ( Cmd_Argc() == 2 && !Q_stricmp( Cmd_Argv( 1 ), "all" ) ) {
+		CL_NxMenu_FinishBinds();
+		Key_RestoreBinds( NULL );
+		return;
+	}
+	// Explicit only. Unlike force, reset also replaces customised buttons.
+	if ( Cmd_Argc() == 2 && !Q_stricmp( Cmd_Argv( 1 ), "reset" ) ) {
+		CL_NxMenu_FinishBinds();
+		Key_ResetPadBinds();
+		return;
+	}
 
 	// Without a q3config.cfg of its own, Urban Terror starts on Quake 3's, which
 	// has everything done but not Urban Terror's layout. So that is kept apart
@@ -1735,6 +1842,10 @@ void Key_ModMenuBinding( int key, char *buf, int size ) {
 void Key_ModMenuBind( int key, const char *binding ) {
 	const char	*tap;
 
+	// Updating a mod's cached rows can write its entire old layout back.
+	if ( CL_NxMenu_SyncingBinds() ) {
+		return;
+	}
 	key = Key_FromModMenu( key );
 	tap = CL_NxMenu_ModMenus() ? Key_ShiftTapCommand( Key_GetBinding( key ) ) : NULL;
 	if ( tap && !Q_stricmp( tap, binding ) ) {
@@ -1796,7 +1907,9 @@ qboolean Key_IsShiftBind( const char *binding ) {
 }
 
 static int	shiftSent[K_SHIFT_AUX16 - K_PAD0_SHIFT_A + 1];	// pressed as this instead
-static int	shiftWaiting;		// a SHIFT button held while a menu waits for a new key
+static int	menuShift;			// also counts a modifier held across opening a bind prompt
+static qboolean shiftWaiting;	// a fresh press may bind on release
+static qboolean menuChord;		// already used this press for a second key
 
 static qboolean Key_ShiftHeld( void ) {
 	int		i;
@@ -2026,7 +2139,7 @@ void CL_KeyDownEvent( int key, unsigned time )
 	// While a menu is open the Joy-Con side buttons must not select things,
 	// and + acts like Escape (so it also cancels "Waiting for new key").
 	if ( ( Key_GetCatcher( ) & KEYCATCH_UI ) && !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) ) {
-		if ( key >= K_AUX13 && key <= K_AUX16 ) {
+		if ( key >= K_AUX13 && key <= K_AUX16 && !CL_NxMenu_WaitingForKey() ) {
 			return;
 		}
 		if ( key == K_PAD0_START ) {
@@ -2136,29 +2249,43 @@ void CL_KeyEvent (int key, qboolean down, unsigned time) {
 #ifdef __SWITCH__	// the SHIFT layer
 	const qboolean	waiting = CL_NxMenu_WaitingForKey();
 
-	// While a menu waits for a new key, SHIFT and a button together are that
-	// button's key on the layer. SHIFT let go of by itself is a key like any other
-	if ( shiftWaiting && !waiting ) {
-		if ( key == shiftWaiting ) {
-			shiftWaiting = 0;
-			if ( !down ) {
-				return;		// it was only part of a new bind
-			}
-		}
-	} else if ( shiftWaiting && key == shiftWaiting ) {
-		if ( !down ) {
-			shiftWaiting = 0;
-			CL_KeyPress( key, qtrue, time );
-			CL_KeyPress( key, qfalse, time );
-		}
+	if ( CL_Lobby_Key( key, down ) ) {
 		return;
-	} else if ( shiftWaiting && down && Key_ShiftGroupOn( key ) ) {
+	}
+
+	// A may select the row and stay down for the chord. Only a new press
+	// *inside* the prompt may bind the modifier itself when released.
+	if ( menuShift && key == menuShift ) {
+		if ( !down ) {
+			menuShift = 0;
+			if ( shiftWaiting ) {
+				shiftWaiting = qfalse;
+				if ( waiting && !menuChord ) {
+					CL_KeyPress( key, qtrue, time );
+					CL_KeyPress( key, qfalse, time );
+				}
+				return;
+			}
+		} else if ( waiting || shiftWaiting || menuChord ) {
+			return;
+		}
+	} else if ( down && key == K_ENTER && menuShift == K_PAD0_B && ( shiftWaiting || menuChord )
+		&& ( Key_GetCatcher() & KEYCATCH_UI ) && Key_IsUrT() ) {
+		// A repeated menu click from the same press must not reopen capture.
+		return;
+	} else if ( waiting && menuShift && down && Key_ShiftGroupOn( key ) ) {
+		menuChord = qtrue;
 		CL_KeyPress( Key_ShiftKey( key ), qtrue, time );
 		CL_KeyPress( Key_ShiftKey( key ), qfalse, time );
 		return;
-	} else if ( waiting && down && Key_IsPadKey( key ) && Key_IsShiftBind( Key_GetBinding( key ) ) ) {
-		shiftWaiting = key;
-		return;
+	} else if ( down && ( Key_GetCatcher() & KEYCATCH_UI ) && Key_IsPadKey( key )
+		&& Key_IsShiftBind( Key_GetBinding( key ) ) ) {
+		menuShift = key;
+		menuChord = qfalse;
+		shiftWaiting = waiting;
+		if ( waiting ) {
+			return;
+		}
 	}
 	key = Key_ShiftedKey( key, down );
 #endif
@@ -2173,6 +2300,11 @@ Normal keyboard characters, already shifted / capslocked / etc
 ===================
 */
 void CL_CharEvent( int key ) {
+#ifdef __SWITCH__	// split screen
+	if ( CL_Lobby_Open() && !( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
+		return;
+	}
+#endif
 	// delete is not a printable character and is
 	// otherwise handled by Field_KeyDownEvent
 	if ( key == 127 ) {
@@ -2223,7 +2355,8 @@ void Key_ClearStates (void)
 	}
 #ifdef __SWITCH__	// the SHIFT layer
 	Com_Memset( shiftSent, 0, sizeof( shiftSent ) );
-	shiftWaiting = 0;
+	menuShift = 0;
+	menuChord = shiftWaiting = qfalse;
 #endif
 }
 

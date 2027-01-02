@@ -67,6 +67,7 @@ typedef struct {
 	int			dx, dy;					// the pointer has moved this much
 	int			shownUntil;
 	char		commands[PAGE_COMMANDS];
+	cursorStep_t stick;
 } playerPage_t;
 
 static playerPage_t	pages[LOCAL_PLAYERS + 1];
@@ -449,9 +450,16 @@ static void CL_Page_Press( playerPage_t *p, int key ) {
 		p->shift = key;
 		return;
 	}
-	if ( binding && p->shift && Key_ShiftGroupOn( key ) ) {
-		VM_Call( p->vm, UI_KEY_EVENT, Key_ShiftKey( key ), qtrue );
-		return;
+	if ( binding && Key_ShiftGroupOn( key ) ) {
+		int i;
+
+		// The button which opened the prompt can still be held.
+		for ( i = 0; i < p->numKeys; i++ ) {
+			if ( Key_IsShiftBind( Key_GetBinding( p->keys[i] ) ) ) {
+				VM_Call( p->vm, UI_KEY_EVENT, Key_ShiftKey( key ), qtrue );
+				return;
+			}
+		}
 	}
 
 	VM_Call( p->vm, UI_KEY_EVENT, key, qtrue );
@@ -559,8 +567,11 @@ qboolean CL_Page_Input( int player, const inPad_t *in, qboolean *togglePointer )
 	}
 
 	// their cursor
-	dx = p->dx + in->move[0] / 4096;
-	dy = p->dy + in->move[1] / 4096;
+	dx = in->move[0] / 4096;
+	dy = in->move[1] / 4096;
+	CL_Cursor_ScaleStick( &p->stick, &dx, &dy );
+	dx += p->dx;
+	dy += p->dy;
 	p->dx = p->dy = 0;
 	if ( ( dx || dy ) && !Cvar_VariableIntegerValue( "ui_waitingforkey" ) ) {
 		if ( abs( dx ) + abs( dy ) > 1 ) {

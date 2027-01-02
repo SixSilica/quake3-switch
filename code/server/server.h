@@ -68,6 +68,7 @@ typedef enum {
 
 typedef struct {
 	serverState_t	state;
+	char			statusPaks[499], statusTotal[24];	// optional browser metadata
 	qboolean		restarting;			// if true, send configstring changes during SS_LOADING
 	int				serverId;			// changes each server start
 	int				restartedServerId;	// serverId before a map_restart

@@ -570,6 +570,20 @@ static void SVC_Status( netadr_t from ) {
 	// to prevent timed spoofed reply packets that add ghost servers
 	Info_SetValueForKey( infostring, "challenge", Cmd_Argv(1) );
 
+	// gamename can be a display name. Advertise the actual directory
+	// separately when the existing settings and challenge leave room.
+	if ( strlen( infostring ) + strlen( FS_GetCurrentGameDir() ) + 10 < sizeof( infostring ) )
+		Info_SetValueForKey( infostring, "fs_game", FS_GetCurrentGameDir() );
+
+	// Only upgraded browsers opt in. Never displace ordinary settings,
+	// the challenge or any players to fit the optional package list.
+	if ( !strcmp( Cmd_Argv(2), "nxpak1" ) ) {
+		if ( *sv.statusPaks && strlen( infostring ) + strlen( sv.statusPaks ) + 8 < sizeof( infostring ) )
+			Info_SetValueForKey( infostring, "nxPaks", sv.statusPaks );
+		else if ( *sv.statusTotal && strlen( infostring ) + strlen( sv.statusTotal ) + 9 < sizeof( infostring ) )
+			Info_SetValueForKey( infostring, "nxTotal", sv.statusTotal );
+	}
+
 	status[0] = 0;
 	statusLength = 0;
 

@@ -45,6 +45,9 @@ version.
 #define ID_USE			19
 #define ID_PLAYER1		20		// to ID_PLAYER1 + PLAYERS - 1
 #define ID_SAVE			24
+#define ID_LOBBY		27
+#define ID_PANEL		28
+#define ID_OPTIONS		26
 #define ID_DELETE		25
 #define ID_PROFILE1		30		// to ID_PROFILE1 + MAX_PROFILES - 1
 
@@ -56,7 +59,7 @@ typedef struct {
 	menubitmap_s	framel;
 	menubitmap_s	framer;
 	menutext_s		connect;
-	menulist_s		keyboard;
+	menutext_s		options, lobby;
 	menutext_s		players[PLAYERS];
 	menubitmap_s	back;
 
@@ -122,6 +125,13 @@ typedef struct {
 } splitNewMenu_t;
 
 static splitMenu_t			s_split;
+static struct {
+	menuframework_s	menu;
+	menubitmap_s	framel, framer, back;
+	menulist_s		keyboard;
+	menulist_s		panel;
+} s_splitoptions;
+
 static splitPlayerMenu_t	s_splitplayer;
 static splitProfilesMenu_t	s_splitprofiles;
 static splitProfileMenu_t	s_splitprofile;
@@ -132,6 +142,7 @@ static char		split_profile[PROFILE_NAME];
 static qboolean	split_changed;
 
 static const char *split_devices[] = { "Controller", "Keyboard and Mouse", NULL };
+static const char *split_panels[] = { "Scoreboard", "Match statistics", "Rotating camera", NULL };
 
 // each player's color, as their cursor has it (cl_nxcursor.c)
 static vec4_t	split_colors[PLAYERS] = {
@@ -203,6 +214,8 @@ int UI_SplitScreen_Cursors( void ) {
 	for ( i = 0; i < uis.menusp; i++ ) {
 		if ( uis.stack[i] == &s_split.menu ) {
 			whose = 5;
+		} else if ( uis.stack[i] == &s_splitoptions.menu ) {
+			whose = 1;
 		} else if ( uis.stack[i] == &s_splitplayer.menu ) {
 			whose = s_splitplayer.player;
 		}
@@ -773,6 +786,80 @@ static void Split_DrawHighlights( void ) {
 	}
 }
 
+static void Split_Event( void *ptr, int event );
+
+static void SplitOptions_Update( void ) {
+	menulist_s *item = &s_splitoptions.keyboard;
+
+	s_splitoptions.panel.curvalue = (int)UI_ClampCvar( 0, 2, trap_Cvar_VariableValue( "in_splitPanel" ) );
+
+	item->curvalue = trap_Cvar_VariableValue( "in_splitKeyboard" ) != 0;
+	if ( trap_Cvar_VariableValue( "cl_controllerOnly" ) ) {
+		item->curvalue = 0;
+		item->generic.flags |= QMF_GRAYED;
+		if ( Menu_ItemAtCursor( &s_splitoptions.menu ) == item ) {
+			Menu_SetCursorToItem( &s_splitoptions.menu, &s_splitoptions.panel );
+		}
+	} else {
+		item->generic.flags &= ~QMF_GRAYED;
+	}
+}
+
+static void SplitOptions_Draw( void ) {
+	SplitOptions_Update();
+	Menu_Draw( &s_splitoptions.menu );
+	UI_DrawBannerString( 320, 16, "OPTIONS", UI_CENTER, color_white );
+	UI_DrawString( 320, 262, ( s_splitoptions.keyboard.generic.flags & QMF_GRAYED )
+		? "Controller-only server. Unlocks on disconnect." : "Left / Right or A to change",
+		UI_CENTER|UI_SMALLFONT, color_white );
+	if ( s_splitoptions.panel.curvalue == 2 ) {
+		UI_DrawString( 320, 286, "Rotates local views. Scores when unavailable.", UI_CENTER|UI_SMALLFONT, color_white );
+	}
+}
+
+static sfxHandle_t SplitOptions_Key( int key ) {
+	if ( ( key == K_ENTER || key == K_KP_ENTER ) && Menu_ItemAtCursor( &s_splitoptions.menu ) == &s_splitoptions.panel ) {
+		s_splitoptions.panel.curvalue = ( s_splitoptions.panel.curvalue + 1 ) % 3;
+		Split_Event( &s_splitoptions.panel, QM_ACTIVATED );
+		return menu_move_sound;
+	}
+	if ( ( key == K_ENTER || key == K_KP_ENTER ) && Menu_ItemAtCursor( &s_splitoptions.menu ) == &s_splitoptions.keyboard ) {
+		// OpenArena clamps the arrow keys at either end of the list.
+		key = s_splitoptions.keyboard.curvalue ? K_LEFTARROW : K_RIGHTARROW;
+	}
+	return Menu_DefaultKey( &s_splitoptions.menu, key );
+}
+
+static void SplitOptions_Open( void ) {
+	memset( &s_splitoptions, 0, sizeof( s_splitoptions ) );
+	s_splitoptions.menu.fullscreen = qtrue;
+	s_splitoptions.menu.wrapAround = qtrue;
+	s_splitoptions.menu.draw = SplitOptions_Draw;
+	s_splitoptions.menu.key = SplitOptions_Key;
+	Split_InitFrame( &s_splitoptions.menu, &s_splitoptions.framel, &s_splitoptions.framer, &s_splitoptions.back, Split_Event );
+	s_splitoptions.keyboard.generic.type		= MTYPE_SPINCONTROL;
+	s_splitoptions.keyboard.generic.name		= "Player 1 Uses:";
+	s_splitoptions.keyboard.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_splitoptions.keyboard.generic.id			= ID_KEYBOARD;
+	s_splitoptions.keyboard.generic.callback	= Split_Event;
+	s_splitoptions.keyboard.generic.x			= 300;
+	s_splitoptions.keyboard.generic.y			= 166;
+	s_splitoptions.keyboard.itemnames			= split_devices;
+	Menu_AddItem( &s_splitoptions.menu, &s_splitoptions.keyboard );
+	s_splitoptions.panel.generic.type = MTYPE_SPINCONTROL;
+	s_splitoptions.panel.generic.name = "3-player panel:";
+	s_splitoptions.panel.generic.flags = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_splitoptions.panel.generic.id = ID_PANEL;
+	s_splitoptions.panel.generic.callback = Split_Event;
+	s_splitoptions.panel.generic.x = 300;
+	s_splitoptions.panel.generic.y = 210;
+	s_splitoptions.panel.itemnames = split_panels;
+	Menu_AddItem( &s_splitoptions.menu, &s_splitoptions.panel );
+	Menu_AddItem( &s_splitoptions.menu, &s_splitoptions.back );
+	SplitOptions_Update();
+	UI_PushMenu( &s_splitoptions.menu );
+}
+
 static void Split_Event( void *ptr, int event ) {
 	const int	id = ((menucommon_s*)ptr)->id;
 
@@ -790,8 +877,22 @@ static void Split_Event( void *ptr, int event ) {
 		trap_Cmd_ExecuteText( EXEC_APPEND, "nx_controllers\n" );
 		break;
 
+	case ID_LOBBY:
+		trap_Cmd_ExecuteText( EXEC_APPEND, "nx_lobby\n" );
+		break;
+
+	case ID_OPTIONS:
+		SplitOptions_Open();
+		break;
+
+	case ID_PANEL:
+		trap_Cvar_SetValue( "in_splitPanel", s_splitoptions.panel.curvalue );
+		break;
+
 	case ID_KEYBOARD:
-		trap_Cvar_SetValue( "in_splitKeyboard", s_split.keyboard.curvalue );
+		if ( !trap_Cvar_VariableValue( "cl_controllerOnly" ) ) {
+			trap_Cvar_SetValue( "in_splitKeyboard", s_splitoptions.keyboard.curvalue );
+		}
 		break;
 
 	case ID_BACK:
@@ -836,10 +937,7 @@ static void Split_Draw( void ) {
 	Menu_Draw( &s_split.menu );
 	Split_DrawHighlights();
 
-	// the title font has no hyphen
-	UI_DrawBannerString( 310, 16, "SPLIT", UI_RIGHT, color_white );
-	UI_FillRect( 312, 31, 14, 5, color_white );
-	UI_DrawBannerString( 330, 16, "SCREEN", UI_LEFT, color_white );
+	UI_DrawBannerString( SCREEN_WIDTH / 2, 16, "SPLIT-SCREEN", UI_CENTER, color_white );
 
 	for ( i = 0; i < PLAYERS; i++ ) {
 		UI_DrawString( 320, ROW_Y + i * ROW_HEIGHT + 30,
@@ -857,23 +955,11 @@ void UI_SplitScreenMenu( void ) {
 	s_split.menu.draw = Split_Draw;
 
 	Split_InitFrame( &s_split.menu, &s_split.framel, &s_split.framer, &s_split.back, Split_Event );
-	Split_InitText( &s_split.menu, &s_split.connect, "CONNECT CONTROLLERS", ID_CONNECT, 98,
+	Split_InitText( &s_split.menu, &s_split.connect, "CONNECT CONTROLLERS", ID_CONNECT, 72,
 		Split_Event );
 
-	s_split.keyboard.generic.type		= MTYPE_SPINCONTROL;
-	s_split.keyboard.generic.name		= "Player 1 Uses:";
-	s_split.keyboard.generic.flags		= QMF_PULSEIFFOCUS|QMF_SMALLFONT;
-	s_split.keyboard.generic.id			= ID_KEYBOARD;
-	s_split.keyboard.generic.callback	= Split_Event;
-	s_split.keyboard.generic.x			= 300;
-	s_split.keyboard.generic.y			= 146;
-	s_split.keyboard.itemnames			= split_devices;
-	s_split.keyboard.curvalue			= trap_Cvar_VariableValue( "in_splitKeyboard" ) != 0;
-	if ( trap_Cvar_VariableValue( "cl_controllerOnly" ) ) {
-		s_split.keyboard.curvalue = 0;
-		s_split.keyboard.generic.flags |= QMF_GRAYED;
-	}
-	Menu_AddItem( &s_split.menu, &s_split.keyboard );
+	Split_InitText( &s_split.menu, &s_split.lobby, "LOBBY", ID_LOBBY, 110, Split_Event );
+	Split_InitText( &s_split.menu, &s_split.options, "OPTIONS", ID_OPTIONS, 148, Split_Event );
 
 	for ( i = 0; i < PLAYERS; i++ ) {
 		Com_sprintf( s_split.names[i], sizeof( s_split.names[i] ), "PLAYER %i", i + 1 );

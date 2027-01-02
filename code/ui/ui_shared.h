@@ -446,7 +446,7 @@ void UI_InitMemory( void );
 qboolean UI_OutOfMemory( void );
 
 void Controls_GetConfig( void );
-qboolean Item_Bind_HasKey( itemDef_t *item );
+qboolean Item_Bind_CanEdit( itemDef_t *item );
 extern qboolean (*menuOpenKeyboard)( itemDef_t *item );
 void Controls_Unbind( const char *command );
 void Controls_SetConfig(qboolean restart);

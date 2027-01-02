@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "qcommon.h"
 #include "unzip.h"
 #include <errno.h>
+#include <sys/stat.h>
 
 /*
 =============================================================================
@@ -4066,6 +4067,60 @@ const char *FS_ReferencedPakNames( void ) {
 	}
 
 	return info;
+}
+
+// Capture the same set as FS_ReferencedPakNames at map load. Never
+// stat files during a status query or open a remote-supplied path.
+// Two hex digits count the records. Each has a checksum and a byte
+// length with bit 31 set for packages excluded by FS_ComparePaks.
+void FS_StatusPaks( char *records, int size, char *total, int totalSize ) {
+	searchpath_t *sp;
+	unsigned long long sum = 0;
+	int count = 0;
+
+	records[0] = total[0] = 0;
+	for ( sp = fs_searchpaths; sp; sp = sp->next ) {
+		pack_t *pak = sp->pack;
+		struct stat st;
+		char name[2 * MAX_OSPATH + 2];
+		unsigned int bytes;
+
+		if ( !pak || ( !pak->referenced &&
+			!Q_stricmpn( pak->pakGamename, com_basegame->string, strlen( com_basegame->string ) ) ) )
+			continue;
+		if ( stat( pak->pakFilename, &st ) || st.st_size <= 0 || st.st_size > 0x7fffffff ) {
+			records[0] = 0;
+			return;
+		}
+		bytes = (unsigned int)st.st_size;
+		sum += bytes;
+		Com_sprintf( name, sizeof( name ), "%s/%s", pak->pakGamename, pak->pakBasename );
+		if ( FS_idPak( name, BASEGAME, NUM_ID_PAKS )
+#ifndef STANDALONE
+			|| FS_idPak( name, BASETA, NUM_TA_PAKS )
+#endif
+		)
+			bytes |= 0x80000000u;
+		if ( 2 + (count + 1) * 16 < size )
+			Com_sprintf( records + 2 + count * 16, 17, "%08x%08x", (unsigned)pak->checksum, bytes );
+		count++;
+	}
+	if ( count < 256 && 2 + count * 16 < size ) {
+		char prefix[3];
+		Com_sprintf( prefix, sizeof( prefix ), "%02x", count );
+		memcpy( records, prefix, 2 );
+		records[2 + count * 16] = 0;
+	}
+	Com_sprintf( total, totalSize, "%llu", sum );
+}
+
+qboolean FS_StatusHasPak( unsigned int checksum ) {
+	searchpath_t *sp;
+
+	for ( sp = fs_searchpaths; sp; sp = sp->next )
+		if ( sp->pack && (unsigned)sp->pack->checksum == checksum )
+			return qtrue;
+	return qfalse;
 }
 
 /*

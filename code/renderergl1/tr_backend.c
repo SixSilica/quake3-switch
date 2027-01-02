@@ -396,15 +396,39 @@ static void RB_Hyperspace( void ) {
 }
 
 
+// Round shared edges identically for the viewport, scissor and split copy.
+static int RB_SurfaceEdge( int edge ) {
+	return (int)floor( edge * glSurfaceScale + 0.5f );
+}
+
 // sets both from glConfig pixels, scaled to the size the window is now
 static void RB_ViewportAndScissor( int x, int y, int width, int height ) {
-	const int	left = (int)floor( x * glSurfaceScale + 0.5f );
-	const int	bottom = (int)floor( y * glSurfaceScale + 0.5f );
-	const int	w = (int)floor( ( x + width ) * glSurfaceScale + 0.5f ) - left;
-	const int	h = (int)floor( ( y + height ) * glSurfaceScale + 0.5f ) - bottom;
+	const int left = RB_SurfaceEdge( x ), bottom = RB_SurfaceEdge( y );
+	const int w = RB_SurfaceEdge( x + width ) - left;
+	const int h = RB_SurfaceEdge( y + height ) - bottom;
 
 	qglViewport( left, bottom, w, h );
 	qglScissor( left, bottom, w, h );
+}
+
+static const void *RB_CopySplitView( const splitViewCommand_t *cmd ) {
+	const int x = RB_SurfaceEdge( cmd->x ), y = RB_SurfaceEdge( cmd->y );
+	const int dx = RB_SurfaceEdge( cmd->dx ), dy = RB_SurfaceEdge( cmd->dy );
+	const int w = RB_SurfaceEdge( cmd->x + cmd->w ) - x;
+	const int h = RB_SurfaceEdge( cmd->y + cmd->h ) - y;
+
+	// Flush pending HUD surfaces. Keep the copy on the render thread, in order.
+	if ( tess.numIndexes ) RB_EndSurface();
+	// Use equal extents for MSAA. Clip a possible one-pixel rounding overhang.
+	qglScissor( dx, dy, RB_SurfaceEdge( cmd->dx + cmd->w ) - dx, RB_SurfaceEdge( cmd->dy + cmd->h ) - dy );
+	qglBlitFramebuffer( x, y, x + w, y + h, dx, dy, dx + w, dy + h, GL_COLOR_BUFFER_BIT, GL_NEAREST );
+	if ( backEnd.projection2D ) {
+		RB_ViewportAndScissor( 0, 0, glConfig.vidWidth, glConfig.vidHeight );
+	} else {
+		RB_ViewportAndScissor( backEnd.viewParms.viewportX, backEnd.viewParms.viewportY,
+			backEnd.viewParms.viewportWidth, backEnd.viewParms.viewportHeight );
+	}
+	return cmd + 1;
 }
 
 static void SetViewportAndScissor( void ) {
@@ -1066,6 +1090,31 @@ const void *RB_ClearDepth(const void *data)
 	return (const void *)(cmd + 1);
 }
 
+#ifdef __SWITCH__	// display brightness
+// Apply the same gain to every view and the UI in one pass. At default
+// brightness no extra geometry, texture fetches or state changes are needed.
+static void RB_FrameBrightness( float gain ) {
+	const float level = gain > 1.0f ? gain - 1.0f : gain;
+
+	if ( gain == 1.0f || gain <= 0.0f ) {
+		return;
+	}
+	RB_SetGL2D();
+	GL_State( GLS_DEPTHTEST_DISABLE | GLS_SRCBLEND_DST_COLOR
+		| ( gain > 1.0f ? GLS_DSTBLEND_ONE : GLS_DSTBLEND_ZERO ) );
+	GL_Bind( tr.whiteImage );
+	GL_TexEnv( GL_MODULATE );
+	qglColor4f( level, level, level, gain > 1.0f ? 0.0f : 1.0f );
+	qglBegin( GL_QUADS );
+	qglVertex2f( 0, 0 );
+	qglVertex2f( glConfig.vidWidth, 0 );
+	qglVertex2f( glConfig.vidWidth, glConfig.vidHeight );
+	qglVertex2f( 0, glConfig.vidHeight );
+	qglEnd();
+	qglColor4f( 1, 1, 1, 1 );
+}
+#endif
+
 /*
 =============
 RB_SwapBuffers
@@ -1086,6 +1135,9 @@ const void	*RB_SwapBuffers( const void *data ) {
 	}
 
 	cmd = (const swapBuffersCommand_t *)data;
+#ifdef __SWITCH__	// display brightness
+	RB_FrameBrightness( cmd->gain );
+#endif
 
 	// we measure overdraw by reading back the stencil buffer and
 	// counting up the number of increments that have happened
@@ -1112,7 +1164,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 
 	GLimp_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" );
 
-	GLimp_PaceFrames( cmd->paced );
+	GLimp_PaceFrames( cmd->paced, cmd->trace );
 	GLimp_EndFrame();
 	glState.finishCalled = qfalse;
 
@@ -1140,6 +1192,9 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			break;
 		case RC_STRETCH_PIC:
 			data = RB_StretchPic( data );
+			break;
+		case RC_SPLIT_VIEW:
+			data = RB_CopySplitView( data );
 			break;
 		case RC_DRAW_SURFS:
 			data = RB_DrawSurfs( data );

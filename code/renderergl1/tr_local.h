@@ -38,6 +38,7 @@ QGL_1_1_FIXED_FUNCTION_PROCS;
 QGL_DESKTOP_1_1_PROCS;
 QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
 QGL_3_0_PROCS;
+extern BlitFramebufferproc *qglBlitFramebuffer;
 #undef GLE
 
 #define GL_INDEX_TYPE		GL_UNSIGNED_INT
@@ -966,6 +967,9 @@ typedef struct {
 
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255
+#ifdef __SWITCH__	// display brightness
+	float					frameGain;
+#endif
 	int						overbrightBits;		// r_overbrightBits->integer, but set to 0 if no hw gamma
 
 	orientationr_t			or;					// for current entity
@@ -1042,6 +1046,7 @@ extern cvar_t	*r_lodbias;				// push/pull LOD transitions
 extern cvar_t	*r_lodscale;
 
 extern cvar_t	*r_smp;
+extern cvar_t	*r_smpWarmup;
 extern cvar_t	*r_mergeLightmaps;					// 1 = draw split screen on another CPU core, 2 = everything
 extern cvar_t	*r_primitives;			// "0" = based on compiled vertex array existence
 										// "1" = glDrawElemet tristrips
@@ -1538,6 +1543,10 @@ typedef struct {
 typedef struct {
 	int			commandId;
 	qboolean	paced;		// a frame for each time the screen is updated
+	int			trace;		// snapshot on the main thread
+#ifdef __SWITCH__	// display brightness
+	float		gain;
+#endif
 } swapBuffersCommand_t;
 
 typedef struct {
@@ -1561,6 +1570,11 @@ typedef struct {
 	drawSurf_t *drawSurfs;
 	int		numDrawSurfs;
 } drawSurfsCommand_t;
+
+typedef struct {
+	int commandId;
+	int x, y, w, h, dx, dy;
+} splitViewCommand_t;
 
 typedef struct {
 	int commandId;
@@ -1598,6 +1612,7 @@ typedef enum {
 	RC_SET_COLOR,
 	RC_STRETCH_PIC,
 	RC_DRAW_SURFS,
+	RC_SPLIT_VIEW,
 	RC_DRAW_BUFFER,
 	RC_SWAP_BUFFERS,
 	RC_SCREENSHOT,
@@ -1655,9 +1670,11 @@ qhandle_t RE_RegisterTintedShader( const char *image, const char *name, const by
 void R_AddDrawSurfCmd( drawSurf_t *drawSurfs, int numDrawSurfs );
 
 void RE_SetColor( const float *rgba );
+qboolean RE_CopySplitView( int x, int y, int w, int h, int dx, int dy );
 void RE_StretchPic ( float x, float y, float w, float h, 
 					  float s1, float t1, float s2, float t2, qhandle_t hShader );
 void RE_BeginFrame( stereoFrame_t stereoFrame );
+void RE_FrameTiming( frameTiming_t *out, int (*clockMsec)( void ) );
 void RE_EndFrame( int *frontEndMsec, int *backEndMsec );
 void RE_SaveJPG(char * filename, int quality, int image_width, int image_height,
                 unsigned char *image_buffer, int padding);

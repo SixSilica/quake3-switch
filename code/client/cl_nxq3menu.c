@@ -23,6 +23,7 @@ version.
 
 // from the menus' ui_local.h, which has them the same in every mod
 #define TYPE_SLIDER			1
+#define TYPE_ACTION			2
 #define TYPE_SPINCONTROL	3
 #define TYPE_FIELD			4
 #define TYPE_RADIOBUTTON	5
@@ -335,6 +336,65 @@ static qboolean Q3Menu_CanSelect( const q3Item_t *item ) {
 		&& ( !( item->flags & FLAG_MOUSEONLY ) || Q3Menu_ByMouse( item ) )
 		&& item->x2 > item->x1 && item->y2 > item->y1
 		&& item->x2 > 0 && item->x1 < 640 && item->y2 > 0 && item->y1 < 480;
+}
+
+// Bind IDs in the original CPMA 1.53 and DeFRaG 1.91 Controls menus.
+// CPMA omits Center View. DeFRaG adds the hook after the chat keys.
+const char *CL_Q3Menu_BindAction( const char **label ) {
+	static const struct { const char *command, *label; } actions[] = {
+		{ "+scores", "show scores" }, { "+button2", "use item" },
+		{ "+speed", "run / walk" }, { "+forward", "walk forward" },
+		{ "+back", "backpedal" }, { "+moveleft", "step left" },
+		{ "+moveright", "step right" }, { "+moveup", "up / jump" },
+		{ "+movedown", "down / crouch" }, { "+left", "turn left" },
+		{ "+right", "turn right" }, { "+strafe", "sidestep / turn" },
+		{ "+lookup", "look up" }, { "+lookdown", "look down" },
+		{ "+mlook", "mouse look" }, { "centerview", "center view" }, { "+zoom", "zoom view" },
+		{ "weapon 1", "gauntlet" }, { "weapon 2", "machinegun" }, { "weapon 3", "shotgun" },
+		{ "weapon 4", "grenade launcher" }, { "weapon 5", "rocket launcher" },
+		{ "weapon 6", "lightning" }, { "weapon 7", "railgun" },
+		{ "weapon 8", "plasma gun" }, { "weapon 9", "BFG" },
+		{ "+attack", "attack" }, { "weapprev", "prev weapon" }, { "weapnext", "next weapon" },
+		{ "+button3", "gesture" }, { "messagemode", "chat" }, { "messagemode2", "chat - team" },
+		{ "messagemode3", "chat - target" }, { "messagemode4", "chat - attacker" },
+		{ "+button5", "grappling hook" }
+	};
+	const qboolean cpma = CL_IsCPMA();
+	const q3Item_t *item;
+	int id, offset, i, tabs = 0;
+
+	if ( ( !cpma && Q_stricmp( FS_GetCurrentGameDir(), "defrag" ) ) || !Q3Menu_Read()
+		|| menu.cursor < 0 || menu.cursor >= menu.count
+		|| menu.parentWord != ( cpma ? 8 : 9 ) || menu.count != ( cpma ? 49 : 53 ) ) {
+		return NULL;
+	}
+	item = &menu.items[menu.cursor];
+	if ( item->type != TYPE_ACTION || !Q3Menu_CanSelect( item ) ) {
+		return NULL;
+	}
+	// Reject other screens and the greyed-out tabs during key capture.
+	// The ID is immediately before position and bounds in both layouts.
+	offset = ( menu.parentWord - 7 ) * 4;
+	for ( i = 0; i < menu.count; i++ ) {
+		const q3Item_t *tab = &menu.items[i];
+
+		if ( tab->type == TYPE_PTEXT && Q3Menu_CanSelect( tab ) ) {
+			int n = Q3Menu_Word( tab->at + offset );
+
+			if ( n >= 100 && n <= 103 ) {
+				tabs |= 1 << ( n - 100 );
+			}
+		}
+	}
+	id = Q3Menu_Word( item->at + offset );
+	if ( tabs != 15 || id < 0 || id >= ( cpma ? 33 : ARRAY_LEN( actions ) ) ) {
+		return NULL;
+	}
+	if ( cpma && id >= 15 ) {
+		id++;
+	}
+	*label = actions[id].label;
+	return actions[id].command;
 }
 
 // the item the mod will say is under the cursor: the first one that is

@@ -101,6 +101,7 @@ extern cvar_t *r_fullscreen;
 extern cvar_t *r_ignorehwgamma;		// overrides hardware gamma capabilities
 extern cvar_t *r_drawBuffer;
 extern cvar_t *r_swapInterval;
+extern cvar_t *r_swapTrace;
 
 extern cvar_t *r_allowExtensions;				// global enable/disable of OpenGL extensions
 extern cvar_t *r_ext_compressed_textures;		// these control use of specific extensions
@@ -166,7 +167,7 @@ void		GLimp_StopRenderThread( void );
 qboolean	GLimp_OnRenderThread( void );
 qboolean	GLimp_TakeContext( qboolean take );
 qboolean	GLimp_DisplayChanging( void );
-void		GLimp_PaceFrames( qboolean paced );
+void		GLimp_PaceFrames( qboolean paced, int trace );
 void		GLimp_GiveJob( void );
 void		GLimp_WaitForDone( void );
 void		GLimp_WaitForJob( void );

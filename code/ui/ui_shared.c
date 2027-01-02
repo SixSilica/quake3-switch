@@ -3631,6 +3631,7 @@ static bind_t g_bindings[] =
 	// the Switch actions
 	{"+voiprecord",			-1,				-1,		-1, -1},
 	{"togglevoiprecord",	-1,				-1,		-1, -1},
+	{"+voipmute",			-1,				-1,		-1, -1},
 	{"togglegyro",			-1,				-1,		-1, -1},
 	{"+gyroaim",			-1,				-1,		-1, -1},
 	{"toggleaimassist",		-1,				-1,		-1, -1},
@@ -3847,15 +3848,15 @@ void BindingFromName(const char *cvar) {
 }
 
 #ifndef CGAME
-// Switch: X on a key bind offers to unbind it
-qboolean Item_Bind_HasKey(itemDef_t *item) {
+// Switch: X also restores actions that currently have no key
+qboolean Item_Bind_CanEdit(itemDef_t *item) {
 	int id;
 
 	if (!item || item->type != ITEM_TYPE_BIND || !item->cvar) {
 		return qfalse;
 	}
 	id = BindingIDFromName(item->cvar);
-	return id != -1 && g_bindings[id].bind1 != -1;
+	return id != -1;
 }
 
 void Controls_Unbind(const char *command) {

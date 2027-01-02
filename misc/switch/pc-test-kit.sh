@@ -10,7 +10,7 @@
 #   b 1 plus     press a button on controller 1 (they count from 0)
 #   p <command>  console command (g <command> = the second player's)     shot name = /tmp/q3test/name.png
 #   p test_key PAD0_LEFTTRIGGER 1   holds a button of player 1 in a match, by its key code (0 lets go)
-#   test_homemenu 1 [seconds]   test_mic on|off|dead   test_osk <text>, test_oskms <ms>, then showosk
+#   test_homemenu 1 [seconds]   test_mic on|off|dead|unplug   test_osk <text>, test_oskms <ms>, then showosk
 #   bash /tmp/q3test/soak.sh 300                 random presses          bash /tmp/q3test/check-switch.sh <files>
 #
 # If it stops fitting the code: ".rej" files under /tmp/q3test/src are pieces that didn't apply, and
@@ -27,10 +27,11 @@ rm -rf $T/src; mkdir $T/src; (cd "$REPO" && tar cf - --exclude=.git --exclude=bu
 cd $T/src
 for f in $(grep -rlE '__SWITCH__' code/client code/qcommon code/server code/renderercommon code/renderergl1 --include=*.c --include=*.h); do
   [ $f != code/qcommon/net_ip.c ] || continue	# (Linux has its own way)
-  sed -i -E 's/^#ifdef __SWITCH__(\t\/\/ (split screen( cursors)?|mod menus|on-screen keyboard|the SHIFT layer|voice chat|background( lookups)?|poll sockets))/#if 1\1/; s/^#if defined\(__SWITCH__\) \&\& !defined\(DEDICATED\)(\t\/\/ split screen( cursors)?)/#if 1\1/; s/^#if defined\( USE_VOIP \) \&\& defined\( __SWITCH__ \)/#if 1/' $f
+  sed -i -E 's/^#ifdef __SWITCH__(\t\/\/ (split screen( cursors)?|mod menus|on-screen keyboard|the SHIFT layer|voice chat|display brightness|background( lookups)?|poll sockets))/#if 1\1/; s/^#if defined\(__SWITCH__\) \&\& !defined\(DEDICATED\)(\t\/\/ split screen( cursors)?)/#if 1\1/; s/^#if defined\( USE_VOIP \) \&\& defined\( __SWITCH__ \)/#if 1/' $f
 done
 python3 -I - <<'PY'
 for path, marks in (('code/client/cl_keys.c', ['// Controller layout for keys that have no binding yet', 'Cmd_AddCommand ("nx_padbinds"', 'THE SHIFT LAYER', '// While a menu is open the Joy-Con side buttons']),
+                    ('code/qcommon/cmd.c', ['// default.cfg in pak0.pk3 only binds a keyboard and mouse']),
                     ('code/qcommon/cvar.c', ['// whether a setting is about the Switch itself']),
                     ('code/qcommon/qcommon.h', ['qboolean\tCvar_IsShared']),
                     ('code/qcommon/files.c', ["Whether the game runs a mod's own menus"])):
@@ -279,7 +280,7 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +
 +	// while the Controls menu waits for a new key, a press is only that key
 +	if ( !down || ( catcher & KEYCATCH_CONSOLE )
-+		|| ( ( catcher & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "ui_waitingforkey" ) ) ) {
++		|| CL_NxMenu_WaitingForKey() ) {
 +		return;
 +	}
 +
@@ -461,7 +462,7 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +{
 +	if ( CL_Split_PlayerPad( 1 ) >= 0 || clc.state == CA_CINEMATIC ) return qfalse;
 +	if ( clc.state == CA_DISCONNECTED ) return Cvar_VariableIntegerValue( "test_kb" ) && !CL_Cursor_CanAct( CL_Split_PadPlayer( 0 ) );
-+	return CL_Local_Count( ) != 0;
++	return CL_Local_Count( ) != 0 || CL_Lobby_KeyboardHost();
 +}
 +
 +// how far a controller's pointer has moved since last time, in menu units
@@ -686,7 +687,7 @@ diff -ruN a/code/sdl/sdl_input.c b/code/sdl/sdl_input.c
 +		if( rx != oldrx ) { Com_QueueEvent( in_eventTime, SE_JOYSTICK_AXIS, Cvar_VariableIntegerValue( "j_yaw_axis" ), rx, 0, NULL ); oldrx = rx; }
 +	}
 +	for( i = 0; i < ARRAY_LEN( keys ); i++ )
-+		if( ( now ^ last ) & keys[i].b )
++		if( ( ( now ^ last ) & keys[i].b ) && ( !( now & keys[i].b ) || !CL_NxMenu_WaitingForKey() ) )
 +			Com_QueueEvent( in_eventTime, SE_KEY, keys[i].key, ( now & keys[i].b ) != 0, 0, NULL );
 +	last = now;
 +	if( CL_Cursor_Handles() )
@@ -950,11 +951,16 @@ def edit(path, *pairs):
     open(path, 'w', encoding='latin-1', newline='').write(s)
 # Exercise the same SDL device filter as the Switch, including in the menus.
 nx = open('code/sdl/sdl_input_nx.c', encoding='latin-1').read()
+# Share the modal lobby gate with the real input path.
+start = nx.index('\t\t// The lobby reads each pad separately')
+end = nx.index('\n\t\t}', start) + 4
+marker = '\t\tsplitHeld[i] = held;'
+edit('code/sdl/sdl_input.c', (marker, marker + '\n' + nx[start:end]))
 start = nx.index('static qboolean IN_ControllerOnlyEventBlocked(')
 gate = nx[start:nx.index('\n}', start) + 2]
 edit('code/sdl/sdl_input.c',
      ('static void IN_ProcessEvents( void )\n{', gate + '\n\nstatic void IN_ProcessEvents( void )\n{'),
-     ('while( SDL_PollEvent( &e ) )\n\t{', 'while( SDL_PollEvent( &e ) )\n\t{\n\t\tif( IN_ControllerOnlyEventBlocked( e.type ) ) continue;'))
+     ('while( SDL_PollEvent( &e ) )\n\t{', 'while( SDL_PollEvent( &e ) )\n\t{\n\t\tif( IN_ControllerOnlyEventBlocked( &e ) ) continue;'))
 edit('code/sdl/sdl_input.c', ('Cmd_AddCommand( "showosk", Test_ShowOSK ); Cvar_Get( "nx_osk", "1", 0 );', 'Cvar_Get( "nx_osk", "1", 0 ); Cmd_AddCommand( "test_homemenu", Test_HomeMenu ); Cmd_AddCommand( "test_mic", Test_Mic );'),
      ('void IN_Init( void *windowData )\n', 'static void Test_HomeMenu( void ); static void Test_Mic( void );\nvoid IN_Init( void *windowData )\n'),
      ('void IN_Frame( void )\n{\n', 'void IN_Frame( void )\n{\n\tif( CL_AwayFrame() ) { SDL_PumpEvents(); return; }\n'))
@@ -986,14 +992,21 @@ void IN_CloseKeyboard( void ) { }
 // the HOME menu: test_homemenu 1 opens it for 10 seconds or until test_homemenu 0 (or as many
 // seconds as the second number says). As on the Switch, the game only stops if nobody else is in it
 static int testHomeUntil;
-static void Test_HomeMenu( void ) { const int s = atoi( Cmd_Argv( 2 ) ); testHomeUntil = atoi( Cmd_Argv( 1 ) ) ? Sys_Milliseconds() + ( s ? s : 10 ) * 1000 : 0; }
+static void Test_HomeMenu( void ) { const int s = atoi( Cmd_Argv( 2 ) ); if( atoi( Cmd_Argv( 1 ) ) ) CL_Voip_Reset(); testHomeUntil = atoi( Cmd_Argv( 1 ) ) ? Sys_Milliseconds() + ( s ? s : 10 ) * 1000 : 0; }
 away_t Sys_InBackground( void ) { return testHomeUntil && Sys_Milliseconds() < testHomeUntil ? AWAY_HOME : AWAY_NOT; }
 qboolean Sys_StopInBackground( void ) { if( Sys_InBackground() == AWAY_HOME && !CL_KeepRunning() ) { SDL_Delay( 50 ); return qtrue; } return qfalse; }
 
 // the microphone: a tone that comes and goes, or $NXMIC (raw, 48 kHz, mono, 16 bit)
-// test_mic on | off (nothing comes in) | dead (can't be opened)
-static struct { short *data; int count, on, off, dead, start, given; nxCaptureInfo_t info; } mic;
-static void Test_Mic( void ) { mic.off = !strcmp( Cmd_Argv( 1 ), "off" ); mic.dead = !strcmp( Cmd_Argv( 1 ), "dead" ); }
+// test_mic on | off (nothing comes in) | dead (capture failure) | unplug (jack disconnected)
+static struct { short *data; int count, on, off, dead, unplug, start, given; nxCaptureInfo_t info; } mic;
+static void Test_Mic( void ) {
+	mic.off = !strcmp( Cmd_Argv( 1 ), "off" );
+	mic.dead = !strcmp( Cmd_Argv( 1 ), "dead" );
+	mic.unplug = !strcmp( Cmd_Argv( 1 ), "unplug" );
+	if( mic.dead && mic.on ) mic.info.failed = "audin";
+}
+const char *NX_CheckHeadset( void ) { return mic.unplug ? "Wired headset inactive" : NULL; }
+void NX_UnwatchHeadset( void ) { }
 void NX_StartCapture( void ) {
 	Com_Memset( &mic.info, 0, sizeof( mic.info ) ); mic.on = mic.given = 0;
 	if( mic.dead ) { mic.info.failed = "audinInitialize"; mic.info.error = 0xe99; return; }
@@ -1006,7 +1019,17 @@ void NX_StartCapture( void ) {
 	strcpy( mic.info.devices, "BuiltInHeadset" ); mic.info.rate = 48000; mic.info.channels = 2; mic.info.openTime = 1.5f;
 	mic.start = Sys_Milliseconds(); mic.on = 1;
 }
-int NX_AvailableCaptureSamples( void ) { int n; if( !mic.on || mic.off ) return 0; n = ( Sys_Milliseconds() - mic.start ) * 48 - mic.given; if( n > 16384 ) { mic.given += n - 16384; n = 16384; } return n; }
+int NX_AvailableCaptureSamples( void ) {
+	int n;
+	if( !mic.on ) return 0;
+	n = ( Sys_Milliseconds() - mic.start ) * 48 - mic.given;
+	if( mic.off ) {
+		if( n > 48000 ) mic.info.restarts = 1;
+		return 0;
+	}
+	if( n > 16384 ) { mic.given += n - 16384; n = 16384; }
+	return n;
+}
 void NX_Capture( int samples, byte *data ) { int i; for( i = 0; i < samples; i++ ) { const short s = mic.on && mic.count ? mic.data[mic.given++ % mic.count] : 0; ( (short *)data )[i] = s; if( abs( s ) > mic.info.peak[0] ) mic.info.peak[0] = mic.info.peak[1] = abs( s ); } }
 void NX_StopCapture( void ) { mic.on = 0; }
 const nxCaptureInfo_t *NX_CaptureInfo( void ) { return &mic.info; }

@@ -135,7 +135,13 @@ static void CL_Keyboard_Use( void ) {
 	char	text[1024], *enter;
 	int		i;
 
-	if ( !keyboard.ok || !CL_Keyboard_SamePlace() ) {
+	if ( !CL_Keyboard_SamePlace() ) {
+		return;
+	}
+	if ( !keyboard.ok ) {
+		if ( keyboard.known && !keyboard.canEnter && CL_NxMenu_ModMenus() ) {
+			CL_TextBox_StopEditing();
+		}
 		return;
 	}
 	CL_FromUTF8( keyboard.text, text, sizeof( text ) );
@@ -182,6 +188,9 @@ static void CL_Keyboard_f( void ) {
 	keyboard.player = CL_Local_Current();
 	keyboard.ok = qfalse;
 	CL_ToUTF8( keyboard.before, keyboard.text, sizeof( keyboard.text ) );
+#ifdef USE_VOIP
+	CL_Voip_Reset();
+#endif
 	IN_KeyboardOpening();
 
 	if ( CL_KeepRunning() ) {
@@ -245,6 +254,11 @@ away_t CL_AwayFrame( void ) {
 	if ( keyboard.thread ) {
 		away = MAX( away, AWAY_KEYBOARD );
 	}
+#ifdef USE_VOIP
+	if ( away ) {
+		CL_Voip_Reset();
+	}
+#endif
 	return away;
 }
 

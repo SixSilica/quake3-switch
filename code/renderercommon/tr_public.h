@@ -24,7 +24,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "tr_types.h"
 
-#define	REF_API_VERSION		8
+#define	REF_API_VERSION		10
+
+// One EndFrame interval. A worker can finish during the next interval.
+typedef struct {
+	int inlineMsec, waitMsec, workerMsec;
+	qboolean submitted, threaded, completed;
+} frameTiming_t;
 
 //
 // these are the functions exported by the refresh module
@@ -106,6 +112,10 @@ typedef struct {
 	// a shader made from an image, repainted in one colour
 	qhandle_t (*RegisterTintedShader)( const char *image, const char *name, const byte *rgb );
 #endif
+	// Drain this interval and optionally arm the next with an unscaled clock.
+	void (*FrameTiming)( frameTiming_t *out, int (*clockMsec)( void ) );
+	// Optional. Copy colour only between disjoint, top-left-origin rectangles.
+	qboolean (*CopySplitView)( int x, int y, int w, int h, int dx, int dy );
 } refexport_t;
 
 //

@@ -41,6 +41,7 @@ WHO IS TALKING
 enum { TALKERS_NONE, TALKERS_ALL, TALKERS_LIST, TALKERS_NAMES };
 
 static cvar_t		*cl_voipShowTalkers;
+static qboolean		manualTalk, muteHeld, capturing, vadBlocked;
 static int			talkTime[MAX_CLIENTS];	// when they were last heard
 static int			selfTalking = -1;		// player 1's number while they talk
 static qboolean		enabled;				// player 1's server has voice chat
@@ -215,12 +216,15 @@ void CL_MicTest_Stop( void ) {
 static void CL_MicTest_f( void ) {
 	int		error, error2;
 
+	if ( CL_Local_Current() > 1 || CL_Away() ) {
+		return;
+	}
 	if ( test.state != TEST_OFF ) {
 		CL_MicTest_Stop();
 		return;
 	}
-	if ( cl_voipSend->integer ) {
-		Com_Printf( "Let go of the talk button first\n" );
+	if ( manualTalk || muteHeld || cl_voipSend->integer ) {
+		Com_Printf( "Stop talking and release mute first\n" );
 		return;
 	}
 
@@ -345,36 +349,165 @@ static void CL_MicTest_Play( void ) {
 	}
 }
 
-// Use the same send flag as push-to-talk. Releasing the hold button or
-// disconnecting also stops a transmission started with the toggle.
+// cl_voipSend reports effective capture. A mute only suspends an existing
+// request. A reset (including device loss) forgets it, even across a replug.
+static void CL_Voip_Stop( void ) {
+	clc.voipOutgoingDataSize = clc.voipOutgoingDataFrames = 0;
+	clc.voipPower = 0;
+	selfTalking = -1;
+	if ( capturing ) {
+		S_StopCapture();
+		S_MasterGain( 1.0f );
+		capturing = qfalse;
+	}
+	if ( cl_voipSend ) {
+		if ( cl_voipSend->integer ) {
+			Cvar_Set( "cl_voipSend", "0" );
+		}
+		cl_voipSend->modified = qfalse;
+	}
+}
+
+void CL_Voip_Reset( void ) {
+	if ( capturing || manualTalk || ( muteHeld && cl_voipUseVAD && cl_voipUseVAD->integer ) ) {
+		vadBlocked = qtrue;
+	}
+	manualTalk = qfalse;
+	CL_Voip_Stop();
+	NX_UnwatchHeadset();
+	CL_MicTest_Stop();
+}
+
+static qboolean CL_Voip_CanTalk( void ) {
+	// A listen server changes its ID before our own restart command arrives.
+	return clc.state == CA_ACTIVE && !clc.demoplaying && !CL_Away()
+		&& ( !com_sv_running->integer || cl.serverId == Cvar_VariableIntegerValue( "sv_serverid" ) )
+		&& clc.voipEnabled && clc.voipCodecInitialized && cl_voip->integer
+		&& cl_voipCaptureMult->value && Cvar_VariableIntegerValue( "rate" ) >= 25000
+		&& Cvar_VariableString( "cl_voipProtocol" )[0];
+}
+
+void CL_Voip_Mute( qboolean held ) {
+	if ( held && !muteHeld ) {
+		if ( !capturing ) {
+			manualTalk = qfalse;
+			if ( cl_voipUseVAD->integer ) {
+				vadBlocked = qtrue;
+			}
+		}
+		CL_Voip_Stop();
+	}
+	muteHeld = held;
+}
+
+void CL_Voip_Talk( qboolean held ) {
+	if ( cl_voipUseVAD->integer ) {
+		return;
+	}
+	if ( held ) {
+		if ( !muteHeld && CL_Voip_CanTalk() ) {
+			manualTalk = qtrue;
+			CL_MicTest_Stop();
+		}
+	} else if ( manualTalk ) {
+		manualTalk = qfalse;
+		CL_Voip_Stop();
+		NX_UnwatchHeadset();
+	}
+}
+
 static void CL_ToggleVoipRecord_f( void ) {
 	if ( CL_Local_Current() > 1 ) {
 		return;
 	}
 	if ( cl_voipUseVAD->integer ) {
-		SCR_ShowToastInfo( "Voice activation is on" );
+		SCR_ShowToastInfo( vadBlocked ? "Turn voice activation off and on to resume" : "Voice activation is on" );
 		return;
 	}
-	if ( cl_voipSend->integer ) {
-		Cvar_Set( "cl_voipSend", "0" );
-		SCR_ShowToastInfo( "Microphone off" );
+	if ( !manualTalk && ( muteHeld || !CL_Voip_CanTalk() ) ) {
+		SCR_ShowToastInfo( muteHeld ? "Microphone muted" : "Voice chat unavailable" );
 		return;
 	}
-	if ( clc.state != CA_ACTIVE || clc.demoplaying || CL_Away()
-		|| !CL_Voip_Enabled() || !clc.voipCodecInitialized || !cl_voipCaptureMult->value
-		|| !Cvar_VariableString( "cl_voipProtocol" )[0] ) {
-		SCR_ShowToastError( "Voice chat unavailable" );
-		return;
+	CL_Voip_Talk( !manualTalk );
+	SCR_ShowToastInfo( manualTalk ? "Microphone on" : "Microphone off" );
+}
+
+static qboolean CL_Voip_Lost( const char *reason ) {
+	CL_Voip_Reset();
+	vadBlocked = qtrue;
+	Com_Printf( S_COLOR_YELLOW "Voice chat stopped: %s\n", reason );
+	SCR_ShowToastError( va( "%s. %s", reason, cl_voipUseVAD->integer
+		? "Cycle voice activation" : "Press talk to retry" ) );
+	return qfalse;
+}
+
+static qboolean CL_Voip_HeadsetReady( void ) {
+	const char *error = NX_CheckHeadset();
+	return error ? CL_Voip_Lost( error ) : qtrue;
+}
+
+// Called after reading the device and just before serializing queued speech.
+qboolean CL_Voip_Ready( void ) {
+	if ( !capturing || muteHeld ) {
+		return qfalse;
 	}
-	Cvar_Set( "cl_voipSend", "1" );
-	SCR_ShowToastInfo( "Microphone on" );
+	if ( !CL_Voip_CanTalk() || !cl_voipSend->integer || cl_voipUseVAD->modified ) {
+		CL_Voip_Reset();
+		return qfalse;
+	}
+	if ( NX_CaptureInfo()->failed ) {
+		return CL_Voip_Lost( "Mic capture failed" );
+	}
+	if ( NX_CaptureInfo()->restarts ) {
+		return CL_Voip_Lost( "Mic stream restarted" );
+	}
+	return CL_Voip_HeadsetReady();
+}
+
+qboolean CL_Voip_Capture( qboolean *initialFrame ) {
+	if ( CL_Local_Current() > 1 ) {
+		return qfalse;
+	}
+	if ( cl_voipUseVAD->modified ) {
+		cl_voipUseVAD->modified = qfalse;
+		CL_Voip_Stop();
+		NX_UnwatchHeadset();
+		manualTalk = qfalse;
+		vadBlocked = muteHeld || CL_Away();
+	}
+	if ( cl_voipSend->modified ) {
+		cl_voipSend->modified = qfalse;
+		CL_Voip_Talk( cl_voipSend->integer != 0 );
+	}
+	if ( !manualTalk && ( !cl_voipUseVAD->integer || vadBlocked ) ) {
+		if ( cl_voipSend->integer ) {
+			CL_Voip_Stop();
+		}
+		return qfalse;
+	}
+	if ( !CL_Voip_CanTalk() || test.state != TEST_OFF ) {
+		if ( capturing || manualTalk || muteHeld || cl_voipSend->integer ) {
+			CL_Voip_Reset();
+		}
+		return qfalse;
+	}
+	// Keep watching the jack while muted, without recording any audio.
+	if ( ( !capturing || clc.voipOutgoingDataSize ) && !CL_Voip_HeadsetReady() ) {
+		return qfalse;
+	}
+	if ( muteHeld || clc.voipOutgoingDataSize ) {
+		return qfalse;
+	}
+	*initialFrame = !capturing;
+	capturing = qtrue;
+	if ( !cl_voipSend->integer ) {
+		Cvar_Set( "cl_voipSend", "1" );
+		cl_voipSend->modified = qfalse;
+	}
+	return qtrue;
 }
 
 void CL_Voip_Frame( void ) {
-	// An online match can keep running behind HOME or the system keyboard.
-	if ( CL_Away() && cl_voipSend->integer && !cl_voipUseVAD->integer ) {
-		Cvar_Set( "cl_voipSend", "0" );
-	}
 	CL_Voip_Update();
 	if ( test.state != TEST_OFF && cl_voipSend->integer ) {
 		CL_MicTest_Stop();
@@ -395,7 +528,7 @@ void CL_Voip_Init( void ) {
 }
 
 void CL_Voip_Shutdown( void ) {
-	CL_MicTest_Stop();
+	CL_Voip_Reset();
 	Cmd_RemoveCommand( "nx_mictest" );
 	Cmd_RemoveCommand( "togglevoiprecord" );
 }

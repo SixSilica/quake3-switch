@@ -51,6 +51,13 @@ typedef enum
 SDL_Window *SDL_window = NULL;
 static SDL_GLContext SDL_glContext = NULL;
 
+// Only the current GL owner updates this, including across thread handoffs.
+cvar_t *r_swapTrace;
+static struct {
+	int mode, frames, threaded, transfers;
+	Uint32 start, wait, longest;
+} swapTrace;
+
 float glSurfaceScale = 1.0f;
 static qboolean framesPaced;	// see GLimp_PaceFrames
 #ifdef __SWITCH__
@@ -323,6 +330,11 @@ static qboolean GLimp_GetProcAddresses( qboolean fixedFunction ) {
 			QGL_1_1_FIXED_FUNCTION_PROCS;
 			QGL_DESKTOP_1_1_PROCS;
 			QGL_DESKTOP_1_1_FIXED_FUNCTION_PROCS;
+#ifndef __SDL_NOGETPROCADDR__
+			// Optional for the fixed-function renderer, never require GL 3.
+			qglBlitFramebuffer = QGL_VERSION_ATLEAST( 3, 0 )
+				? (BlitFramebufferproc *) SDL_GL_GetProcAddress( "glBlitFramebuffer" ) : NULL;
+#endif
 		} else if ( qglesMajorVersion == 1 && qglesMinorVersion >= 1 ) {
 			// OpenGL ES 1.1 (2.0 is not backward compatible)
 			QGL_1_1_PROCS;
@@ -1089,6 +1101,8 @@ void GLimp_Init( qboolean fixedFunction )
 {
 	ri.Printf( PRINT_DEVELOPER, "Glimp_Init( )\n" );
 
+	Com_Memset( &swapTrace, 0, sizeof( swapTrace ) );
+	r_swapTrace = ri.Cvar_Get( "r_swapTrace", "0", CVAR_TEMP );
 	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
 	r_sdlDriver = ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
@@ -1132,9 +1146,13 @@ success:
 	glConfig.driverType = GLDRV_ICD;
 	glConfig.hardwareType = GLHW_GENERIC;
 
+#ifdef __SWITCH__	// display brightness
+	glConfig.deviceSupportsGamma = qfalse;
+#else
 	// Only using SDL_SetWindowBrightness to determine if hardware gamma is supported
 	glConfig.deviceSupportsGamma = !r_ignorehwgamma->integer &&
 		SDL_SetWindowBrightness( SDL_window, 1.0f ) >= 0;
+#endif
 
 	// get our config strings
 	Q_strncpyz( glConfig.vendor_string, (char *) qglGetString (GL_VENDOR), sizeof( glConfig.vendor_string ) );
@@ -1334,7 +1352,11 @@ void GLimp_StopRenderThread( void )
 // OpenGL can only be used by one thread, which has to let go of it for another
 qboolean GLimp_TakeContext( qboolean take )
 {
-	return SDL_GL_MakeCurrent( SDL_window, take ? SDL_glContext : NULL ) == 0;
+	if( SDL_GL_MakeCurrent( SDL_window, take ? SDL_glContext : NULL ) != 0 )
+		return qfalse;
+	if( take && swapTrace.mode )
+		swapTrace.transfers++;
+	return qtrue;
 }
 
 void GLimp_GiveJob( void )
@@ -1377,12 +1399,59 @@ Frames that start with the screen are all shown, for as long as each other.
 There are enough buffers that a late one doesn't make the next one wait
 ===============
 */
-void GLimp_PaceFrames( qboolean paced )
+void GLimp_PaceFrames( qboolean paced, int trace )
 {
+	const int wanted = paced ? 1 : r_swapInterval->integer;
+
+	// 1 observes. Entering 2 explicitly retries the existing interval once.
+	// No automatic retry on pause, thread switches or ordinary frames.
+	if( trace != swapTrace.mode )
+	{
+		Com_Memset( &swapTrace, 0, sizeof( swapTrace ) );
+		swapTrace.mode = trace;
+		if( trace )
+		{
+			swapTrace.start = SDL_GetTicks();
+			ri.Printf( PRINT_ALL, "swap start: requested %d SDL %d paced %d\n",
+				wanted, SDL_GL_GetSwapInterval(), paced );
+			if( trace == 2 && paced == framesPaced )
+			{
+				if( SDL_GL_SetSwapInterval( wanted ) < 0 )
+					ri.Printf( PRINT_ALL, "swap retry failed: %s\n", SDL_GetError() );
+				else
+					ri.Printf( PRINT_ALL, "swap retry: SDL %d\n", SDL_GL_GetSwapInterval() );
+			}
+		}
+	}
 	if( paced != framesPaced )
 	{
 		framesPaced = paced;
-		SDL_GL_SetSwapInterval( paced ? 1 : r_swapInterval->integer );
+		if( SDL_GL_SetSwapInterval( wanted ) < 0 && trace )
+			ri.Printf( PRINT_ALL, "swap interval failed: %s\n", SDL_GetError() );
+	}
+}
+
+// Time the SDL call only. The earlier glFinish and screen pacing wait
+// are outside this interval. SDL readback is not a presentation timestamp.
+static void GLimp_TraceSwap( Uint32 start )
+{
+	Uint32 now = SDL_GetTicks();
+	Uint32 duration = now - start;
+	Uint32 elapsed = now - swapTrace.start;
+
+	swapTrace.wait += duration;
+	swapTrace.longest = MAX( swapTrace.longest, duration );
+	swapTrace.threaded += GLimp_OnRenderThread() ? 1 : 0;
+	swapTrace.frames++;
+	if( elapsed >= 1000 )
+	{
+		ri.Printf( PRINT_ALL, "swap %.1f/s avg %.2f ms max %u SMP %d/%d GL moves %d requested %d SDL %d paced %d\n",
+			1000.0f * swapTrace.frames / elapsed, (float)swapTrace.wait / swapTrace.frames,
+			(unsigned)swapTrace.longest, swapTrace.threaded, swapTrace.frames, swapTrace.transfers,
+			framesPaced ? 1 : r_swapInterval->integer, SDL_GL_GetSwapInterval(), framesPaced );
+		swapTrace.start = now;
+		swapTrace.frames = swapTrace.threaded = swapTrace.transfers = 0;
+		swapTrace.wait = swapTrace.longest = 0;
 	}
 }
 
@@ -1398,7 +1467,11 @@ void GLimp_EndFrame( void )
 	// don't flip if drawing to front buffer
 	if ( Q_stricmp( r_drawBuffer->string, "GL_FRONT" ) != 0 )
 	{
+		Uint32 start = swapTrace.mode ? SDL_GetTicks() : 0;
+
 		SDL_GL_SwapWindow( SDL_window );
+		if( swapTrace.mode )
+			GLimp_TraceSwap( start );
 	}
 
 	// the rest is for the main thread (see GLimp_DisplayChanging)

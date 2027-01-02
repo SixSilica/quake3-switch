@@ -460,6 +460,10 @@ void CL_CaptureVoip(void)
 		cl_rate->modified = qfalse;
 	}
 
+#ifdef __SWITCH__	// voice chat
+	if ( !CL_Voip_Capture( &initialFrame ) )
+		return;
+#else
 	if (!clc.voipCodecInitialized)
 		return;  // just in case this gets called at a bad time.
 
@@ -502,6 +506,8 @@ void CL_CaptureVoip(void)
 		}
 	}
 
+#endif
+
 	// try to get more audio data from the sound card...
 
 	if (initialFrame) {
@@ -515,6 +521,11 @@ void CL_CaptureVoip(void)
 		int samples = S_AvailableCaptureSamples();
 		const int packetSamples = (finalFrame) ? VOIP_MAX_FRAME_SAMPLES : VOIP_MAX_PACKET_SAMPLES;
 
+#ifdef __SWITCH__	// voice chat
+		// Polling the backend can itself fail or reopen the device.
+		if ( !CL_Voip_Ready() )
+			return;
+#endif
 		// enough data buffered in audio hardware to process yet?
 		if (samples >= packetSamples) {
 			// audio capture is always MONO16.
@@ -1327,6 +1338,9 @@ void CL_MapLoading( void ) {
 	Con_Close();
 	Key_SetCatcher( 0 );
 
+#if defined( USE_VOIP ) && defined( __SWITCH__ )
+	CL_Voip_Reset();
+#endif
 	// if we are already connected to the local host, stay connected
 	if ( clc.state >= CA_CONNECTED && !Q_stricmp( clc.servername, "localhost" ) ) {
 		clc.state = CA_CONNECTED;		// so the connect screen is drawn
@@ -1448,6 +1462,9 @@ void CL_Disconnect( qboolean showMainMenu ) {
 #endif
 
 #ifdef USE_VOIP
+#ifdef __SWITCH__	// voice chat
+	CL_Voip_Reset();
+#else
 	if (cl_voipSend->integer) {
 		int tmp = cl_voipUseVAD->integer;
 		cl_voipUseVAD->integer = 0;  // disable this for a moment.
@@ -1456,6 +1473,7 @@ void CL_Disconnect( qboolean showMainMenu ) {
 		CL_CaptureVoip();  // clean up any state...
 		cl_voipUseVAD->integer = tmp;
 	}
+#endif
 
 	if (clc.voipCodecInitialized) {
 		int i;
@@ -4067,6 +4085,7 @@ void CL_Shutdown(char *finalmsg, qboolean disconnect, qboolean quit)
 #endif
 #ifdef __SWITCH__	// split screen
 	Cmd_RemoveCommand ("splitprofile");
+	Cmd_RemoveCommand ("nx_lobby");
 #endif
 	Cmd_RemoveCommand ("video");
 	Cmd_RemoveCommand ("stopvideo");
@@ -4291,6 +4310,12 @@ int CL_ServerStatus( char *serverAddress, char *serverStatusString, int maxLen )
 	int i;
 	netadr_t	to;
 	serverStatus_t *serverStatus;
+	const char *query = "getstatus";
+#ifdef __SWITCH__	// mod menus
+	// Leave legacy requests and the small Find Player queries alone.
+	if ( maxLen > MAX_INFO_STRING )
+		query = "getstatus \"\" nxpak1";
+#endif
 
 	// if no server address then reset all server status requests
 	if ( !serverAddress ) {
@@ -4327,7 +4352,7 @@ int CL_ServerStatus( char *serverAddress, char *serverStatusString, int maxLen )
 			serverStatus->retrieved = qfalse;
 			serverStatus->time = 0;
 			serverStatus->startTime = Com_Milliseconds();
-			NET_OutOfBandPrint( NS_CLIENT, to, "getstatus" );
+			NET_OutOfBandPrint( NS_CLIENT, to, "%s", query );
 			return qfalse;
 		}
 	}
@@ -4339,7 +4364,7 @@ int CL_ServerStatus( char *serverAddress, char *serverStatusString, int maxLen )
 		serverStatus->retrieved = qfalse;
 		serverStatus->startTime = Com_Milliseconds();
 		serverStatus->time = 0;
-		NET_OutOfBandPrint( NS_CLIENT, to, "getstatus" );
+		NET_OutOfBandPrint( NS_CLIENT, to, "%s", query );
 		return qfalse;
 	}
 	return qfalse;

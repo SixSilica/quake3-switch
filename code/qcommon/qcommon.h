@@ -736,6 +736,8 @@ const char *FS_LoadedPakPureChecksums( void );
 // Servers with sv_pure set will get this string and pass it to clients.
 
 const char *FS_ReferencedPakNames( void );
+void FS_StatusPaks( char *records, int size, char *total, int totalSize );
+qboolean FS_StatusHasPak( unsigned int checksum );
 const char *FS_ReferencedPakChecksums( void );
 const char *FS_ReferencedPakPureChecksums( void );
 // Returns a space separated string containing the checksums of all loaded 

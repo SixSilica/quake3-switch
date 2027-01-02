@@ -799,15 +799,9 @@ static void CL_Profile_FromPlayer( int player, char **values, char **binds ) {
 	}
 }
 
-static void CL_Profile_Use( int player, const char *name ) {
-	char	*values[NUM_SPLITCVARS];
-	char	*binds[MAX_KEYS];
-	int		i;
+static void CL_Profile_Apply( int player, const char *name, char **values, char **binds ) {
+	int i;
 
-	if ( !CL_Profile_Load( name, values, binds ) ) {
-		Com_Printf( "Couldn't read the profile \"%s\".\n", name );
-		return;
-	}
 	if ( player > 1 ) {
 		CL_Split_Save( player, values, binds );
 		// if they are in a match, it counts at once
@@ -823,8 +817,19 @@ static void CL_Profile_Use( int player, const char *name ) {
 			}
 		}
 	}
-	CL_Profile_Free( values, binds );
 	Cvar_Set( va( "nx_profile%i", player ), name );
+}
+
+static void CL_Profile_Use( int player, const char *name ) {
+	char	*values[NUM_SPLITCVARS];
+	char	*binds[MAX_KEYS];
+
+	if ( !CL_Profile_Load( name, values, binds ) ) {
+		Com_Printf( "Couldn't read the profile \"%s\".\n", name );
+		return;
+	}
+	CL_Profile_Apply( player, name, values, binds );
+	CL_Profile_Free( values, binds );
 }
 
 static void CL_Profile_Save( int player, const char *name ) {
@@ -1002,11 +1007,391 @@ static void CL_Profile_f( void ) {
 }
 
 /*
+ * The lobby is an opt-in filter on the normal pad-to-player mapping.
+ * A missing pad leaves a hole, never a reason to renumber the other seats.
+ * Only Apply writes settings. The open menu edits a separate draft.
+ */
+typedef struct {
+	qboolean joined, ready, connected;
+	int choice;		// 0 keeps current settings, 1..count pick saved profiles
+	int held;
+} lobbySeat_t;
+
+static struct {
+	qboolean open, keyboard;
+	int focus, key, count;
+	char names[MAX_PROFILES][PROFILE_NAME];
+	lobbySeat_t seats[SPLIT_PLAYERS + 1];
+	const char *message;
+} lobby;
+
+static int lobbyNoticeUntil;
+static unsigned roster;	// zero means automatic quick start
+static qboolean rosterKeyboard;  // P1 device when the roster was applied
+static unsigned departures[SPLIT_PLAYERS + 1];
+
+qboolean CL_Lobby_Open( void ) {
+	return lobby.open;
+}
+
+static qboolean CL_Lobby_Connected( int player ) {
+	const int pad = CL_Split_PlayerPad( player );
+
+	return pad < 0 ? player == 1 : CL_Local_PadUsable( pad );
+}
+
+// In an explicit keyboard lobby, an excluded pad must not take over P1
+// while all guests are out of the match. Keep normal quick start untouched.
+qboolean CL_Lobby_KeyboardHost( void ) {
+	return roster && CL_Split_PlayerPad( 1 ) < 0 && com_sv_running->integer
+		&& clc.state == CA_ACTIVE && clc.netchan.remoteAddress.type == NA_LOOPBACK;
+}
+
+// Moving P1 between keyboard and controller shifts every guest's pad
+// index. Never inherit readiness or a profile on a different pad. Keep
+// the roster so disconnecting from a controller-only server restores it.
+static qboolean CL_Lobby_LayoutChanged( void ) {
+	return roster && rosterKeyboard != ( CL_Split_PlayerPad( 1 ) < 0 );
+}
+
+qboolean CL_Lobby_Allows( int player ) {
+	if ( player < 1 || player > SPLIT_PLAYERS ) {
+		return qfalse;
+	}
+	return player == 1 || !roster || ( ( roster & ( 1u << player ) ) && !CL_Lobby_LayoutChanged() );
+}
+
+// N: copy a seat without switching client state. Poll departures independently
+// of the current flag so a leave and rejoin between two reads is observable.
+qboolean CL_Lobby_Seat( int player, clLobbySeat_t *out ) {
+	const lobbySeat_t *seat;
+
+	if ( !out || player < 1 || player > SPLIT_PLAYERS ) {
+		return qfalse;
+	}
+	seat = &lobby.seats[player];
+	out->pad = CL_Split_PlayerPad( player );
+	out->connected = CL_Lobby_Connected( player );
+	out->editing = lobby.open;
+	out->automatic = !roster;
+	out->joined = lobby.open ? seat->joined : roster ? CL_Lobby_Allows( player ) : out->connected;
+	out->ready = out->connected && out->joined && ( !lobby.open || seat->ready );
+	out->departures = departures[player];
+	if ( lobby.open && seat->choice ) {
+		Q_strncpyz( out->profile, lobby.names[seat->choice - 1], sizeof( out->profile ) );
+	} else {
+		Cvar_VariableStringBuffer( va( "nx_profile%i", player ), out->profile, sizeof( out->profile ) );
+	}
+	return qtrue;
+}
+
+void CL_Lobby_Departed( int player ) {
+	if ( player >= 1 && player <= SPLIT_PLAYERS ) {
+		departures[player]++;
+	}
+}
+
+static void CL_Lobby_f( void ) {
+	int i;
+
+	if ( lobby.open || editing || clc.state != CA_DISCONNECTED || !uivm
+		|| !( Key_GetCatcher() & KEYCATCH_UI ) || CL_NxMenu_IsOpen() || CL_NxMenu_WaitingForKey() ) {
+		Com_Printf( "Open the local lobby from the main menus.\n" );
+		return;
+	}
+	CL_Profile_List();
+	Com_Memset( &lobby, 0, sizeof( lobby ) );
+	lobby.count = numProfiles;
+	Com_Memcpy( lobby.names, profiles, sizeof( profiles ) );
+	lobby.keyboard = CL_Split_PlayerPad( 1 ) < 0;
+	lobby.focus = 1;
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		lobbySeat_t *s = &lobby.seats[i];
+
+		s->joined = i == 1 || ( roster && CL_Lobby_Allows( i ) );
+		s->held = -1;	// wait for release of the opening press
+	}
+	Key_ClearStates();
+	lobbyNoticeUntil = 0;
+	lobby.open = qtrue;
+}
+
+// The raw pad reader owns the buttons while the lobby is up. Only the
+// keyboard and mouse reach this path, always acting for the host.
+qboolean CL_Lobby_Key( int key, qboolean down ) {
+	if ( !lobby.open || ( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
+		return qfalse;
+	}
+	if ( down && !CL_ControllerOnly() ) {
+		switch ( key ) {
+		case K_MOUSE1: case K_KP_ENTER: case K_ENTER: lobby.key = K_ENTER; break;
+		case K_MOUSE2: case K_ESCAPE: lobby.key = K_ESCAPE; break;
+		case K_LEFTARROW: case K_RIGHTARROW: case K_UPARROW: case K_DOWNARROW:
+			lobby.key = key;
+			break;
+		}
+	}
+	return qtrue;
+}
+
+static int CL_Lobby_PadKey( int player, lobbySeat_t *s ) {
+	inPad_t pad;
+	int i, key = 0;
+
+	if ( s->connected && IN_LocalPad( CL_Split_PlayerPad( player ), &pad ) ) {
+		for ( i = 0; i < pad.numKeys; i++ ) {
+			switch ( pad.keys[i] ) {
+			case K_PAD0_B: key = K_ENTER; break;	// Nintendo A
+			case K_PAD0_A: key = K_ESCAPE; break;
+			case K_PAD0_DPAD_LEFT: key = K_LEFTARROW; break;
+			case K_PAD0_DPAD_RIGHT: key = K_RIGHTARROW; break;
+			case K_PAD0_DPAD_UP: key = K_UPARROW; break;
+			case K_PAD0_DPAD_DOWN: key = K_DOWNARROW; break;
+			}
+		}
+	}
+	if ( !s->connected ) {
+		return 0;
+	}
+	if ( !key ) {
+		s->held = 0;
+	} else if ( s->held ) {
+		return 0;
+	}
+	s->held = key;
+	return key;
+}
+
+static void CL_Lobby_Leave( int player ) {
+	lobbySeat_t *s = &lobby.seats[player];
+
+	s->joined = s->ready = qfalse;
+	s->choice = 0;
+	CL_Lobby_Departed( player );
+}
+
+static void CL_Lobby_Close( qboolean cancel ) {
+	int i;
+
+	if ( cancel ) {
+		for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+			if ( lobby.seats[i].joined ) CL_Lobby_Departed( i );
+		}
+	} else {
+		lobbyNoticeUntil = cls.realtime + 3000;
+	}
+	lobby.open = qfalse;
+}
+
+static void CL_Lobby_Apply( void ) {
+	typedef struct {
+		char *values[NUM_SPLITCVARS], *binds[MAX_KEYS];
+	} selection_t;
+	selection_t *chosen[SPLIT_PLAYERS + 1] = { NULL };
+	unsigned mask = 0;
+	int i;
+
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		lobbySeat_t *s = &lobby.seats[i];
+
+		if ( !s->joined ) {
+			continue;
+		}
+		if ( !s->connected || !s->ready ) {
+			lobby.message = "Everyone in the lobby must be ready.";
+			return;
+		}
+		mask |= 1u << i;
+	}
+	// Check all files before changing any player's settings. A profile
+	// can disappear while this menu is open.
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		lobbySeat_t *s = &lobby.seats[i];
+
+		if ( !s->joined || !s->choice ) continue;
+		chosen[i] = Z_Malloc( sizeof( selection_t ) );
+		if ( !CL_Profile_Load( lobby.names[s->choice - 1], chosen[i]->values, chosen[i]->binds ) ) {
+			s->ready = qfalse;
+			lobby.message = "Cannot load profile. Choose another.";
+			Z_Free( chosen[i] );
+			while ( --i ) {
+				if ( !chosen[i] ) continue;
+				CL_Profile_Free( chosen[i]->values, chosen[i]->binds );
+				Z_Free( chosen[i] );
+			}
+			return;
+		}
+	}
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		if ( !chosen[i] ) continue;
+		CL_Profile_Apply( i, lobby.names[lobby.seats[i].choice - 1], chosen[i]->values, chosen[i]->binds );
+		CL_Profile_Free( chosen[i]->values, chosen[i]->binds );
+		Z_Free( chosen[i] );
+	}
+	rosterKeyboard = lobby.keyboard;
+	roster = mask;
+	CL_Lobby_Close( qfalse );
+	Com_Printf( "Local lobby applied. Host a local match to play.\n" );
+}
+
+// Host focus: own seat, missing guests (to free their slots), Apply, Quick.
+enum { LOBBY_APPLY = SPLIT_PLAYERS + 1, LOBBY_QUICK };
+
+static void CL_Lobby_Action( int player, int key ) {
+	lobbySeat_t *s = &lobby.seats[player];
+
+	if ( !key ) {
+		return;
+	}
+	lobby.message = NULL;
+	if ( key == K_ESCAPE ) {
+		if ( player == 1 || !lobby.seats[1].connected || ( lobby.keyboard && player == 2 && !s->joined ) ) {
+			CL_Lobby_Close( qtrue );
+		} else if ( s->joined ) {
+			CL_Lobby_Leave( player );
+		}
+		return;
+	}
+	if ( player == 1 ) {
+		if ( key == K_UPARROW || key == K_DOWNARROW ) {
+			do {
+				lobby.focus += key == K_UPARROW ? -1 : 1;
+				if ( lobby.focus < 1 ) lobby.focus = LOBBY_QUICK;
+				if ( lobby.focus > LOBBY_QUICK ) lobby.focus = 1;
+			} while ( lobby.focus > 1 && lobby.focus <= SPLIT_PLAYERS &&
+				( !lobby.seats[lobby.focus].joined || lobby.seats[lobby.focus].connected ) );
+			return;
+		}
+		if ( lobby.focus != 1 ) {
+			if ( key == K_ENTER ) {
+				if ( lobby.focus == LOBBY_APPLY ) {
+					CL_Lobby_Apply();
+				} else if ( lobby.focus == LOBBY_QUICK ) {
+					roster = 0;
+					CL_Lobby_Close( qfalse );
+				} else {
+					CL_Lobby_Leave( lobby.focus );
+					lobby.focus = 1;
+				}
+			}
+			return;
+		}
+	}
+	if ( key == K_ENTER ) {
+		if ( !s->joined ) {
+			s->joined = qtrue;
+		} else if ( s->connected ) {
+			s->ready = !s->ready;
+		}
+	} else if ( s->joined && ( key == K_LEFTARROW || key == K_RIGHTARROW ) ) {
+		if ( !lobby.count ) {
+			lobby.message = "No saved profiles. Using current settings.";
+			return;
+		}
+		s->choice = ( s->choice + ( key == K_LEFTARROW ? lobby.count : 1 ) ) % ( lobby.count + 1 );
+		s->ready = qfalse;
+	}
+}
+
+static void CL_Lobby_Frame( void ) {
+	static qboolean warned;
+	int i;
+
+	if ( !lobby.open ) {
+		if ( clc.state != CA_ACTIVE || !com_sv_running->integer || clc.demoplaying
+			|| clc.netchan.remoteAddress.type != NA_LOOPBACK || roster <= ( 1u << 1 )
+			|| !CL_Lobby_LayoutChanged() ) {
+			warned = qfalse;
+		} else if ( !warned ) {
+			SCR_ShowToastInfo( "P1 device changed. Reopen Lobby to add guests." );
+			warned = qtrue;
+		}
+		return;
+	}
+	warned = qfalse;
+	if ( clc.state != CA_DISCONNECTED || !( Key_GetCatcher() & KEYCATCH_UI )
+		|| editing || lobby.keyboard != ( CL_Split_PlayerPad( 1 ) < 0 ) ) {
+		CL_Lobby_Close( qtrue );
+		return;
+	}
+	if ( CL_Away() || ( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
+		lobby.key = 0;
+		for ( i = 1; i <= SPLIT_PLAYERS; i++ ) lobby.seats[i].held = -1;
+		return;
+	}
+	// Snapshot connections before dispatch so host loss is visible to guests.
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		lobby.seats[i].connected = CL_Lobby_Connected( i );
+	}
+	// Guests first: a same-frame disconnect or unready must veto Apply.
+	for ( i = SPLIT_PLAYERS; i >= 1 && lobby.open; i-- ) {
+		lobbySeat_t *s = &lobby.seats[i];
+		int key;
+
+		if ( !s->connected ) {
+			s->ready = qfalse;
+			s->held = -1;
+		} else if ( i > 1 && lobby.focus == i ) {
+			lobby.focus = 1;
+		}
+		key = i == 1 && lobby.keyboard ? 0 : CL_Lobby_PadKey( i, s );
+		CL_Lobby_Action( i, i == 1 && lobby.key ? lobby.key : key );
+	}
+	lobby.key = 0;
+}
+
+static void CL_Lobby_Draw( void ) {
+	static const float bg[] = { 0.035f, 0.039f, 0.06f, 1 };
+	static const float row[] = { 0.09f, 0.11f, 0.15f, 1 };
+	static const float selected[] = { 0.32f, 0.12f, 0.08f, 1 };
+	int i;
+
+	SCR_FillRect( 0, 0, 640, 480, bg );
+	SCR_DrawStringExt( 32, 24, 19, "SPLIT-SCREEN LOBBY", colorWhite, qtrue, qfalse );
+	SCR_DrawStringExt( 32, 56, 11, roster ? "Current mode: Lobby" : "Current mode: Quick Start", colorYellow, qtrue, qfalse );
+	for ( i = 1; i <= SPLIT_PLAYERS; i++ ) {
+		const lobbySeat_t *s = &lobby.seats[i];
+		const int y = 84 + ( i - 1 ) * 58;
+		const char *status = !s->connected ? ( s->joined ? "Reconnect" : "No pad" )
+			: !s->joined ? "A to join" : s->ready ? "Ready" : "Not ready";
+		const char *device = Cvar_VariableString( va( "nx_split_player%i", i ) );
+		const char *profile = s->choice ? lobby.names[s->choice - 1] : Cvar_VariableString( va( "nx_profile%i", i ) );
+
+		SCR_FillRect( 24, y, 592, 52, lobby.focus == i ? selected : row );
+		if ( lobby.focus == i ) SCR_FillRect( 24, y, 4, 52, colorYellow );
+		SCR_DrawStringExt( 34, y + 8, 14, va( "P%i%s", i, i == 1 ? " HOST" : "" ), colorWhite, qtrue, qfalse );
+		SCR_DrawStringExt( 34, y + 30, 10, device, colorWhite, qtrue, qtrue );
+		if ( s->joined ) {
+			SCR_DrawStringExt( 235, y + 8, 11, s->choice ? "Saved profile" : "Current settings", colorYellow, qtrue, qfalse );
+			SCR_DrawStringExt( 235, y + 29, 11, va( "%.20s", profile[0] ? profile : "Personal settings" ), colorWhite, qtrue, qtrue );
+		}
+		SCR_DrawStringExt( 482, y + 18, 12, lobby.focus == i && i > 1 ? "A: Remove" : status,
+			s->ready ? colorGreen : colorWhite, qtrue, qfalse );
+	}
+	SCR_FillRect( 24, 324, 290, 36, lobby.focus == LOBBY_APPLY ? selected : row );
+	SCR_FillRect( 326, 324, 290, 36, lobby.focus == LOBBY_QUICK ? selected : row );
+	if ( lobby.focus >= LOBBY_APPLY ) {
+		SCR_FillRect( lobby.focus == LOBBY_APPLY ? 24 : 326, 324, 4, 36, colorYellow );
+	}
+	SCR_DrawStringExt( 44, 335, 13, "Use ready players", colorWhite, qtrue, qfalse );
+	SCR_DrawStringExt( 346, 335, 13, "Quick Start: all", colorWhite, qtrue, qfalse );
+	SCR_DrawStringExt( 32, 376, 11, lobby.message ? lobby.message
+		: !lobby.seats[1].connected ? "Reconnect P1 or press B on any pad to cancel."
+		: CL_Lobby_LayoutChanged() ? "P1 device changed. Guests must join again."
+		: lobby.keyboard && !lobby.seats[2].joined ? "No keyboard? B on controller 1 cancels."
+		: "Use ready players, then host a local match.", colorYellow, qtrue, qfalse );
+	SCR_DrawStringExt( 32, 402, 11, "Left/Right: profile   A: join / ready / unready", colorWhite, qtrue, qfalse );
+	SCR_DrawStringExt( 32, 424, 11, "P1 Up/Down: select   B: leave (host cancels)", colorWhite, qtrue, qfalse );
+	SCR_DrawStringExt( 32, 446, 11, "Keyboard: arrows, Enter and Esc", colorWhite, qtrue, qfalse );
+}
+
+/*
 ===============
 CL_Split_Frame
 ===============
 */
 void CL_Split_Frame( void ) {
+	CL_Lobby_Frame();
 	// the menus were closed some other way than back to the player's page
 	if ( editing && !( Key_GetCatcher() & KEYCATCH_UI ) ) {
 		CL_Split_End();
@@ -1028,6 +1413,15 @@ Says whose settings the menus are changing.
 ===============
 */
 void CL_Split_Draw( void ) {
+	if ( lobby.open ) {
+		CL_Lobby_Draw();
+		return;
+	}
+	if ( lobbyNoticeUntil > cls.realtime && clc.state == CA_DISCONNECTED && !editing ) {
+		SCR_FillRect( 156, 438, 466, 28, colorBlack );
+		SCR_DrawStringExt( 165, 446, 11, roster ? "Lobby set. Host a local match to play."
+			: "Quick Start: all connected controllers", colorYellow, qtrue, qfalse );
+	}
 	if ( editing ) {
 		SCR_DrawStringExt( 8, 4, SMALLCHAR_WIDTH, va( "Player %i settings", editing ),
 			g_color_table[ColorIndex( COLOR_YELLOW )], qtrue, qfalse );
@@ -1037,6 +1431,20 @@ void CL_Split_Draw( void ) {
 // One input policy for all players sharing this connection.
 static qboolean controllerOnly;
 static qboolean savedKeyboard;
+static qboolean keyboardNotice;
+static unsigned keyboardNoticeTime;
+
+void CL_BlockedKeyboard( void ) {
+	keyboardNoticeTime = cls.realtime;
+	keyboardNotice = qtrue;
+}
+
+qboolean CL_ShowKeyboardNotice( void ) {
+	if ( keyboardNotice && (unsigned)cls.realtime - keyboardNoticeTime >= 2500u ) {
+		keyboardNotice = qfalse;
+	}
+	return controllerOnly && keyboardNotice;
+}
 
 qboolean CL_ControllerOnly( void ) {
 	return controllerOnly;
@@ -1055,6 +1463,7 @@ void CL_SetControllerOnly( qboolean enabled ) {
 		Cvar_Set( "nx_osk", "1" );
 	}
 	controllerOnly = enabled;
+	keyboardNotice = qfalse;
 	Cvar_Set( "cl_controllerOnly", enabled ? "1" : "0" );
 	if ( !enabled && savedKeyboard ) {
 		Cvar_Set( "in_splitKeyboard", "1" );
@@ -1083,6 +1492,10 @@ void CL_Split_Init( void ) {
 	Cvar_Get( "nx_profile_name", "", CVAR_ROM );
 	Cvar_Get( "nx_profile_current", "", CVAR_ROM );
 	Cvar_Get( "nx_profile_changed", "0", CVAR_ROM );
+	lobby.open = qfalse;
+	lobbyNoticeUntil = 0;
+	roster = 0;
+	Cmd_AddCommand( "nx_lobby", CL_Lobby_f );
 	Cmd_AddCommand( "nx_profiles", CL_Profiles_f );
 	Cmd_AddCommand( "nx_profile", CL_Profile_f );
 	Cmd_AddCommand( "splitprofile", CL_Split_f );

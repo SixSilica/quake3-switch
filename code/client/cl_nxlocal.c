@@ -85,9 +85,21 @@ static struct {
 
 static struct {
 	int		time, requested;
-	int		count, red, blue;
-	struct { int client, score; } rows[MAX_CLIENTS];
+	int		count, red, blue, roster;
+	struct { int client, score, accuracy; } rows[MAX_CLIENTS];
 } scores;
+
+static cvar_t *in_splitPanel;
+static struct {
+	int target, rendered;
+	unsigned since;
+	qboolean collecting;
+} camera;
+
+static void CL_Local_ResetPanel( void ) {
+	Com_Memset( &scores, 0, sizeof( scores ) );
+	Com_Memset( &camera, 0, sizeof( camera ) );
+}
 
 /*
 =============================================================================
@@ -354,7 +366,7 @@ static void CL_Local_Toast( int player, const char *what ) {
 }
 
 // a controller someone can play on: not a single Joy-Con held sideways
-static qboolean CL_Local_PadUsable( int pad ) {
+qboolean CL_Local_PadUsable( int pad ) {
 	const char	*name = pad >= 0 ? IN_SplitPadName( pad ) : "";
 
 	return name[0] && strcmp( name, "Left Joy-Con" ) && strcmp( name, "Right Joy-Con" );
@@ -474,6 +486,7 @@ static void CL_Local_Leave( int player, qboolean shutdownCGame ) {
 	CL_Local_SaveSettings( player );
 
 	p->joined = qfalse;
+	CL_Lobby_Departed( player );
 	CL_Pause_Reset( player );
 }
 
@@ -502,6 +515,10 @@ void CL_Local_Disconnect( void ) {
 
 	if ( current != 1 ) {
 		return;
+	}
+	CL_Local_ResetPanel();
+	if ( clc.state >= CA_CONNECTED ) {
+		CL_Lobby_Departed( 1 );
 	}
 	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
 		CL_Local_Leave( i, qfalse );
@@ -544,6 +561,8 @@ void CL_Local_ShutdownCGames( void ) {
 // this console's server is changing map: everyone waits for the new one
 void CL_Local_MapLoading( void ) {
 	int		i;
+
+	CL_Local_ResetPanel();
 
 	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
 		localPlayer_t *p = &players[i];
@@ -634,7 +653,7 @@ void CL_Local_Frame( void ) {
 
 	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
 		localPlayer_t	*p = &players[i];
-		const qboolean	usable = CL_Local_PadUsable( CL_Split_PlayerPad( i ) );
+		const qboolean	usable = CL_Lobby_Allows( i ) && CL_Local_PadUsable( CL_Split_PlayerPad( i ) );
 		int				state;
 
 		if ( !usable ) {
@@ -1211,6 +1230,16 @@ void CL_Local_Refdef( refdef_t *fd ) {
 	fd->y = view.y + fd->y * sy;
 	fd->width *= sx;
 	fd->height *= sy;
+	// The widescreen transform may round down by a pixel. Reject reduced
+	// view sizes, scene effects, demos, spectators and follow cameras.
+	if ( camera.collecting && !( fd->rdflags & RDF_HYPERSPACE )
+		&& fd->x == view.x && fd->y == view.y
+		&& fabs( fd->width - view.w ) <= 1 && fabs( fd->height - view.h ) <= 1
+		&& clc.state == CA_ACTIVE && !clc.demoplaying && clc.netchan.remoteAddress.type == NA_LOOPBACK
+		&& cl.snap.valid && cl.snap.ps.clientNum == clc.clientNum && !CL_Following( &cl.snap.ps )
+		&& cl.snap.ps.pm_type == PM_NORMAL && cl.snap.ps.persistant[PERS_TEAM] != TEAM_SPECTATOR ) {
+		camera.rendered |= 1 << current;
+	}
 	// a wide half screen sees more to the sides and less up and down
 	fd->fov_x = RAD2DEG( 2.0f * atan( tan( DEG2RAD( fd->fov_x ) * 0.5f ) * sqrt( sx / sy ) ) );
 	fd->fov_y = RAD2DEG( 2.0f * atan( tan( DEG2RAD( fd->fov_y ) * 0.5f ) * sqrt( sy / sx ) ) );
@@ -1232,22 +1261,45 @@ void CL_Local_Unmap( float *x, float *y ) {
 	*y *= 2.0f;
 }
 
-static void CL_Local_SetView( int slot, int count ) {
-	const float	vw = cls.glconfig.vidWidth, vh = cls.glconfig.vidHeight;
+static void CL_Local_Rect( int slot, int count, float rect[4] ) {
+	rect[2] = cls.glconfig.vidWidth * ( count > 2 ? 0.5f : 1.0f );
+	rect[3] = cls.glconfig.vidHeight * ( count > 1 ? 0.5f : 1.0f );
+	rect[0] = count > 2 && ( slot & 1 ) ? rect[2] : 0;
+	rect[1] = ( count > 2 ? slot >> 1 : slot ) * rect[3];
+}
 
-	view.scale = 0.5f;
-	view.h = vh * 0.5f;
-	if ( count == 2 ) {
-		view.w = vw;
-		view.x = 0;
-		view.y = slot * view.h;
-		view.ox = vw * 0.25f;	// keep the shape of the HUD
-	} else {
-		view.w = vw * 0.5f;
-		view.x = ( slot & 1 ) * view.w;
-		view.y = ( slot >> 1 ) * view.h;
-		view.ox = view.x;
+// E: physical x, y, width, height, including the full two-player width.
+// Player 0 means the unused quarter. Never change the active render state.
+qboolean CL_Local_ViewRect( int player, float rect[4] ) {
+	int i, count = 1, slot = player == 1 ? 0 : -1;
+
+	if ( !rect ) {
+		return qfalse;
 	}
+	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
+		if ( players[i].joined && !players[i].dropped ) {
+			if ( i == player ) slot = count;
+			count++;
+		}
+	}
+	if ( !player && count == 3 ) slot = 3;
+	if ( slot < 0 ) {
+		return qfalse;
+	}
+	CL_Local_Rect( slot, count, rect );
+	return qtrue;
+}
+
+static void CL_Local_SetView( int slot, int count ) {
+	float rect[4];
+
+	CL_Local_Rect( slot, count, rect );
+	view.scale = 0.5f;
+	view.x = rect[0];
+	view.y = rect[1];
+	view.w = rect[2];
+	view.h = rect[3];
+	view.ox = count == 2 ? view.w * 0.25f : view.x;	// keep the shape of the HUD
 	view.oy = view.y;
 }
 
@@ -1302,13 +1354,14 @@ The scores the server sent player 1, for the spare quarter with three players.
 */
 void CL_Local_Scores( void ) {
 	const int	count = atoi( Cmd_Argv( 1 ) );
-	int			i, fields;
+	int			i, first, fields;
 
 	if ( current != 1 || count < 0 || count > MAX_CLIENTS ) {
 		return;
 	}
-	// every game lists a player's number and score first, then its own extras
-	fields = count ? ( Cmd_Argc() - 4 ) / count : 0;
+	// OpenArena 0.8.1 sends a round start time before its 15-field rows.
+	first = Cmd_Argc() == 5 + count * 15 && !Q_stricmp( FS_GetCurrentGameDir(), "baseoa" ) ? 5 : 4;
+	fields = count ? ( Cmd_Argc() - first ) / count : 0;
 	if ( count && fields < 2 ) {
 		return;
 	}
@@ -1316,11 +1369,14 @@ void CL_Local_Scores( void ) {
 	scores.red = atoi( Cmd_Argv( 2 ) );
 	scores.blue = atoi( Cmd_Argv( 3 ) );
 	for ( i = 0; i < count; i++ ) {
-		const int client = atoi( Cmd_Argv( 4 + i * fields ) );
+		const int row = first + i * fields;
+		const int client = atoi( Cmd_Argv( row ) );
 
 		if ( client >= 0 && client < MAX_CLIENTS ) {
 			scores.rows[scores.count].client = client;
-			scores.rows[scores.count].score = atoi( Cmd_Argv( 5 + i * fields ) );
+			scores.rows[scores.count].score = atoi( Cmd_Argv( row + 1 ) );
+			scores.rows[scores.count].accuracy = ( first == 5 || Cmd_Argc() == 4 + count * 14 )
+				? atoi( Cmd_Argv( row + 6 ) ) : -1;
 			scores.count++;
 		}
 	}
@@ -1349,6 +1405,7 @@ void CL_Local_CPMAScores( void ) {
 
 		if ( client >= 0 && client < MAX_CLIENTS ) {
 			scores.rows[scores.count].client = client;
+			scores.rows[scores.count].accuracy = -1;
 			if ( duel ) {
 				scores.rows[scores.count].score = client == atoi( CL_CPMAArena( "c1" ) ) ? scores.blue : scores.red;
 			} else {
@@ -1360,6 +1417,13 @@ void CL_Local_CPMAScores( void ) {
 	scores.time = cls.realtime;
 }
 
+static void CL_Local_RequestScores( void ) {
+	if ( (unsigned)cls.realtime - (unsigned)scores.requested > 1000 && !( cl_paused->integer && sv_paused->integer ) ) {
+		scores.requested = cls.realtime;
+		CL_AddReliableCommand( "score", qfalse );
+	}
+}
+
 static void CL_Local_DrawScores( void ) {
 	const qboolean	teams = ( CL_IsCPMA() ? atoi( CL_CPMAArena( "t" ) )
 		: Cvar_VariableIntegerValue( "g_gametype" ) ) >= 3;
@@ -1368,12 +1432,6 @@ static void CL_Local_DrawScores( void ) {
 	const float		h = vh / 30.0f;		// square letters
 	float			y = vh * 0.53f;
 	int				i;
-
-	// ask for them about once a second
-	if ( cls.realtime - scores.requested > 1000 && !( cl_paused->integer && sv_paused->integer ) ) {
-		scores.requested = cls.realtime;
-		CL_AddReliableCommand( "score", qfalse );
-	}
 
 	SCR_DrawToastString( "SCORES", x, y, h, h, g_color_table[ColorIndex( COLOR_YELLOW )] );
 	if ( teams ) {
@@ -1400,6 +1458,83 @@ static void CL_Local_DrawScores( void ) {
 			: teams && team == 2 ? g_color_table[ColorIndex( COLOR_BLUE )] : colorWhite );
 		CL_Icons_DrawSpeaker( scores.rows[i].client, next + h * 0.1f, y, h * 0.8f );
 	}
+}
+
+// Never interpret a mod's private scoreboard or persistant[] fields as awards.
+static void CL_Local_DrawStats( const int *who, const float *rect ) {
+	const char *game = FS_GetCurrentGameDir();
+	const qboolean standard = !Q_stricmp( game, "baseq3" ) || !Q_stricmp( game, "baseoa" )
+		|| !Q_stricmp( game, "missionpack" );
+	const float h = MIN( rect[2] / 30, rect[3] / 14 );
+	const float x = rect[0] + ( rect[2] - 27 * h ) / 2;
+	const float y = rect[1] + ( rect[3] - 11 * h ) / 2;
+	const float *gold = g_color_table[ColorIndex( COLOR_YELLOW )];
+	int i, j;
+
+	if ( standard ) CL_Local_RequestScores();
+	SCR_DrawToastString( "MATCH STATISTICS", x, y, h, h, gold );
+	SCR_DrawToastString( standard ? "     SCORE DEATHS ACC% CAPS" : "     SCORE  SPEED  PING",
+		x, y + h * 2, h, h, colorWhite );
+	for ( i = 0; i < 3; i++ ) {
+		const localPlayer_t *p = &players[who[i]];
+		const clSnapshot_t *snap = &p->active->snap;
+		const playerState_t *ps = &snap->ps;
+		const float row = y + h * ( 4 + 2 * i );
+		char line[64];
+
+		SCR_DrawToastString( va( "P%i", who[i] ), x, row, h, h, gold );
+		if ( p->connection->state != CA_ACTIVE || !snap->valid || ps->clientNum != p->connection->clientNum
+			|| ps->pm_type == PM_SPECTATOR || ps->persistant[PERS_TEAM] == TEAM_SPECTATOR ) {
+			Q_strncpyz( line, standard ? "    --     --   --   --" : "    --     --    --", sizeof( line ) );
+		} else if ( standard ) {
+			const char *accuracy = "--";
+			if ( (unsigned)cls.realtime - (unsigned)scores.time < 3000 ) {
+				for ( j = 0; j < scores.count; j++ ) {
+					if ( scores.rows[j].client == ps->clientNum && scores.rows[j].accuracy >= 0 ) {
+						accuracy = va( "%i", scores.rows[j].accuracy );
+						break;
+					}
+				}
+			}
+			Com_sprintf( line, sizeof( line ), "%6i %6i %4s %4i", ps->persistant[PERS_SCORE],
+				ps->persistant[PERS_KILLED], accuracy, ps->persistant[PERS_CAPTURES] );
+		} else {
+			Com_sprintf( line, sizeof( line ), "%6i %6i %5i", ps->persistant[PERS_SCORE],
+				(int)VectorLength( ps->velocity ), snap->ping );
+		}
+		line[23] = 0;
+		SCR_DrawToastString( line, x + 4 * h, row, h, h, colorWhite );
+	}
+	SCR_DrawToastString( standard ? "ACC% = accuracy" : "Speed in u/s, ping in ms", x, y + 10 * h, h * 0.8f, h * 0.8f, colorWhite );
+}
+
+// Select from this frame only. Copy the finished picture, including any masks
+// the mod drew over the scene. No new point of view, VM call or sound listener.
+static qboolean CL_Local_DrawCamera( const float *dest ) {
+	static const float black[4] = { 0, 0, 0, 1 };
+	const float h = dest[3] / 18;
+	float src[4];
+	int i;
+
+	if ( !camera.rendered ) {
+		camera.target = 0;
+		return qfalse;
+	}
+	if ( !( camera.rendered & ( 1 << camera.target ) ) || (unsigned)cls.realtime - camera.since >= 6000 ) {
+		for ( i = 0; i < LOCAL_PLAYERS; i++ ) {
+			camera.target = camera.target % LOCAL_PLAYERS + 1;
+			if ( camera.rendered & ( 1 << camera.target ) ) break;
+		}
+		camera.since = cls.realtime;
+	}
+	if ( !CL_Local_ViewRect( camera.target, src )
+		|| !re.CopySplitView( src[0], src[1], src[2], src[3], dest[0], dest[1] ) ) {
+		return qfalse;
+	}
+	CL_Local_Fill( dest[0] + h, dest[1] + h, 7 * h, 1.5f * h, black );
+	SCR_DrawToastString( va( "CAM P%i", camera.target ), dest[0] + 1.5f * h, dest[1] + 1.25f * h,
+		h, h, g_color_table[ColorIndex( COLOR_YELLOW )] );
+	return qtrue;
 }
 
 /*
@@ -1444,7 +1579,9 @@ the only one, who then has all of it.
 qboolean CL_Local_DrawViews( stereoFrame_t stereo ) {
 	static const float	black[4] = { 0, 0, 0, 1 };
 	static const float	line[4] = { 0, 0, 0, 1 };
-	int			who[LOCAL_PLAYERS];
+	int			who[LOCAL_PLAYERS], roster = 1 << 1;
+	qboolean	collect;
+	float		spare[4];
 	int			i, count = 0, ears = 0;
 	const float	vw = cls.glconfig.vidWidth, vh = cls.glconfig.vidHeight;
 
@@ -1452,8 +1589,20 @@ qboolean CL_Local_DrawViews( stereoFrame_t stereo ) {
 	for ( i = 2; i <= LOCAL_PLAYERS; i++ ) {
 		if ( players[i].joined && !players[i].dropped ) {
 			who[count++] = i;
+			roster |= 1 << i;
 		}
 	}
+	if ( scores.roster != roster ) {
+		scores.roster = roster;
+		scores.count = scores.red = scores.blue = 0;
+		camera.target = 0;
+	}
+	// P1 owns the shared UI. Mods may leave an unused UI catcher on guests.
+	collect = count == 3 && in_splitPanel->integer == 2 && re.CopySplitView
+		&& stereo == STEREO_CENTER && com_sv_running->integer && !cl_paused->integer
+		&& !Key_GetCatcher() && !clc.demoplaying && clc.netchan.remoteAddress.type == NA_LOOPBACK;
+	camera.rendered = 0;
+	if ( !collect ) camera.target = 0;
 	if ( count < 2 ) {
 		S_SplitListeners( 0 );
 		return qfalse;
@@ -1468,7 +1617,9 @@ qboolean CL_Local_DrawViews( stereoFrame_t stereo ) {
 
 		if ( player == 1 || ( p->vmRunning && p->connection->state == CA_ACTIVE ) ) {
 			CL_Local_Select( player );
+			camera.collecting = collect;
 			CL_CGameRendering( stereo );
+			camera.collecting = qfalse;
 			CL_Local_LoadModels();
 			SCR_DrawPlayerOverlays();
 			CL_Page_Draw( player );
@@ -1493,9 +1644,14 @@ qboolean CL_Local_DrawViews( stereoFrame_t stereo ) {
 	S_SplitListeners( ears );
 
 	// three players leave a quarter over
-	if ( count == 3 ) {
-		CL_Local_Fill( vw * 0.5f, vh * 0.5f, vw * 0.5f, vh * 0.5f, black );
-		CL_Local_DrawScores();
+	if ( count == 3 && CL_Local_ViewRect( 0, spare ) && !( collect && CL_Local_DrawCamera( spare ) ) ) {
+		CL_Local_Fill( spare[0], spare[1], spare[2], spare[3], black );
+		if ( in_splitPanel->integer == 1 ) {
+			CL_Local_DrawStats( who, spare );
+		} else {
+			CL_Local_RequestScores();
+			CL_Local_DrawScores();
+		}
 	}
 	CL_Local_Fill( 0, vh * 0.5f - 1, vw, 2, line );
 	if ( count > 2 ) {
@@ -1505,6 +1661,9 @@ qboolean CL_Local_DrawViews( stereoFrame_t stereo ) {
 }
 
 void CL_Local_Init( void ) {
+	in_splitPanel = Cvar_Get( "in_splitPanel", "0", CVAR_ARCHIVE );
+	Cvar_CheckRange( in_splitPanel, 0, 2, qtrue );
+	CL_Local_ResetPanel();
 	Com_Memset( players, 0, sizeof( players ) );
 	players[1].active = cl_p;
 	players[1].connection = clc_p;

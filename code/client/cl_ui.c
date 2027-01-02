@@ -630,13 +630,234 @@ qboolean LAN_UpdateVisiblePings(int source ) {
 	return CL_UpdateVisiblePings_f(source);
 }
 
+#ifdef __SWITCH__	// mod menus
+// Snapshot at UI startup. Never scan the SD card or open a path supplied
+// by a server while polling a status request.
+static char browserMods[32768];
+static int browserModCount = -1;
+static qboolean browserModsComplete;
+
+static void LAN_IndexMods( void ) {
+	const char *p = browserMods;
+	int i;
+
+	if ( browserModCount >= 0 )
+		return;
+	browserModCount = FS_GetModList( browserMods, sizeof( browserMods ) );
+	for ( i = 0; i < browserModCount * 2; i++ )
+		p += strlen( p ) + 1;
+	// FS_GetModList stops if the next name/description pair won't fit.
+	browserModsComplete = sizeof( browserMods ) - (p - browserMods) > 2 * MAX_OSPATH + 4;
+}
+
+static const char *LAN_ModData( const char *dir, qboolean explicitDir ) {
+	const char *p = browserMods;
+	int i;
+
+	if ( !*dir || strlen( dir ) >= MAX_QPATH || strpbrk( dir, "/:^" ) || dir[0] == '.' )
+		return "Unknown";
+	if ( !Q_stricmp( dir, FS_GetCurrentGameDir() ) || !Q_stricmp( dir, com_basegame->string ) )
+		return "Active (version unchecked)";
+	for ( i = 0; i < browserModCount; i++ ) {
+		if ( !Q_stricmp( dir, p ) )
+			return "Installed (version unchecked)";
+		p += strlen( p ) + 1;
+		p += strlen( p ) + 1;
+	}
+	return explicitDir && browserModsComplete ? "Not installed" : "Unknown";
+}
+
+static float LAN_Limit( const char *info, const char *key, float fallback, float min, float max ) {
+	const char *s = Info_ValueForKey( info, key );
+	return Com_Clamp( min, max, *s ? atof( s ) : fallback );
+}
+
+// Match CL_AimAssist and CL_AimAssistCap for a joining player. Off is
+// always available. Older servers may only advertise the Classic strength.
+static void LAN_AimRules( const char *info, char *rows, int size ) {
+	const char *s = Info_ValueForKey( info, "sv_aimAssist" );
+	qboolean known = *s != 0;
+	float mode = known ? atof( s ) : 1;
+	float strength = LAN_Limit( info, "sv_aimAssistStrength", .5f, 0, 1 );
+	float angle = LAN_Limit( info, "sv_aimAssistAngle", 15, 0, 45 );
+	float slow = LAN_Limit( info, "sv_aimAssistSlowdown", .5f, 0, .9f );
+	float follow = LAN_Limit( info, "sv_aimAssistFollow", .6f, 0, 1 );
+	float bubble = LAN_Limit( info, "sv_aimAssistBubble", 1, .5f, 2 );
+	float range = LAN_Limit( info, "sv_aimAssistRange", 1550, 128, 4096 );
+	qboolean weaker = LAN_Limit( info, "sv_aimAssistAllowWeaker", 1, -1, 1 ) != 0;
+
+	if ( mode <= 0 || ( !strength && !*Info_ValueForKey( info, "sv_aimAssistSlowdown" ) ) ) {
+		Q_strcat( rows, size, "\\Aim assist\\Off only" );
+		return;
+	}
+	Q_strcat( rows, size, "\\Aim assist\\" );
+	Q_strcat( rows, size, !known ? "Unspecified (limits below)" :
+		mode >= 2 ? "Off / Zoom only" : weaker ? "Off / Always / Zoom only" : "Off / Always" );
+	Q_strcat( rows, size, va( "\\Limits\\%s, range %g", weaker ? "Maximums" : "Fixed when on", range ) );
+	Q_strcat( rows, size, "\\Classic\\" );
+	Q_strcat( rows, size, strength && angle ? va( "Strength %g, angle %g deg", strength, angle ) : "Disabled" );
+	Q_strcat( rows, size, "\\CoD\\" );
+	Q_strcat( rows, size, slow || follow ? va( "Slow %g, follow %g, bubble %g", slow, follow, bubble ) : "Disabled" );
+}
+
+// Fixed-width fields avoid partial numbers, signs and integer overflow.
+static qboolean LAN_ReadHex( const char **p, int digits, unsigned int *out ) {
+	unsigned int n = 0;
+	while ( digits-- ) {
+		char c = **p;
+		if ( c >= '0' && c <= '9' )
+			n = n * 16 + c - '0';
+		else if ( c >= 'a' && c <= 'f' )
+			n = n * 16 + c - 'a' + 10;
+		else
+			return qfalse;
+		(*p)++;
+	}
+	*out = n;
+	return qtrue;
+}
+
+static const char *LAN_DownloadPolicy( const char *info ) {
+	const char *s = Info_ValueForKey( info, "sv_allowDownload" );
+	int client = cl_allowDownload->integer, server;
+
+	if ( !*s || strspn( s, "0123456789" ) != strlen( s ) || strlen( s ) > 9 )
+		return client & DLF_ENABLE ? "Server policy unknown" : "Client off, server unknown";
+	server = atoi( s );
+	if ( !(server & DLF_ENABLE) )
+		return "Disabled by server";
+	if ( !(client & DLF_ENABLE) )
+		return "Disabled by client";
+	if ( !((client | server) & DLF_NO_UDP) )
+		return "Enabled";
+#ifdef USE_CURL
+	if ( !((client | server) & DLF_NO_REDIRECT) && *Info_ValueForKey( info, "sv_dlURL" ) )
+		return "Redirect only";
+#endif
+	return "No shared download method";
+}
+
+static void LAN_DownloadRows( const char *info, char *rows, int size ) {
+	char total[32] = "Unknown", download[32] = "Unknown";
+	const char *dir = Info_ValueForKey( info, "fs_game" );
+	qboolean indexed = *dir && !Q_stricmp( dir, FS_GetCurrentGameDir() );
+	const char *p = Info_ValueForKey( info, "nxPaks" );
+	unsigned int count, checksum, bytes;
+	unsigned long long sum = 0, missing = 0;
+	qboolean manual = qfalse;
+
+	if ( !*p ) {
+		// A full list did not fit. A total alone cannot prove a match.
+		p = Info_ValueForKey( info, "nxTotal" );
+		if ( *p && *p != '0' && strlen( p ) <= 18 && strspn( p, "0123456789" ) == strlen( p ) )
+			Com_sprintf( total, sizeof( total ), "%s B", p );
+	} else if ( LAN_ReadHex( &p, 2, &count ) && count <= 31 && strlen( p ) == count * 16 ) {
+		while ( count ) {
+			if ( !LAN_ReadHex( &p, 8, &checksum ) || !LAN_ReadHex( &p, 8, &bytes ) || !(bytes & 0x7fffffffu) )
+				break;
+			sum += bytes & 0x7fffffffu;
+			if ( !FS_StatusHasPak( checksum ) ) {
+				if ( bytes & 0x80000000u )
+					manual = qtrue;
+				else
+					missing += bytes;
+			}
+			count--;
+		}
+		if ( !count ) {
+			Com_sprintf( total, sizeof( total ), "%llu B", sum );
+			if ( !sum || indexed ) {
+				Com_sprintf( download, sizeof( download ), "%llu B", missing );
+				if ( manual && !missing )
+					Q_strncpyz( download, "Manual install required", sizeof( download ) );
+				else if ( manual )
+					Q_strcat( download, sizeof( download ), " + manual install" );
+			}
+		}
+	}
+	Q_strcat( rows, size, va( "\\Required packages\\%s\\Download needed\\%s\\Downloads\\%s",
+		total, download, LAN_DownloadPolicy( info ) ) );
+}
+
+static void LAN_StatusDetails( char *status, int size ) {
+	char info[MAX_INFO_STRING], rows[MAX_INFO_STRING], dir[MAX_INFO_STRING], version[MAX_INFO_STRING];
+	const char *local;
+	const char *end = strstr( status, "\\\\" );
+	int len;
+
+	// Never interpret a player name as a setting or truncate a player list.
+	if ( !end || end - status >= sizeof( info ) || status[0] != '\\' )
+		return;
+	Q_strncpyz( info, status, end - status + 1 );
+	Q_strncpyz( dir, Info_ValueForKey( info, "fs_game" ), sizeof( dir ) );
+	if ( !*dir )
+		Q_strncpyz( dir, Info_ValueForKey( info, "game" ), sizeof( dir ) );
+	local = LAN_ModData( dir, qtrue );
+	if ( !*dir ) {
+		// A display name is not proof of a missing directory.
+		Q_strncpyz( dir, Info_ValueForKey( info, "gamename" ), sizeof( dir ) );
+		// UrT 4.3 can fill the settings line before fs_game fits.
+		// Match the stock data folder, never infer a package match.
+		if ( !Q_stricmp( dir, "q3urt43" ) ) {
+			local = LAN_ModData( "q3ut4", qfalse );
+			Q_strncpyz( dir, "q3urt43 (stock folder q3ut4)", sizeof( dir ) );
+		} else if ( *dir && !strchr( dir, ' ' ) ) {
+			local = LAN_ModData( dir, qfalse );
+		}
+	}
+	Q_strncpyz( version, Info_ValueForKey( info, "modversion" ), sizeof( version ) );
+	if ( !*version )
+		Q_strncpyz( version, Info_ValueForKey( info, "gameversion" ), sizeof( version ) );
+	if ( !*version )
+		Q_strncpyz( version, Info_ValueForKey( info, "g_version" ), sizeof( version ) );
+	if ( !*version )
+		Q_strncpyz( version, Info_ValueForKey( info, "g_modversion" ), sizeof( version ) );
+	if ( !*version && !Q_stricmp( dir, "defrag" ) ) {
+		const char *df = Info_ValueForKey( info, "defrag_vers" );
+		if ( strlen( df ) == 5 && strspn( df, "0123456789" ) == 5 )
+			Com_sprintf( version, sizeof( version ), "%c.%.2s.%.2s", df[0], df + 1, df + 3 );
+	}
+	// "version" identifies the engine. Keep gamename (often includes
+	// the release) intact in the original settings as well.
+	Q_CleanStr( dir );
+	Q_CleanStr( version );
+	Com_sprintf( rows, sizeof( rows ), "\\Required mod\\%.35s\\Local data\\%s\\Mod version\\%.35s",
+		*dir ? dir : "Unknown", local, *version ? version : "Unknown" );
+
+	if ( !*version ) {
+		char game[MAX_INFO_STRING];
+		Q_strncpyz( game, Info_ValueForKey( info, "gamename" ), sizeof( game ) );
+		Q_CleanStr( game );
+		if ( *game && Q_stricmp( game, dir ) )
+			Q_strcat( rows, sizeof( rows ), va( "\\Game name\\%.35s", game ) );
+	}
+	LAN_AimRules( info, rows, sizeof( rows ) );
+	LAN_DownloadRows( info, rows, sizeof( rows ) );
+	// Don't show compact transport fields as unreadable settings.
+	Info_RemoveKey( info, "nxPaks" );
+	Info_RemoveKey( info, "nxTotal" );
+	len = strlen( rows );
+	if ( len + strlen( info ) + strlen( end ) < size ) {
+		memmove( status + len + strlen( info ), end, strlen( end ) + 1 );
+		memcpy( status, rows, len );
+		memcpy( status + len, info, strlen( info ) );
+	}
+}
+#endif
+
 /*
 ====================
 LAN_GetServerStatus
 ====================
 */
 int LAN_GetServerStatus( char *serverAddress, char *serverStatus, int maxLen ) {
-	return CL_ServerStatus( serverAddress, serverStatus, maxLen );
+	int ready = CL_ServerStatus( serverAddress, serverStatus, maxLen );
+#ifdef __SWITCH__	// mod menus
+	if ( ready && serverStatus && maxLen > 0 && strlen( serverStatus ) + 1 < maxLen
+		&& ( maxLen > MAX_INFO_STRING || Q_stricmp( FS_GetCurrentGameDir(), "missionpack" ) ) )
+		LAN_StatusDetails( serverStatus, maxLen );
+#endif
+	return ready;
 }
 
 /*
@@ -646,6 +867,10 @@ CL_GetGlConfig
 */
 static void CL_GetGlconfig( glconfig_t *config ) {
 	*config = cls.glconfig;
+#ifdef __SWITCH__	// display brightness
+	// The GL1 backend can adjust the completed frame without a display ramp.
+	config->deviceSupportsGamma = qtrue;
+#endif
 }
 
 /*
@@ -1108,6 +1333,7 @@ intptr_t CL_UISystemCalls( intptr_t *args ) {
 	case UI_R_SETCOLOR:
 #ifdef __SWITCH__	// mod menus
 		CL_TextBox_Color( VMA(1) );
+		CL_NxMenu_Color( VMA(1) );
 #endif
 		re.SetColor( VMA(1) );
 		return 0;
@@ -1456,6 +1682,17 @@ void CL_InitUI( void ) {
 	}
 
 #ifdef __SWITCH__	// mod menus
+	// The browser's favourites belong to the player. Register them
+	// before any UI, even mods that never register the Quake III slots.
+	{
+		int i;
+
+		for ( i = 1; i <= 16; i++ ) {
+			Cvar_Get( va( "server%d", i ), "", CVAR_ARCHIVE | CVAR_NORESTART );
+		}
+	}
+
+	LAN_IndexMods();
 	CL_NxMenu_InitUI();	// before UI_INIT registers its fonts
 
 	// DeFRaG's server browser starts out sorted by a choice it doesn't have (Quake 3's

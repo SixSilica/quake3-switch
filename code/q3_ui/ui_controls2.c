@@ -76,6 +76,7 @@ typedef struct
 #define ID_WEAPONS		102
 #define ID_MISC			103
 #define ID_DEFAULTS		104
+#define ID_RESETALL		1000
 #define ID_BACK			105
 #define ID_SAVEANDEXIT	106
 #define ID_EXIT			107
@@ -135,6 +136,7 @@ typedef struct
 #define ID_COMMANDWHEEL	44
 #define ID_VOIP_TALK	45
 #define ID_VOIP_TOGGLE	46
+#define ID_VOIP_MUTE	47
 
 // all others
 #define ID_FREELOOK		131
@@ -154,7 +156,7 @@ typedef struct
 #define ID_AUTOSWITCH	141
 #define ID_MOUSESPEED	142
 #define ID_JOYTHRESHOLD	143
-#define ID_SMOOTHMOUSE	47
+#define ID_SMOOTHMOUSE	147
 #define ID_GYROENABLE	48
 #define ID_STICKYAW		50
 #define ID_STICKPITCH	51
@@ -333,6 +335,7 @@ typedef struct
 	menuaction_s		commandwheel;
 	menuaction_s		voip_talk;
 	menuaction_s		voip_toggle;
+	menuaction_s		voip_mute;
 	menuaction_s		lastweapon;
 	menuaction_s		holdgyro;
 	menuslider_s		rumblefire;
@@ -340,6 +343,8 @@ typedef struct
 	menuslider_s		rumblehit;
 	menulist_s			preset;
 	menuaction_s		savepreset;
+	menuaction_s		resetall;
+	menuaction_s		resetpad;
 	menuradiobutton_s	gyrowheel;
 	menuaction_s		padshift;
 	menuradiobutton_s	shiftdpad;
@@ -414,6 +419,7 @@ static bind_t g_bindings[] =
 	{"+commandwheel",	"command wheel",	ID_COMMANDWHEEL,	ANIM_CHAT,	-1,				-1,		-1, -1},
 	{"+voiprecord",		"voice chat (hold)",	ID_VOIP_TALK,	ANIM_CHAT,	-1,				-1,		-1, -1},
 	{"togglevoiprecord", "voice chat (toggle)", ID_VOIP_TOGGLE, ANIM_CHAT,	-1,				-1,		-1, -1},
+	{"+voipmute", "push to mute", ID_VOIP_MUTE, ANIM_CHAT,	-1,				-1,		-1, -1},
 	{(char*)NULL,		(char*)NULL,		0,				0,				-1,				-1,		-1,	-1},
 };
 
@@ -612,7 +618,10 @@ static menucommon_s *g_misc_controls[] = {
 	(menucommon_s *)&s_controls.commandwheel,
 	(menucommon_s *)&s_controls.voip_talk,
 	(menucommon_s *)&s_controls.voip_toggle,
+	(menucommon_s *)&s_controls.voip_mute,
 	(menucommon_s *)&s_controls.togglemenu,
+	(menucommon_s *)&s_controls.resetall,
+	(menucommon_s *)&s_controls.resetpad,
 	NULL,
 };
 
@@ -860,8 +869,12 @@ static void Controls_Update( void ) {
 	}
 
 	// position controls
+	if ( s_controls.section == C_MISC )
+		j++;	// a blank line before the reset buttons
 	y = ( SCREEN_HEIGHT - j * SMALLCHAR_HEIGHT ) / 2;
 	for( j = 0;	(control = controls[j]) ; j++, y += SMALLCHAR_HEIGHT ) {
+		if ( control == &s_controls.resetall.generic )
+			y += SMALLCHAR_HEIGHT;
 		control->x      = 320;
 		control->y      = y;
 		control->left   = 320 - 19*SMALLCHAR_WIDTH;
@@ -974,7 +987,7 @@ static void Controls_DrawKeyBinding( void *self )
 		{
 			UI_DrawChar( x, y, 13, UI_CENTER|UI_BLINK|UI_SMALLFONT, text_color_highlight);
 			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.78, "Press ENTER or CLICK to change", UI_SMALLFONT|UI_CENTER, colorWhite );
-			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.82, "Press X to unbind", UI_SMALLFONT|UI_CENTER, colorWhite );
+			UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.82, "Press X for bind options", UI_SMALLFONT|UI_CENTER, colorWhite );
 		}
 	}
 	else
@@ -1264,7 +1277,7 @@ static void Controls_GetPreset( qboolean defaults )
 	s_controls.preset.curvalue = preset;
 }
 
-static void Controls_DrawSavePreset( void *self )
+static void Controls_DrawAction( void *self )
 {
 	menuaction_s	*a;
 	float			*color;
@@ -1281,11 +1294,16 @@ static void Controls_DrawSavePreset( void *self )
 	else if ( Menu_ItemAtCursor( a->generic.parent ) == a )
 	{
 		UI_FillRect( a->generic.left, a->generic.top, a->generic.right-a->generic.left+1, a->generic.bottom-a->generic.top+1, listbar_color );
-		UI_DrawChar( a->generic.x, a->generic.y, 13, UI_CENTER|UI_BLINK|UI_SMALLFONT, text_color_highlight );
+		if ( a->generic.id == ID_SAVEPRESET )
+			UI_DrawChar( a->generic.x, a->generic.y, 13, UI_CENTER|UI_BLINK|UI_SMALLFONT, text_color_highlight );
 		color = text_color_highlight;
 	}
 
-	UI_DrawString( a->generic.x - SMALLCHAR_WIDTH, a->generic.y, "save preset", style, color );
+	if ( a->generic.id == ID_DEFAULTS || a->generic.id == ID_RESETALL ) {
+		UI_DrawString( a->generic.x, a->generic.y, a->generic.id == ID_RESETALL ? "Reset all binds" : "Reset controller binds", UI_CENTER|UI_SMALLFONT, color );
+	} else {
+		UI_DrawString( a->generic.x - SMALLCHAR_WIDTH, a->generic.y, "save preset", style, color );
+	}
 }
 
 static void Controls_GetJoycon( qboolean defaults )
@@ -1433,7 +1451,7 @@ static void Controls_SetJoycon( void )
 Controls_GetConfig
 =================
 */
-static void Controls_GetConfig( void )
+static void Controls_GetBindings( void )
 {
 	int		i;
 	int		twokeys[2];
@@ -1454,6 +1472,11 @@ static void Controls_GetConfig( void )
 		bindptr->bind2 = twokeys[1];
 	}
 
+}
+
+static void Controls_GetConfig( void )
+{
+	Controls_GetBindings();
 	s_controls.invertmouse.curvalue  = Controls_GetCvarValue( "m_pitch" ) < 0;
 	s_controls.smoothmouse.curvalue  = UI_ClampCvar( 0, 1, Controls_GetCvarValue( "m_filter" ) );
 	s_controls.alwaysrun.curvalue    = UI_ClampCvar( 0, 1, Controls_GetCvarValue( "cl_run" ) );
@@ -1468,7 +1491,7 @@ static void Controls_GetConfig( void )
 Controls_SetConfig
 =================
 */
-static void Controls_SetConfig( void )
+static void Controls_SetBindings( void )
 {
 	int		i;
 	bind_t*	bindptr;
@@ -1491,6 +1514,11 @@ static void Controls_SetConfig( void )
 		}
 	}
 
+}
+
+static void Controls_SetConfig( void )
+{
+	Controls_SetBindings();
 	if ( s_controls.invertmouse.curvalue )
 		trap_Cvar_SetValue( "m_pitch", -fabs( trap_Cvar_VariableValue( "m_pitch" ) ) );
 	else
@@ -1509,47 +1537,15 @@ static void Controls_SetConfig( void )
 
 /*
 =================
-Controls_SetDefaults
-=================
-*/
-static void Controls_SetDefaults( void )
-{
-	int	i;
-	bind_t*	bindptr;
-
-	// set the bindings from the local store
-	bindptr = g_bindings;
-
-	// iterate each command, set its default binding
-	for (i=0; ;i++,bindptr++)
-	{
-		if (!bindptr->label)
-			break;
-
-		bindptr->bind1 = bindptr->defaultbind1;
-		bindptr->bind2 = bindptr->defaultbind2;
-	}
-
-	s_controls.invertmouse.curvalue  = Controls_GetCvarDefault( "m_pitch" ) < 0;
-	s_controls.smoothmouse.curvalue  = Controls_GetCvarDefault( "m_filter" );
-	s_controls.alwaysrun.curvalue    = Controls_GetCvarDefault( "cl_run" );
-	s_controls.autoswitch.curvalue   = Controls_GetCvarDefault( "cg_autoswitch" );
-	s_controls.sensitivity.curvalue  = Controls_GetCvarDefault( "sensitivity" );
-	s_controls.freelook.curvalue     = Controls_GetCvarDefault( "cl_freelook" );
-	Controls_GetJoycon( qtrue );
-}
-
-/*
-=================
 X on a key bind (Switch)
 
-Asks whether to take the highlighted action's keys away.
+Show bind options, including restoring an unbound action.
 =================
 */
 static int		unbindId;
 static char		unbindName[32];
 
-// the highlighted action if it has a key to take away, or -1
+// the highlighted bind action, or -1
 static int Controls_UnbindTarget( void )
 {
 	menucommon_s	*item;
@@ -1560,7 +1556,7 @@ static int Controls_UnbindTarget( void )
 	if ( !item || item->ownerdraw != Controls_DrawKeyBinding
 		|| ( item->flags & ( QMF_HIDDEN | QMF_INACTIVE | QMF_GRAYED ) ) )
 		return -1;
-	return g_bindings[item->id].bind1 == -1 ? -1 : item->id;
+	return item->id;
 }
 
 // the engine leaves X to the menu when this says so
@@ -1588,10 +1584,7 @@ static void Controls_Unbind_Action( qboolean result )
 	s_controls.changesmade = qtrue;
 }
 
-static void Controls_Unbind_Draw( void )
-{
-	UI_DrawProportionalString( 320, 234, unbindName, UI_CENTER|UI_SMALLFONT, color_yellow );
-}
+#include "ui_bindoptions.h"
 
 /*
 =================
@@ -1616,7 +1609,7 @@ static sfxHandle_t Controls_MenuKey( int key )
 			Menu_SetCursorToItem( &s_controls.menu, g_controls[s_controls.section][0] );
 			return menu_move_sound;
 		}
-		if ( key == K_LEFTARROW && item && item->ownerdraw == Controls_DrawKeyBinding ) {
+		if ( key == K_LEFTARROW && item && ( item->ownerdraw == Controls_DrawKeyBinding || item == &s_controls.resetall.generic || item == &s_controls.resetpad.generic ) ) {
 			Menu_SetCursorToItem( &s_controls.menu, g_tabs[s_controls.section] );
 			return menu_move_sound;
 		}
@@ -1635,7 +1628,7 @@ static sfxHandle_t Controls_MenuKey( int key )
 				unbindId = id;
 				Q_strncpyz( unbindName, g_bindings[id].label, sizeof( unbindName ) );
 				Q_strupr( unbindName );
-				UI_ConfirmMenu( "UNBIND KEY?", Controls_Unbind_Draw, Controls_Unbind_Action );
+				Controls_BindOptions();
 				return menu_in_sound;
 		
 			case K_MOUSE2:
@@ -1750,8 +1743,12 @@ static void Controls_ResetDefaults_Action( qboolean result ) {
 		return;
 	}
 
-	s_controls.changesmade = qtrue;
-	Controls_SetDefaults();
+	// Keep pending keyboard edits and leave the settings sliders alone.
+	if ( s_controls.changesmade ) {
+		Controls_SetBindings();
+	}
+	trap_Cmd_ExecuteText( EXEC_NOW, resetAll ? "nx_padbinds all\n" : "nx_padbinds reset\n" );
+	Controls_GetBindings();
 	Controls_Update();
 }
 
@@ -1761,8 +1758,8 @@ Controls_ResetDefaults_Draw
 =================
 */
 static void Controls_ResetDefaults_Draw( void ) {
-	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 0, "WARNING: This will reset all", UI_CENTER|UI_SMALLFONT, color_yellow );
-	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 1, "controls to their default values.", UI_CENTER|UI_SMALLFONT, color_yellow );
+	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 0, resetAll ? "Keyboard, mouse and controller" : "Controller only", UI_CENTER|UI_SMALLFONT, color_yellow );
+	UI_DrawProportionalString( SCREEN_WIDTH/2, 356 + PROP_HEIGHT * 1, "Other settings will be kept.", UI_CENTER|UI_SMALLFONT, color_yellow );
 }
 
 /*
@@ -1900,10 +1897,12 @@ static void Controls_MenuEvent( void* ptr, int event )
 			}
 			break;
 
+		case ID_RESETALL:
 		case ID_DEFAULTS:
 			if (event == QM_ACTIVATED)
 			{
-				UI_ConfirmMenu( "SET TO DEFAULTS?", Controls_ResetDefaults_Draw, Controls_ResetDefaults_Action );
+				resetAll = ((menucommon_s *)ptr)->id == ID_RESETALL;
+				UI_ConfirmMenu( resetAll ? "RESET ALL BINDS?" : "RESET CONTROLLER BINDS?", Controls_ResetDefaults_Draw, Controls_ResetDefaults_Action );
 			}
 			break;
 
@@ -2064,18 +2063,18 @@ static void Controls_AssistStatusBar( void *self )
 
 	switch ( ((menucommon_s*)self)->id )
 	{
-		case ID_AIMSTYLE:		text = "classic pulls your aim, cod slows and follows"; break;
-		case ID_AIMRANGE:		text = "how far away an enemy can be (server default max 1550)"; break;
-		case ID_AIMSLOW:		text = "slows the sticks on an enemy (server default max 50%)"; break;
-		case ID_AIMFOLLOW:		text = "follows enemies as you move a stick (server default max 60%)"; break;
-		case ID_AIMBUBBLE:		text = "how near an enemy it starts (server default max 100%)"; break;
-		case ID_AIMSTRENGTH:	text = "how hard your aim is pulled (server default max 50%)"; break;
-		case ID_AIMANGLE:		text = "how far the pull reaches (server default max 15)"; break;
-		case ID_AIMINFO:		text = "shows what assist is doing during a match"; break;
-		default:				text = "when aim assist is on"; break;
+		case ID_AIMSTYLE:		text = "Classic pulls your aim, CoD slows and follows"; break;
+		case ID_AIMRANGE:		text = "How far away an enemy can be (server default max 1550)"; break;
+		case ID_AIMSLOW:		text = "Slows the sticks on an enemy (server default max 50%)"; break;
+		case ID_AIMFOLLOW:		text = "Follows enemies as you move a stick (server default max 60%)"; break;
+		case ID_AIMBUBBLE:		text = "How near an enemy it starts (server default max 100%)"; break;
+		case ID_AIMSTRENGTH:	text = "How hard your aim is pulled (server default max 50%)"; break;
+		case ID_AIMANGLE:		text = "How far the pull reaches (server default max 15)"; break;
+		case ID_AIMINFO:		text = "Shows what assist is doing during a match"; break;
+		default:				text = "When aim assist is on"; break;
 	}
 	if ( s_controls.gyroenable.curvalue ) {
-		text = "aim assist is off while gyro aiming is on";
+		text = "Aim assist is off while gyro aiming is on";
 	}
 	UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.76, text, UI_SMALLFONT|UI_CENTER, colorWhite );
 	Controls_StatusBar( self );
@@ -2087,18 +2086,18 @@ static void Controls_MotionStatusBar( void *self )
 
 	switch ( ((menucommon_s*)self)->id )
 	{
-		case ID_TURNDOTS:		text = "wii-style turning: dots show how close you are to turning"; break;
-		case ID_SETTLE:		text = "wii-style turning: centers on you while held still"; break;
-		case ID_GAPFILL:	text = "puts back turning lost between samples"; break;
+		case ID_TURNDOTS:		text = "Wii-style turning: dots show how close you are to turning"; break;
+		case ID_SETTLE:		text = "Wii-style turning: centers on you while held still"; break;
+		case ID_GAPFILL:	text = "Puts back turning lost between samples"; break;
 		case ID_ZOOMPCT:	text = "100% is the normal zoom, higher zooms in further"; break;
-		case ID_PRESET:		text = "changing a turn slider makes it custom"; break;
-		case ID_SHIFTDPAD:	text = "while SHIFT is held, the d-pad has its own binds"; break;
-		case ID_SHIFTFACE:	text = "while SHIFT is held, A/B/X/Y have their own binds"; break;
-		case ID_SHIFTSHOULDER:	text = "while SHIFT is held, L/R/ZL/ZR can have a second bind"; break;
-		case ID_SHIFTSIDE:	text = "while SHIFT is held, side SL/SR can have a second bind"; break;
-		case ID_SHIFTSTICK:	text = "while SHIFT is held, stick clicks can have a second bind"; break;
-		case ID_SAVEPRESET:	text = "keeps these turn sliders as the saved preset"; break;
-		default:			text = "shows what the connection is losing during a match"; break;
+		case ID_PRESET:		text = "Changing a turn slider makes it custom"; break;
+		case ID_SHIFTDPAD:	text = "While SHIFT is held, the D-pad has its own binds"; break;
+		case ID_SHIFTFACE:	text = "While SHIFT is held, A/B/X/Y have their own binds"; break;
+		case ID_SHIFTSHOULDER:	text = "While SHIFT is held, L/R/ZL/ZR can have a second bind"; break;
+		case ID_SHIFTSIDE:	text = "While SHIFT is held, side SL/SR can have a second bind"; break;
+		case ID_SHIFTSTICK:	text = "While SHIFT is held, stick clicks can have a second bind"; break;
+		case ID_SAVEPRESET:	text = "Keeps these turn sliders as the saved preset"; break;
+		default:			text = "Shows what the connection is losing during a match"; break;
 	}
 	UI_DrawString(SCREEN_WIDTH * 0.50, SCREEN_HEIGHT * 0.76, text, UI_SMALLFONT|UI_CENTER, colorWhite );
 	Controls_StatusBar( self );
@@ -2607,10 +2606,18 @@ static void Controls_MenuInit( void )
 	s_controls.preset.generic.callback  = Controls_MenuEvent;
 	s_controls.preset.itemnames         = controls_preset_names;
 	s_controls.preset.generic.statusbar = Controls_MotionStatusBar;
+	s_controls.resetpad.generic.type = MTYPE_ACTION;
+	s_controls.resetpad.generic.flags = QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS|QMF_GRAYED|QMF_HIDDEN;
+	s_controls.resetpad.generic.callback = Controls_MenuEvent;
+	s_controls.resetpad.generic.ownerdraw = Controls_DrawAction;
+	s_controls.resetpad.generic.id = ID_DEFAULTS;
+	s_controls.resetall = s_controls.resetpad;
+	s_controls.resetall.generic.id = ID_RESETALL;
+
 	s_controls.savepreset.generic.type      = MTYPE_ACTION;
 	s_controls.savepreset.generic.flags     = QMF_LEFT_JUSTIFY|QMF_PULSEIFFOCUS|QMF_GRAYED|QMF_HIDDEN;
 	s_controls.savepreset.generic.callback  = Controls_MenuEvent;
-	s_controls.savepreset.generic.ownerdraw = Controls_DrawSavePreset;
+	s_controls.savepreset.generic.ownerdraw = Controls_DrawAction;
 	s_controls.savepreset.generic.statusbar = Controls_MotionStatusBar;
 	s_controls.savepreset.generic.id        = ID_SAVEPRESET;
 	Controls_InitRadio( &s_controls.pointer, "joy-con pointer", ID_POINTER );
@@ -2658,6 +2665,7 @@ static void Controls_MenuInit( void )
 	Controls_InitAction( &s_controls.commandwheel, ID_COMMANDWHEEL );
 	Controls_InitAction( &s_controls.voip_talk, ID_VOIP_TALK );
 	Controls_InitAction( &s_controls.voip_toggle, ID_VOIP_TOGGLE );
+	Controls_InitAction( &s_controls.voip_mute, ID_VOIP_MUTE );
 	Controls_InitAction( &s_controls.lastweapon, ID_LASTWEAPON );
 	Controls_InitAction( &s_controls.holdgyro, ID_HOLDGYRO );
 	Controls_InitAction( &s_controls.padshift, ID_PADSHIFT );
@@ -2720,6 +2728,8 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.turndots );
 	Menu_AddItem( &s_controls.menu, &s_controls.preset );
 	Menu_AddItem( &s_controls.menu, &s_controls.savepreset );
+	Menu_AddItem( &s_controls.menu, &s_controls.resetall );
+	Menu_AddItem( &s_controls.menu, &s_controls.resetpad );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsensyaw );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnsenspitch );
 	Menu_AddItem( &s_controls.menu, &s_controls.turnspeedyaw );
@@ -2791,6 +2801,7 @@ static void Controls_MenuInit( void )
 	Menu_AddItem( &s_controls.menu, &s_controls.commandwheel );
 	Menu_AddItem( &s_controls.menu, &s_controls.voip_talk );
 	Menu_AddItem( &s_controls.menu, &s_controls.voip_toggle );
+	Menu_AddItem( &s_controls.menu, &s_controls.voip_mute );
 	Menu_AddItem( &s_controls.menu, &s_controls.togglemenu );
 
 	Menu_AddItem( &s_controls.menu, &s_controls.back );

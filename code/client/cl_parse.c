@@ -670,6 +670,11 @@ void CL_ParseGamestate( msg_t *msg ) {
 #endif
 	Con_Close();
 
+#if defined( USE_VOIP ) && defined( __SWITCH__ )
+	if ( CL_Local_Current() <= 1 ) {
+		CL_Voip_Reset();
+	}
+#endif
 	clc.connectPacketCount = 0;
 
 	// wipe local client state
@@ -1076,6 +1081,14 @@ void CL_ParseCommandString( msg_t *msg ) {
 		return;
 	}
 	clc.serverCommandSequence = seq;
+
+#if defined( USE_VOIP ) && defined( __SWITCH__ )
+	// Don't wait for the next snapshot or for a mod to fetch this command.
+	if ( CL_Local_Current() <= 1 && ( ( !strncmp( s, "map_restart", 11 ) && s[11] <= ' ' )
+		|| ( !strncmp( s, "disconnect", 10 ) && s[10] <= ' ' ) ) ) {
+		CL_Voip_Reset();
+	}
+#endif
 
 	index = seq & (MAX_RELIABLE_COMMANDS-1);
 	Q_strncpyz( clc.serverCommands[ index ], s, sizeof( clc.serverCommands[ index ] ) );

@@ -386,7 +386,7 @@ Use these with `bind`, for example `bind RJC_FLICK_UP "+zoom"`. Note that A/B an
 | Flick left | `LJC_FLICK_LEFT` | `RJC_FLICK_LEFT` |
 | Flick right | `LJC_FLICK_RIGHT` | `RJC_FLICK_RIGHT` |
 
-## For developers: controller icons
+## For developers
 
 Other Quake 3 ports are welcome to use the same tags. Add one after the number in the `color1` userinfo value:
 
@@ -402,6 +402,8 @@ Servers pass it on to every player as `c1`, and games that don't know the tag on
 In Urban Terror, add the tag to `funred`, `funblue` and `funfree` instead, if they have fewer than three items: `ninja,4n`. It arrives as `f0`, `f1` or `f2`. Tags can be faked, so only use them for display.
 
 In CPMA, keep the first five characters of `color` and append the tagged number, such as `4gp`.
+
+Servers with `sv_controllerOnly` will kick anyone without `gp` or `n` in their tag
 
 ## Building
 

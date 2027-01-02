@@ -1671,9 +1671,22 @@ void ArenaServers_ToggleFavourite( const char *adrstr ) {
 	if( i >= 0 ) {
 		message = "Removed from favorites";
 		if( g_servertype == UIAS_FAVORITES ) {
-			// it is the highlighted one
+			menulist_s *list = &g_arenaservers.list;
+			int row = list->curvalue, top = list->top;
+
 			ArenaServers_Remove();
 			ArenaServers_UpdateMenu();
+			// Stay at the deleted row or the new end of the list.
+			if( list->numitems ) {
+				list->curvalue = row < list->numitems ? row : list->numitems - 1;
+				if( top + list->height > list->numitems ) {
+					top = list->numitems - list->height;
+				}
+				list->top = top > 0 ? top : 0;
+				ArenaServers_UpdatePicture();
+			} else {
+				Menu_SetCursorToItem( &g_arenaservers.menu, &g_arenaservers.master );
+			}
 		}
 		else {
 			for( ; i < g_arenaservers.numfavoriteaddresses - 1; i++ ) {

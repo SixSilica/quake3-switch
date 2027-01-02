@@ -21,6 +21,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "tr_local.h"
 #include <setjmp.h>
+#include <SDL_timer.h>
 
 /*
 =====================
@@ -99,7 +100,8 @@ static struct {
 	renderJob_t	job;
 	const void	*cmds;
 	qboolean	failed;			// it couldn't get OpenGL
-	int			waited;			// ms spent waiting for it this frame
+	int			(*jobClock)( void );
+	int			jobMsec;
 
 	// an error is raised, and text printed, by the main thread
 	jmp_buf		bail;
@@ -108,6 +110,17 @@ static struct {
 	char		errorText[MAXPRINTMSG];
 	char		printText[MAXPRINTMSG];
 } smp;
+
+// Only the main thread touches these. A job gets its own clock before
+// dispatch, so disabling the overlay never races an outstanding draw.
+static frameTiming_t timing;
+static int (*frameClock)( void );
+
+void RE_FrameTiming( frameTiming_t *out, int (*clockMsec)( void ) ) {
+	*out = timing;
+	Com_Memset( &timing, 0, sizeof( timing ) );
+	frameClock = clockMsec;
+}
 
 static refimport_t	real;		// ri without the two below
 
@@ -168,7 +181,12 @@ static void R_RenderThread( void ) {
 			if ( !smp.hasGL ) {
 				smp.failed = qtrue;
 			} else if ( !setjmp( smp.bail ) ) {
+				unsigned start = smp.jobClock ? smp.jobClock() : 0;
+
 				RB_ExecuteRenderCommands( smp.cmds );
+				if ( smp.jobClock ) {
+					smp.jobMsec = (unsigned)smp.jobClock() - start;
+				}
 			}
 		} else if ( smp.hasGL ) {
 			GLimp_TakeContext( qfalse );
@@ -188,18 +206,73 @@ static void R_GiveJob( renderJob_t job ) {
 	GLimp_GiveJob();
 }
 
+// Main thread only. Worker lifetime is independent of the test: it can
+// already be idle after a load, an earlier slow frame or a split view.
+static struct {
+	int mode, completed;
+	unsigned start, last, activeMsec;
+	qboolean waiting, running, done, pending;
+} warmup;
+
+static void R_WarmupStatus( const char *state ) {
+	char text[96], status[112];
+
+	if ( warmup.completed ) {
+		Com_sprintf( text, sizeof( text ), "%s (%i completed draw%s)", state, warmup.completed,
+			warmup.completed == 1 ? "" : "s" );
+	} else {
+		Q_strncpyz( text, state, sizeof( text ) );
+	}
+	Com_sprintf( status, sizeof( status ), "mode %i: %s", warmup.mode, text );
+	ri.Cvar_Set( "r_smpWarmupStatus", status );
+	ri.Printf( PRINT_ALL, "SMP warmup %i: %s\n", warmup.mode, text );
+}
+
 // until it has drawn what it was given
 void R_WaitRenderThread( void ) {
-	int		start;
+	unsigned start;
 
 	if ( !smp.busy ) {
 		return;
 	}
-	start = ri.Milliseconds();
+	start = frameClock ? frameClock() : 0;
 	GLimp_WaitForDone();
 	smp.busy = qfalse;
-	smp.waited += ri.Milliseconds() - start;
+	if ( frameClock ) {
+		timing.waitMsec += (unsigned)frameClock() - start;
+		// Also collect early waits (portals, readbacks, mode switches).
+		if ( smp.job == JOB_DRAW && smp.jobClock && !smp.failed && !smp.error ) {
+			timing.completed = qtrue;
+			timing.workerMsec = smp.jobMsec;
+		}
+	}
 
+	if ( warmup.pending ) {
+		warmup.pending = qfalse;
+		if ( smp.failed || smp.error ) {
+			warmup.done = qtrue;
+			warmup.running = qfalse;
+			R_WarmupStatus( "draw failed" );
+		} else {
+			warmup.completed++;
+			if ( warmup.mode == 1 ) {
+				warmup.done = qtrue;
+				warmup.running = qfalse;
+				R_WarmupStatus( "finished" );
+			}
+		}
+	}
+
+	// The next frame may be single-threaded. Recover here, including
+	// when a texture upload waits before the next EndFrame.
+	if ( smp.failed ) {
+		smp.failed = qfalse;
+		smp.broken = qtrue;
+		if ( !GLimp_TakeContext( qtrue ) ) {
+			ri.Error( ERR_FATAL, "Couldn't recover the main OpenGL context" );
+		}
+		ri.Printf( PRINT_ALL, "The thread for drawing couldn't use OpenGL: going on without\n" );
+	}
 	if ( smp.printText[0] ) {
 		ri.Printf( PRINT_ALL, "%s", smp.printText );
 		smp.printText[0] = '\0';
@@ -230,6 +303,10 @@ void R_StopRenderThread( void ) {
 		smp.running = qfalse;
 	}
 	smp.broken = qfalse;
+	if ( warmup.mode ) {
+		Com_Memset( &warmup, 0, sizeof( warmup ) );
+		ri.Cvar_Set( "r_smpWarmupStatus", "idle" );
+	}
 }
 
 /*
@@ -279,18 +356,110 @@ static qboolean R_FramesTooSlow( void ) {
 	return pace.threaded;
 }
 
+static void R_FinishWarmup( const char *state ) {
+	// Account for the last job before publishing the final count.
+	R_WaitRenderThread();
+	if ( !warmup.done ) {
+		warmup.running = qfalse;
+		warmup.done = qtrue;
+		R_WarmupStatus( state );
+	}
+}
+
+// Mode 2 reproduces the ten-second automatic interval seen after pause.
+// Wait for two seconds of eligible world frames, then request the worker
+// independently of the slow-frame estimator. Never extend its timeout.
+static qboolean R_WarmupFrame( qboolean eligible ) {
+	const int mode = r_smpWarmup->integer == 2 ? 2 : !!r_smpWarmup->integer;
+	unsigned now;
+
+	if ( mode != warmup.mode ) {
+		R_WaitRenderThread();
+		Com_Memset( &warmup, 0, sizeof( warmup ) );
+		warmup.mode = mode;
+		R_WarmupStatus( mode ? "waiting for unpaced single view with r_smp 1" : "off" );
+	}
+	if ( !mode || warmup.done ) {
+		return qfalse;
+	}
+	if ( smp.broken ) {
+		warmup.running = qfalse;
+		warmup.done = qtrue;
+		R_WarmupStatus( "worker unavailable" );
+		return qfalse;
+	}
+	if ( !eligible || ri.CL_FramesPaced() ) {
+		warmup.waiting = qfalse;
+		if ( warmup.running ) {
+			R_FinishWarmup( "interrupted" );
+		}
+		return qfalse;
+	}
+	if ( mode != 2 ) {
+		if ( smp.running ) {
+			if ( !warmup.pending ) {
+				warmup.done = qtrue;
+				R_WarmupStatus( "worker already started" );
+			}
+			return qfalse;
+		}
+		warmup.running = qtrue;
+		return qtrue;
+	}
+
+	now = SDL_GetTicks();
+	if ( !warmup.running ) {
+		if ( !warmup.waiting || now - warmup.last > 500 ) {
+			warmup.waiting = qtrue;
+			warmup.start = now;
+		}
+		warmup.last = now;
+		if ( now - warmup.start < 2000 ) {
+			return qfalse;
+		}
+		warmup.running = qtrue;
+		warmup.start = now;
+		R_WarmupStatus( "running" );
+	} else {
+		// A load or system overlay can block the next EndFrame. Use the
+		// same gap threshold as the automatic renderer and bound retries.
+		if ( now - warmup.start >= 30000 ) {
+			R_FinishWarmup( "timed out" );
+			return qfalse;
+		}
+		if ( now - warmup.last <= 500 ) {
+			warmup.activeMsec += now - warmup.last;
+		}
+		warmup.last = now;
+	}
+	if ( warmup.activeMsec >= 10000 ) {
+		R_FinishWarmup( "finished" );
+		return qfalse;
+	}
+	return qtrue;
+}
+
 // whether the frame that is ready can be drawn by the thread
 static qboolean R_UseRenderThread( void ) {
-	if ( !r_smp->integer || smp.broken || r_skipBackEnd->integer || hidden ) {
+	qboolean use, test;
+	const qboolean available = r_smp->integer && !smp.broken && !r_skipBackEnd->integer
+		&& !hidden && tr.worldScenes > 0;
+	const qboolean automatic = tr.worldScenes == 1 && r_smp->integer == 1;
+
+	use = available && ( !automatic || R_FramesTooSlow() );
+	if ( !use && !r_smpWarmup->integer && !warmup.mode ) {
 		return qfalse;
 	}
-	// it is for frames with a lot in them, unless it's asked for
-	if ( tr.worldScenes < 1 || ( tr.worldScenes == 1 && r_smp->integer == 1 && !R_FramesTooSlow() ) ) {
-		return qfalse;
-	}
-	// these need the rest of the game while drawing
-	if ( tr.mainThreadFrame || r_showImages->integer || r_measureOverdraw->integer
+	// These need the rest of the game while drawing.
+	if ( !available || tr.mainThreadFrame || r_showImages->integer || r_measureOverdraw->integer
 		|| r_logFile->integer || r_anaglyphMode->integer || glConfig.stereoEnabled || GLimp_DisplayChanging() ) {
+		if ( r_smpWarmup->integer || warmup.mode ) {
+			R_WarmupFrame( qfalse );
+		}
+		return qfalse;
+	}
+	test = R_WarmupFrame( automatic );
+	if ( smp.broken || ( !use && !test ) ) {
 		return qfalse;
 	}
 	if ( !smp.running ) {
@@ -326,8 +495,12 @@ void R_IssueRenderCommands( qboolean runPerformanceCounters ) {
 
 	// actually start the commands going
 	if ( !r_skipBackEnd->integer && !hidden ) {
-		// let it start on the new batch
+		unsigned start = frameClock ? frameClock() : 0;
+
 		RB_ExecuteRenderCommands( cmdList->cmds );
+		if ( frameClock ) {
+			timing.inlineMsec += (unsigned)frameClock() - start;
+		}
 	}
 }
 
@@ -414,6 +587,29 @@ void	R_AddDrawSurfCmd( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	cmd->viewParms = tr.viewParms;
 }
 
+
+qboolean RE_CopySplitView( int x, int y, int w, int h, int dx, int dy ) {
+	splitViewCommand_t *cmd;
+
+	if ( !tr.registered || !qglBlitFramebuffer || r_norefresh->integer || glConfig.stereoEnabled
+		|| r_anaglyphMode->integer || !Q_stricmp( r_drawBuffer->string, "GL_FRONT" )
+		|| w <= 0 || h <= 0 || x < 0 || y < 0 || dx < 0 || dy < 0
+		|| x > glConfig.vidWidth - w || dx > glConfig.vidWidth - w
+		|| y > glConfig.vidHeight - h || dy > glConfig.vidHeight - h
+		|| ( abs( x - dx ) < w && abs( y - dy ) < h ) ) {
+		return qfalse;
+	}
+	cmd = R_GetCommandBuffer( sizeof( *cmd ) );
+	if ( !cmd ) return qfalse;
+	cmd->commandId = RC_SPLIT_VIEW;
+	cmd->x = x;
+	cmd->y = glConfig.vidHeight - y - h;
+	cmd->w = w;
+	cmd->h = h;
+	cmd->dx = dx;
+	cmd->dy = glConfig.vidHeight - dy - h;
+	return qtrue;
+}
 
 /*
 =============
@@ -718,18 +914,16 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	}
 	cmd->commandId = RC_SWAP_BUFFERS;
 	cmd->paced = ri.CL_FramesPaced();
+	cmd->trace = r_swapTrace->integer;
+#ifdef __SWITCH__	// display brightness
+	cmd->gain = tr.frameGain;
+#endif
 
 	if ( R_UseRenderThread() ) {
 		renderCommandList_t	*cmdList = &backEndData->commands;
 
 		// it may still be on the last frame
 		R_WaitRenderThread();
-		if ( smp.failed ) {
-			ri.Printf( PRINT_ALL, "The thread for drawing couldn't use OpenGL: going on without\n" );
-			smp.failed = qfalse;
-			smp.broken = qtrue;
-			GLimp_TakeContext( qtrue );
-		}
 		backEndTime = backEnd.pc.msec;
 		R_PerformanceCounters();
 
@@ -739,6 +933,9 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 			}
 			*(int *)(cmdList->cmds + cmdList->used) = RC_END_OF_LIST;
 			smp.cmds = cmdList->cmds;
+			warmup.pending = warmup.running;
+			smp.jobClock = frameClock;
+			timing.threaded = qtrue;
 			R_GiveJob( JOB_DRAW );
 		} else {
 			R_IssueRenderCommands( qfalse );
@@ -750,6 +947,7 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 		backEnd.pc.msec = 0;
 	}
 
+	timing.submitted = !hidden && !r_skipBackEnd->integer;
 	backEndData = backEndBuffers[ backEndData == backEndBuffers[0] ];
 	R_InitNextFrame();
 	tr.worldScenes = 0;

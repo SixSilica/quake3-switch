@@ -107,6 +107,7 @@ cvar_t	*r_depthbits;
 cvar_t	*r_colorbits;
 cvar_t	*r_primitives;
 cvar_t	*r_smp;
+cvar_t	*r_smpWarmup;
 cvar_t	*r_mergeLightmaps;
 cvar_t	*r_texturebits;
 cvar_t  *r_ext_multisample;
@@ -1104,9 +1105,13 @@ void R_Register( void )
 	r_primitives = ri.Cvar_Get( "r_primitives", "0", CVAR_ARCHIVE );
 #ifdef __SWITCH__
 	r_smp = ri.Cvar_Get( "r_smp", "1", CVAR_ARCHIVE );
+	r_smpWarmup = ri.Cvar_Get( "r_smpWarmup", "2", CVAR_ARCHIVE );
 #else
 	r_smp = ri.Cvar_Get( "r_smp", "0", CVAR_ARCHIVE );
+	r_smpWarmup = ri.Cvar_Get( "r_smpWarmup", "0", CVAR_TEMP );
 #endif
+
+	ri.Cvar_Get( "r_smpWarmupStatus", "idle", CVAR_ROM );
 
 	r_ambientScale = ri.Cvar_Get( "r_ambientScale", "0.6", CVAR_CHEAT );
 	r_directedScale = ri.Cvar_Get( "r_directedScale", "1", CVAR_CHEAT );
@@ -1388,6 +1393,8 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 
 	re.BeginFrame = RE_BeginFrame;
 	re.EndFrame = RE_EndFrame;
+	re.FrameTiming = RE_FrameTiming;
+	re.CopySplitView = RE_CopySplitView;
 
 	re.MarkFragments = R_MarkFragments;
 	re.LerpTag = R_LerpTag;

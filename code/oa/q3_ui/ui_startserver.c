@@ -292,7 +292,6 @@ static void StartServer_Update( void ) {
 		if ( i >=0 && i < MAX_MAPSPERPAGE ) 
 		{
 			s_startserver.mappics[i].generic.flags    |= QMF_HIGHLIGHT;
-			s_startserver.mapbuttons[i].generic.flags &= ~((unsigned int)QMF_PULSEIFFOCUS);
 		}
 
 		// set the map name
@@ -751,6 +750,10 @@ void UI_StartServerMenu( qboolean multiplayer ) {
 	StartServer_MenuInit();
 	s_startserver.multiplayer = multiplayer;
 	UI_PushMenu( &s_startserver.menu );
+	if( s_startserver.nummaps ) {
+		Menu_SetCursorToItem( &s_startserver.menu, &s_startserver.mapbuttons[0] );
+		uis.firstdraw = qfalse;
+	}
 }
 
 

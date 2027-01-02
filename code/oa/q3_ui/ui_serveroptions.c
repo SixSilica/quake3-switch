@@ -29,7 +29,7 @@ list, favourite and share IP.
 #define ID_SCROLL_DOWN	18
 
 #define ADDRESS_LENGTH	64
-#define MAX_LINES		64
+#define MAX_LINES		80	// room for local details above the original settings
 #define LINE_LENGTH		64
 #define STATUS_LENGTH	4096
 
@@ -92,6 +92,11 @@ static popup_t	s_popup;
 static details_t	s_details;
 static share_t		s_share;
 static qrscreen_t	s_qr;
+
+qboolean UI_ServerPopupActive( void ) {
+	return uis.activemenu == &s_popup.menu || uis.activemenu == &s_details.menu
+		|| uis.activemenu == &s_share.menu || uis.activemenu == &s_qr.menu;
+}
 
 
 static void InitText( menutext_s *t, const char *string, int id, int x, int y,

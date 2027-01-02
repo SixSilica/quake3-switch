@@ -60,6 +60,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define NX_SLIDER		2
 #define NX_BIND			3
 #define NX_SAVEPRESET	4
+#define NX_RESETPAD		5
+#define NX_RESETALL		6
 
 #define NXF_SPEED_NEG	1		// keeps the cvar's sign, negative if it has none
 #define NXF_SPEED_POS	2
@@ -92,12 +94,14 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_JOYCON, NX_SLIDER, "Hit Rumble %:",			"in_rumble_hit",		100,	0, 100, 10,	NXF_RUMBLE, "hit" },
 	{ PAGE_JOYCON, NX_TOGGLE, "Joy-Con Pointer:",		"in_pointer" },
 	{ PAGE_JOYCON, NX_BIND,	"Shift (Hold):",			"+padshift" },
-	{ PAGE_JOYCON, NX_TOGGLE, "Shift D-Pad:",			"in_padshift_dpad", 0, 0, 0, 0, 0, "while SHIFT is held, the d-pad has its own binds" },
-	{ PAGE_JOYCON, NX_TOGGLE, "Shift A/B/X/Y:",			"in_padshift_face", 0, 0, 0, 0, 0, "while SHIFT is held, A/B/X/Y have their own binds" },
-	{ PAGE_JOYCON, NX_TOGGLE, "Shift L/R/ZL/ZR:",		"in_padshift_shoulder", 0, 0, 0, 0, 0, "while SHIFT is held, L/R/ZL/ZR can have a second bind" },
-	{ PAGE_JOYCON, NX_TOGGLE, "Shift Side Buttons:",	"in_padshift_side", 0, 0, 0, 0, 0, "while SHIFT is held, side SL/SR can have a second bind" },
-	{ PAGE_JOYCON, NX_TOGGLE, "Shift Stick Clicks:",	"in_padshift_stick", 0, 0, 0, 0, 0, "while SHIFT is held, stick clicks can have a second bind" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift D-Pad:",			"in_padshift_dpad", 0, 0, 0, 0, 0, "While SHIFT is held, the D-pad has its own binds" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift A/B/X/Y:",			"in_padshift_face", 0, 0, 0, 0, 0, "While SHIFT is held, A/B/X/Y have their own binds" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift L/R/ZL/ZR:",		"in_padshift_shoulder", 0, 0, 0, 0, 0, "While SHIFT is held, L/R/ZL/ZR can have a second bind" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift Side Buttons:",	"in_padshift_side", 0, 0, 0, 0, 0, "While SHIFT is held, side SL/SR can have a second bind" },
+	{ PAGE_JOYCON, NX_TOGGLE, "Shift Stick Clicks:",	"in_padshift_stick", 0, 0, 0, 0, 0, "While SHIFT is held, stick clicks can have a second bind" },
 
+	{ PAGE_JOYCON, NX_RESETALL, "Reset all binds", NULL },
+	{ PAGE_JOYCON, NX_RESETPAD, "Reset controller binds", NULL },
 	{ PAGE_GYRO, NX_TOGGLE, "Gyro Aiming:",				"in_gyromouse" },
 	{ PAGE_GYRO, NX_BIND,	"Toggle Gyro Aim:",			"togglegyro" },
 	{ PAGE_GYRO, NX_BIND,	"Hold Gyro Aim:",			"+gyroaim" },
@@ -111,14 +115,14 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_GYRO, NX_SLIDER, "Left Twist Offset:",		"in_twist_offset_left",	1,		-45, 45, 1,	0, NULL },
 	{ PAGE_GYRO, NX_SLIDER, "Right Twist Sens %:",		"in_twist_sens_right",	100,	70, 200, 10, 0, NULL },
 	{ PAGE_GYRO, NX_SLIDER, "Right Twist Offset:",		"in_twist_offset_right", 1,		-45, 45, 1,	0, NULL },
-	{ PAGE_GYRO, NX_TOGGLE, "Fill Motion Gaps:",		"in_gyromouse_gapfill", 0, 0, 0, 0, 0, "puts back turning lost between samples" },
-	{ PAGE_GYRO, NX_TOGGLE, "Show Motion Info:",		"in_gyromouse_info", 0, 0, 0, 0, 0, "shows what the connection is losing during a match" },
+	{ PAGE_GYRO, NX_TOGGLE, "Fill Motion Gaps:",		"in_gyromouse_gapfill", 0, 0, 0, 0, 0, "Puts back turning lost between samples" },
+	{ PAGE_GYRO, NX_TOGGLE, "Show Motion Info:",		"in_gyromouse_info", 0, 0, 0, 0, 0, "Shows what the connection is losing during a match" },
 
 	{ PAGE_GYRO2, NX_TOGGLE, "Wii-Style Turning:",		"in_gyromouse_mode" },
 	{ PAGE_GYRO2, NX_TOGGLE, "Wii-Style Aiming:",		"in_gyromouse_freeaim" },
-	{ PAGE_GYRO2, NX_TOGGLE, "Turn Indicator:",			"in_gyromouse_turndots", 0, 0, 0, 0, 0, "wii-style turning: dots show how close you are to turning" },
-	{ PAGE_GYRO2, NX_CHOICE, "Preset:",					"in_gyromouse_preset", 0, 0, 0, 0, 0, "changing a turn slider makes it custom" },
-	{ PAGE_GYRO2, NX_SAVEPRESET, "Save Preset",			NULL, 0, 0, 0, 0, 0, "keeps these turn sliders as the saved preset" },
+	{ PAGE_GYRO2, NX_TOGGLE, "Turn Indicator:",			"in_gyromouse_turndots", 0, 0, 0, 0, 0, "Wii-style turning: dots show how close you are to turning" },
+	{ PAGE_GYRO2, NX_CHOICE, "Preset:",					"in_gyromouse_preset", 0, 0, 0, 0, 0, "Changing a turn slider makes it custom" },
+	{ PAGE_GYRO2, NX_SAVEPRESET, "Save Preset",			NULL, 0, 0, 0, 0, 0, "Keeps these turn sliders as the saved preset" },
 	{ PAGE_GYRO2, NX_SLIDER, "Turn Yaw Sens %:",		"in_gyromouse_turnsens_yaw",	100,	40, 300, 10, NXF_PRESET, NULL },
 	{ PAGE_GYRO2, NX_SLIDER, "Turn Pitch Sens %:",		"in_gyromouse_turnsens_pitch",	100,	40, 300, 10, NXF_PRESET, NULL },
 	{ PAGE_GYRO2, NX_SLIDER, "Turn Yaw Speed:",			"in_gyromouse_turnspeed_yaw",	1,		30, 600, 10, NXF_PRESET, NULL },
@@ -126,18 +130,18 @@ static const nxSetting_t nxSettings[] = {
 	{ PAGE_GYRO2, NX_SLIDER, "Yaw Dead Zone %:",		"in_gyromouse_inner_yaw",		1,		0, 90, 1,	NXF_PRESET, NULL },
 	{ PAGE_GYRO2, NX_SLIDER, "Pitch Dead Zone %:",		"in_gyromouse_inner_pitch",		1,		0, 90, 1,	NXF_PRESET, NULL },
 	{ PAGE_GYRO2, NX_SLIDER, "Zoom Turn Speed %:",		"in_gyromouse_zoomscale",		100,	0, 100, 1,	NXF_PRESET, NULL },
-	{ PAGE_GYRO2, NX_TOGGLE, "Settle Center:",			"in_gyromouse_settle", 0, 0, 0, 0, 0, "wii-style turning: centers on you while held still" },
+	{ PAGE_GYRO2, NX_TOGGLE, "Settle Center:",			"in_gyromouse_settle", 0, 0, 0, 0, 0, "Wii-style turning: centers on you while held still" },
 
-	{ PAGE_ASSIST, NX_CHOICE, "Aim Assist:",			"cl_aimAssist", 0, 0, 0, 0, 0, "when aim assist is on" },
+	{ PAGE_ASSIST, NX_CHOICE, "Aim Assist:",			"cl_aimAssist", 0, 0, 0, 0, 0, "When aim assist is on" },
 	{ PAGE_ASSIST, NX_BIND,	 "Toggle Aim Assist:",		"toggleaimassist" },
-	{ PAGE_ASSIST, NX_CHOICE, "Assist Style:",			"cl_aimAssistType", 0, 0, 0, 0, 0, "classic pulls your aim, cod slows and follows" },
-	{ PAGE_ASSIST, NX_SLIDER, "Assist Range:",			"cl_aimAssistRange",	1,		150, 4000, 50, 0, "how far away an enemy can be (server default max 1550)" },
-	{ PAGE_ASSIST, NX_SLIDER, "Slowdown %:",			"cl_aimAssistSlowdown",	100,	0, 90, 5,	NXF_COD, "slows the sticks on an enemy (server default max 50%)" },
-	{ PAGE_ASSIST, NX_SLIDER, "Rotation Follow %:",		"cl_aimAssistFollow",	100,	0, 100, 5,	NXF_COD, "follows enemies as you move a stick (server default max 60%)" },
-	{ PAGE_ASSIST, NX_SLIDER, "Bubble Size %:",			"cl_aimAssistBubble",	100,	50, 200, 10, NXF_COD, "how near an enemy it starts (server default max 100%)" },
-	{ PAGE_ASSIST, NX_SLIDER, "Pull Strength %:",		"cl_aimAssistStrength",	100,	0, 100, 5,	NXF_CLASSIC, "how hard your aim is pulled (server default max 50%)" },
-	{ PAGE_ASSIST, NX_SLIDER, "Pull Cone (Deg):",		"cl_aimAssistAngle",	1,		1, 45, 1,	NXF_CLASSIC, "how far the pull reaches (server default max 15)" },
-	{ PAGE_ASSIST, NX_TOGGLE, "Show Assist Info:",		"cl_aimAssistDebug", 0, 0, 0, 0, 0, "shows what assist is doing during a match" },
+	{ PAGE_ASSIST, NX_CHOICE, "Assist Style:",			"cl_aimAssistType", 0, 0, 0, 0, 0, "Classic pulls your aim, CoD slows and follows" },
+	{ PAGE_ASSIST, NX_SLIDER, "Assist Range:",			"cl_aimAssistRange",	1,		150, 4000, 50, 0, "How far away an enemy can be (server default max 1550)" },
+	{ PAGE_ASSIST, NX_SLIDER, "Slowdown %:",			"cl_aimAssistSlowdown",	100,	0, 90, 5,	NXF_COD, "Slows the sticks on an enemy (server default max 50%)" },
+	{ PAGE_ASSIST, NX_SLIDER, "Rotation Follow %:",		"cl_aimAssistFollow",	100,	0, 100, 5,	NXF_COD, "Follows enemies as you move a stick (server default max 60%)" },
+	{ PAGE_ASSIST, NX_SLIDER, "Bubble Size %:",			"cl_aimAssistBubble",	100,	50, 200, 10, NXF_COD, "How near an enemy it starts (server default max 100%)" },
+	{ PAGE_ASSIST, NX_SLIDER, "Pull Strength %:",		"cl_aimAssistStrength",	100,	0, 100, 5,	NXF_CLASSIC, "How hard your aim is pulled (server default max 50%)" },
+	{ PAGE_ASSIST, NX_SLIDER, "Pull Cone (Deg):",		"cl_aimAssistAngle",	1,		1, 45, 1,	NXF_CLASSIC, "How far the pull reaches (server default max 15)" },
+	{ PAGE_ASSIST, NX_TOGGLE, "Show Assist Info:",		"cl_aimAssistDebug", 0, 0, 0, 0, 0, "Shows what assist is doing during a match" },
 
 	{ PAGE_LOOK, NX_BIND,	"Turn 180:",				"turn180" },
 	{ PAGE_LOOK, NX_BIND,	"Center Gyro:",				"gyrorecenter" },
@@ -151,6 +155,7 @@ static const nxSetting_t nxSettings[] = {
 
 	{ PAGE_MISC, NX_BIND,	"Voice Chat (Hold):",		"+voiprecord" },
 	{ PAGE_MISC, NX_BIND,	"Voice Chat (Toggle):",		"togglevoiprecord" },
+	{ PAGE_MISC, NX_BIND,	"Push to Mute:",			"+voipmute" },
 
 	{ PAGE_DISPLAY, NX_SLIDER, "Chat Scale:",			"con_scale",			1,		1, 4, 0.25f,	0, NULL }
 };
@@ -182,7 +187,7 @@ static menuDef_t	*nxStack[6];			// the menus to go back to
 static int			nxDepth;
 static itemDef_t	*nxHeld;				// the slider under a finger or ZR
 static menuDef_t	*nxUnbind;				// asks before unbinding with X
-static itemDef_t	*nxUnbindName, *nxUnbindNo;
+static itemDef_t	*nxUnbindName, *nxBindBack;
 static char			nxUnbindCommand[64];
 static qboolean		nxWasTouching;
 static itemDef_t	*nxKeyboardItem;		// the text box the keyboard would be for
@@ -574,8 +579,12 @@ static itemDef_t *UI_NX_Setting( menuDef_t *menu, int i, float x, float y, float
 
 	s = &nxSettings[i];
 
-	if ( s->kind == NX_SAVEPRESET ) {
-		item = UI_NX_Button( menu, x + column + 8, y, 100, h - 1, s->label, "nxSavePreset" );
+	if ( s->kind == NX_SAVEPRESET || s->kind == NX_RESETPAD || s->kind == NX_RESETALL ) {
+		if ( s->kind != NX_SAVEPRESET )
+			item = UI_NX_Button( menu, x + ( w - 180 ) / 2, y, 180, h - 1, s->label,
+				s->kind == NX_RESETALL ? "nxAskResetAll" : "nxAskResetPad" );
+		else
+			item = UI_NX_Button( menu, x + column + 8, y, 100, h - 1, s->label, "nxSavePreset" );
 		if ( item ) {
 			item->textscale = scale * 0.85f;
 			item->window.name = String_Alloc( name );
@@ -1131,17 +1140,17 @@ static void UI_NX_AddWidescreen( menuDef_t *menu )
 	Menu_UpdatePosition( menu );
 }
 
-// Frame Pacing and Merge Lightmaps go under the Graphics settings, which close
+// Frame Pacing, Merge Lightmaps and CPU Warmup go under the Graphics settings, which close
 // up to make room for them. "Apply" there restarts the video, so it says that
 static void UI_NX_AddGraphics( menuDef_t *menu )
 {
 	static const char	*cvars[] = { "ui_glCustom", "r_gldriver", "r_allowExtensions", "ui_videomode",
 		"r_colorbits", "r_fullscreen", "r_vertexlight", "r_lodbias", "r_picmip", "r_texturebits",
-		"r_texturemode", "r_ext_compressed_textures", "cl_framePacing", "r_mergeLightmaps" };
+		"r_texturemode", "r_ext_compressed_textures", "cl_framePacing", "r_mergeLightmaps", "r_smpWarmup" };
 	static const char	*pacing[] = { "Off", "Split-Screen", "Always" };
 	itemDef_t			*rows[ARRAY_LEN( cvars )] = { NULL };
 	itemDef_t			*item, *apply = NULL;
-	multiDef_t			*choices;
+	multiDef_t			*choices, *warmup;
 	float				y, pitch;
 	int					i, n;
 
@@ -1163,13 +1172,15 @@ static void UI_NX_AddGraphics( menuDef_t *menu )
 			return;
 	}
 	choices = UI_Alloc( sizeof( multiDef_t ) );
-	if ( !choices )
+	warmup = UI_Alloc( sizeof( multiDef_t ) );
+	if ( !choices || !warmup )
 		return;
 
 	// the first has choices like Lighting, the second is a Yes/No like Fullscreen
 	rows[12] = UI_NX_Clone( menu, rows[6], NULL );
 	rows[13] = UI_NX_Clone( menu, rows[5], NULL );
-	if ( !rows[12] || !rows[13] )
+	rows[14] = UI_NX_Clone( menu, rows[6], NULL );
+	if ( !rows[12] || !rows[13] || !rows[14] )
 		return;
 	memset( choices, 0, sizeof( *choices ) );
 	for ( choices->count = 0; choices->count < ARRAY_LEN( pacing ); choices->count++ ) {
@@ -1179,13 +1190,20 @@ static void UI_NX_AddGraphics( menuDef_t *menu )
 	rows[12]->typeData = choices;
 	rows[12]->text = String_Alloc( "Frame Pacing:" );
 	rows[13]->text = String_Alloc( "Merge Lightmaps:" );
-	for ( n = 12; n < 14; n++ ) {
+	memset( warmup, 0, sizeof( *warmup ) );
+	warmup->count = 2;
+	warmup->cvarList[0] = String_Alloc( "Off" );
+	warmup->cvarList[1] = String_Alloc( "On" );
+	warmup->cvarValue[1] = 2;
+	rows[14]->typeData = warmup;
+	rows[14]->text = String_Alloc( "CPU Warmup:" );
+	for ( n = 12; n < ARRAY_LEN( cvars ); n++ ) {
 		rows[n]->cvar = String_Alloc( cvars[n] );
 		rows[n]->action = NULL;		// they aren't part of "Quality"
 	}
 
 	// the main menu's rows are further apart than the in-match menu's
-	pitch = rows[1]->window.rectClient.y - rows[0]->window.rectClient.y > 20 ? 22 : 17;
+	pitch = rows[1]->window.rectClient.y - rows[0]->window.rectClient.y > 20 ? 20 : 16;
 	y = rows[0]->window.rectClient.y - ( pitch > 17 ? 10 : 3 );
 	for ( n = 0; n < ARRAY_LEN( cvars ); n++, y += pitch ) {
 		rows[n]->window.rectClient.y = y;
@@ -1198,7 +1216,7 @@ static void UI_NX_AddGraphics( menuDef_t *menu )
 	if ( apply ) {
 		apply->text = String_Alloc( "Restart Video" );
 		apply->textRect.w = apply->textRect.h = 0;
-		if ( pitch == 17 ) {	// the in-match menu's button is too small for that
+		if ( pitch == 16 ) {	// the in-match menu's button is too small for that
 			apply->window.rectClient.x -= 10;
 			apply->window.rectClient.w += 20;
 			apply->textalignx += 10;
@@ -1222,16 +1240,29 @@ static void UI_NX_AddPages( menuDef_t *menu, const char *group, float x, float y
 	int			page, i;
 
 	for ( page = 0; page < NUM_PAGES; page++ ) {
+		float pitch = h;
+
+		if ( page == PAGE_JOYCON ) {
+			int lines = 1;	// the gap above the reset buttons
+
+			for ( i = 0; i < NUM_SETTINGS; i++ )
+				if ( nxSettings[i].page == page )
+					lines++;
+			if ( y + lines * h > helpY )
+				pitch = ( helpY - y ) / lines;
+		}
 		row = y;
 		for ( i = 0; i < NUM_SETTINGS; i++ ) {
 			if ( nxSettings[i].page != page )
 				continue;
-			item = UI_NX_Setting( menu, i, x, row, w, h, column, scale, va( "nxp%i", page ) );
+			if ( nxSettings[i].kind == NX_RESETALL )
+				row += pitch;
+			item = UI_NX_Setting( menu, i, x, row, w, pitch, column, scale, va( "nxp%i", page ) );
 			if ( item ) {
 				item->window.group = String_Alloc( group );
 				item->window.flags &= ~WINDOW_VISIBLE;
 			}
-			row += h;
+			row += pitch;
 		}
 	}
 
@@ -1511,10 +1542,9 @@ static void UI_NX_AddSplitPanel( void )
 	item = UI_NX_Label( menu, 0, 14, 443, 26, "Split-Screen" );
 	if ( item )
 		item->textscale = 0.4f;
-	UI_NX_Button( menu, 111, 56, 220, 28, "Connect Controllers", "nxControllers" );
-	item = UI_NX_Button( menu, 71, 96, 300, 26, "Player 1 Uses: Controller", "nxKeyboard" );
-	if ( item )
-		item->window.name = String_Alloc( "nxkeyboard" );
+	UI_NX_Button( menu, 111, 46, 220, 26, "Connect Controllers", "nxControllers" );
+	UI_NX_Button( menu, 111, 76, 220, 26, "Lobby", "nxLobby" );
+	UI_NX_Button( menu, 111, 106, 220, 26, "Options", "nxSplitOptions" );
 
 	for ( i = 0; i < SPLIT_PLAYERS; i++ ) {
 		item = UI_NX_Button( menu, 111, 140 + i * 62, 220, 28, va( "Player %i", i + 1 ), "nxNone" );
@@ -1534,6 +1564,21 @@ static void UI_NX_AddSplitPanel( void )
 	}
 	UI_NX_Clone( menu, Menu_FindItemByName( controls, "fadebox" ), NULL );
 	Menu_UpdatePosition( menu );
+
+	popup = UI_NX_Popup( "nx_splitoptions", 217, 120, 380, 192 );
+	if ( popup ) {
+		UI_NX_Label( popup, 0, 12, 380, 24, "Split-Screen Options" );
+		item = UI_NX_Button( popup, 12, 54, 356, 28, "Player 1 Uses: Controller", "nxKeyboard" );
+		if ( item )
+			item->window.name = String_Alloc( "nxkeyboard" );
+		item = UI_NX_Button( popup, 12, 92, 356, 28, "3-player panel: Scoreboard", "nxSplitPanel" );
+		if ( item )
+			item->window.name = String_Alloc( "nxsplitpanel" );
+		item = UI_NX_Button( popup, 140, 146, 100, 26, "Back", "nxBack" );
+		if ( item )
+			item->window.name = String_Alloc( "nxoptionsback" );
+		Menu_PostParse( popup );
+	}
 
 	// the picked player's page
 	popup = UI_NX_Popup( "nx_splitpop", 277, 60, 260, 340 );
@@ -1920,7 +1965,7 @@ static qboolean UI_NX_SplitPage( void )
 static menuDef_t *UI_NX_SplitList( void )
 {
 	if ( nxSplitAway || !UI_NX_SplitShowing( "split_menu" ) || !UI_NX_SplitShowing( "setup_menu" )
-		|| UI_NX_SplitPage() )
+		|| UI_NX_SplitShowing( "nx_splitoptions" ) || UI_NX_SplitPage() )
 		return NULL;
 	return Menus_FindByName( "split_menu" );
 }
@@ -2149,7 +2194,9 @@ static void UI_NX_SplitFrame( void )
 
 	// whose screen is up, for the controllers' cursors: 0 not one of these,
 	// 1 to 4 that player's, 5 the list of players, which is everyone's
-	if ( nxSplitAway || UI_NX_SplitPage() )
+	if ( UI_NX_SplitShowing( "nx_splitoptions" ) )
+		i = 1;
+	else if ( nxSplitAway || UI_NX_SplitPage() )
 		i = nxSplitPlayer;
 	else
 		i = UI_NX_SplitShowing( "split_menu" ) && UI_NX_SplitShowing( "setup_menu" ) ? 5 : 0;
@@ -2167,9 +2214,12 @@ static void UI_NX_SplitFrame( void )
 		return;
 	}
 
-	UI_NX_SplitText( menu, "nxkeyboard", trap_Cvar_VariableValue( "cl_controllerOnly" )
+	UI_NX_SplitText( Menus_FindByName( "nx_splitoptions" ), "nxkeyboard", trap_Cvar_VariableValue( "cl_controllerOnly" )
 		? "Player 1 Uses: Controller (locked)" : trap_Cvar_VariableValue( "in_splitKeyboard" )
 		? "Player 1 Uses: Keyboard and Mouse" : "Player 1 Uses: Controller" );
+	UI_NX_SplitText( Menus_FindByName( "nx_splitoptions" ), "nxsplitpanel",
+		trap_Cvar_VariableValue( "in_splitPanel" ) == 2 ? "3-player panel: Rotating camera" :
+		trap_Cvar_VariableValue( "in_splitPanel" ) == 1 ? "3-player panel: Match statistics" : "3-player panel: Scoreboard" );
 	// highlighted things are Team Arena's color, except the players, who keep theirs
 	controls = Menus_FindByName( "control_menu" );
 	if ( controls )
@@ -2201,6 +2251,18 @@ static qboolean UI_NX_SplitScript( const char *name, char **args )
 
 	if ( !Q_stricmp( name, "nxControllers" ) ) {
 		trap_Cmd_ExecuteText( EXEC_APPEND, "nx_controllers\n" );
+	} else if ( !Q_stricmp( name, "nxLobby" ) ) {
+		trap_Cmd_ExecuteText( EXEC_APPEND, "nx_lobby\n" );
+	} else if ( !Q_stricmp( name, "nxSplitOptions" ) ) {
+		menuDef_t *popup = Menus_FindByName( "nx_splitoptions" );
+
+		if ( popup ) {
+			UI_NX_Show( popup );
+			UI_NX_Highlight( popup, Menu_FindItemByName( popup,
+				trap_Cvar_VariableValue( "cl_controllerOnly" ) ? "nxsplitpanel" : "nxkeyboard" ) );
+		}
+	} else if ( !Q_stricmp( name, "nxSplitPanel" ) ) {
+		trap_Cvar_SetValue( "in_splitPanel", ( (int)trap_Cvar_VariableValue( "in_splitPanel" ) + 1 ) % 3 );
 	} else if ( !Q_stricmp( name, "nxKeyboard" ) ) {
 		if ( !trap_Cvar_VariableValue( "cl_controllerOnly" ) ) {
 			trap_Cvar_SetValue( "in_splitKeyboard", !trap_Cvar_VariableValue( "in_splitKeyboard" ) );
@@ -2595,7 +2657,7 @@ static void UI_NX_Defaults( int page )
 
 /*
 =================
-Unbinding with X
+Bind options with X
 =================
 */
 static void UI_NX_AddUnbindMenu( void )
@@ -2608,10 +2670,29 @@ static void UI_NX_AddUnbindMenu( void )
 	if ( !menu )
 		return;
 	nxUnbind = menu;
-	UI_NX_Label( menu, 0, 14, 300, 22, "Unbind Key?" );
+	UI_NX_Label( menu, 0, 14, 300, 22, "Bind options" );
 	nxUnbindName = UI_NX_Label( menu, 0, 50, 300, 20, "" );
-	UI_NX_Button( menu, 40, 100, 100, 24, "Yes", "nxUnbind" );
-	nxUnbindNo = UI_NX_Button( menu, 160, 100, 100, 24, "No", "nxBack" );
+	nxBindBack = UI_NX_Button( menu, 12, 100, 88, 24, "Back", "nxBack" );
+	UI_NX_Button( menu, 106, 100, 88, 24, "Default", "nxBindDefault" );
+	UI_NX_Button( menu, 200, 100, 88, 24, "Unbind", "nxUnbind" );
+	Menu_PostParse( menu );
+
+	menu = UI_NX_Popup( "nx_resetall", 155, 165, 330, 150 );
+	if ( !menu )
+		return;
+	UI_NX_Label( menu, 0, 18, 330, 22, "Reset all binds?" );
+	UI_NX_Label( menu, 0, 54, 330, 20, "Keyboard, mouse and controller" );
+	UI_NX_Button( menu, 55, 100, 100, 24, "Yes", "nxResetAll" );
+	UI_NX_Button( menu, 175, 100, 100, 24, "No", "nxBack" );
+	Menu_PostParse( menu );
+
+	menu = UI_NX_Popup( "nx_resetpad", 155, 165, 330, 150 );
+	if ( !menu )
+		return;
+	UI_NX_Label( menu, 0, 18, 330, 22, "Reset controller binds?" );
+	UI_NX_Label( menu, 0, 54, 330, 20, "Other settings will be kept." );
+	UI_NX_Button( menu, 55, 100, 100, 24, "Yes", "nxResetPad" );
+	UI_NX_Button( menu, 175, 100, 100, 24, "No", "nxBack" );
 	Menu_PostParse( menu );
 }
 
@@ -2633,7 +2714,7 @@ static void UI_NX_AskUnbind( const itemDef_t *item )
 	nxUnbindName->textRect.w = 0;		// so that it is centered again
 
 	UI_NX_Show( nxUnbind );
-	UI_NX_Highlight( nxUnbind, nxUnbindNo );
+	UI_NX_Highlight( nxUnbind, nxBindBack );
 }
 
 /*
@@ -2664,6 +2745,21 @@ qboolean UI_NX_MenuScript( const char *name, char **args )
 
 		if ( popup )
 			UI_NX_Show( popup );
+	} else if ( !Q_stricmp( name, "nxAskResetPad" ) || !Q_stricmp( name, "nxAskResetAll" ) ) {
+		menuDef_t *popup = Menus_FindByName( !Q_stricmp( name, "nxAskResetAll" ) ? "nx_resetall" : "nx_resetpad" );
+
+		if ( popup && popup->itemCount == 4 ) {
+			UI_NX_Show( popup );
+			UI_NX_Highlight( popup, popup->items[3] );
+		}
+	} else if ( !Q_stricmp( name, "nxResetPad" ) || !Q_stricmp( name, "nxResetAll" ) ) {
+		trap_Cmd_ExecuteText( EXEC_NOW, !Q_stricmp( name, "nxResetAll" ) ? "nx_padbinds all\n" : "nx_padbinds reset\n" );
+		Controls_GetConfig();
+		UI_NX_Back( menu );
+	} else if ( !Q_stricmp( name, "nxBindDefault" ) ) {
+		trap_Cmd_ExecuteText( EXEC_NOW, va( "nx_padbinds default \"%s\"\n", nxUnbindCommand ) );
+		Controls_GetConfig();
+		UI_NX_Back( menu );
 	} else if ( !Q_stricmp( name, "nxUnbind" ) ) {
 		Controls_Unbind( nxUnbindCommand );
 		if ( UI_NX_IsOurs( menu ) )
@@ -2741,7 +2837,7 @@ qboolean UI_NX_KeyEvent( menuDef_t *menu, int *key )
 	}
 
 	// X on a key bind
-	if ( *key == K_PAD0_Y && Item_Bind_HasKey( UI_NX_Highlighted( menu ) ) ) {
+	if ( *key == K_PAD0_Y && Item_Bind_CanEdit( UI_NX_Highlighted( menu ) ) ) {
 		UI_NX_AskUnbind( UI_NX_Highlighted( menu ) );
 		return qtrue;
 	}
@@ -2968,7 +3064,7 @@ void UI_NX_Frame( void )
 	// tells the engine what the buttons should do
 	UI_NX_KeyboardFrame( UI_NX_IsTextBox( item ) ? item : NULL );
 	trap_Cvar_SetValue( "ui_waitingforkey", Display_KeyBindPending() );
-	trap_Cvar_SetValue( "nx_xmenu", UI_NX_ServerListPicked( item ) || Item_Bind_HasKey( item ) );
+	trap_Cvar_SetValue( "nx_xmenu", UI_NX_ServerListPicked( item ) || Item_Bind_CanEdit( item ) );
 
 	UI_NX_ServerFrame( menu );
 
@@ -3007,9 +3103,9 @@ void UI_NX_Frame( void )
 			help = s->help;
 	}
 	if ( page == PAGE_ASSIST && trap_Cvar_VariableValue( "in_gyromouse" ) )
-		help = "aim assist is off while gyro aiming is on";
+		help = "Aim assist is off while gyro aiming is on";
 	if ( Display_KeyBindPending() )
-		help = "press a button, or tap the screen to cancel";
+		help = "Press a button, or tap the screen to cancel";
 	trap_Cvar_Set( "nx_help", help );
 	UI_NX_Center( Menu_FindItemByName( menu, "nxhelp" ),
 		Q_stricmp( menu->window.name, "ingame_controls" ) ? 221 : 187 );

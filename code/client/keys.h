@@ -61,6 +61,7 @@ void Key_KeyboardDone( const char *text );
 char *Key_KeynumToString( int keynum );
 #ifdef __SWITCH__	// split screen
 qboolean Key_IsPadKey( int key );		// a controller's button, stick or motion
+qboolean Key_RestoreBinds( const char *command );	// NULL for every action
 void Key_ResetPadBinds( void );			// the controller layout as it starts out
 void Key_PadDefaults( char **binds );	// the same, into another player's binds
 

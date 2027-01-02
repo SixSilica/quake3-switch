@@ -1953,6 +1953,9 @@ static void FixRenderCommandList( int newShader ) {
 				curCmd = (const void *)(sp_cmd + 1);
 				break;
 				}
+			case RC_SPLIT_VIEW:
+				curCmd = (const void *)((const splitViewCommand_t *)curCmd + 1);
+				break;
 			case RC_DRAW_SURFS:
 				{
 				int i;

@@ -8,7 +8,7 @@ two channels, which are mixed into the one that voice chat uses.
 
 The system fills small buffers one after another. They are collected and handed
 back whenever the game asks what there is, so this needs no thread of its own.
-Nothing here is an error for the game: without a microphone there is only silence.
+The input can deliver silence even with no plug. Check the jack separately for chat.
 
 This program is free software; you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
@@ -46,6 +46,60 @@ static struct {
 	int				retries;
 	nxCaptureInfo_t	info;
 } capture;
+
+// audin may keep supplying zeroes without a plug. Watch the wired output
+// independently of sample levels. It cannot identify a mic contact.
+static AppletHookCookie voiceHook;
+static qboolean watching, interrupted;
+
+static void NX_VoiceFocus( AppletHookType type, void *param ) {
+	if( type == AppletHookType_OnFocusState || type == AppletHookType_OnResume )
+		interrupted = qtrue;
+}
+
+// NULL means the headset check passed. Don't infer a disconnect from an
+// IPC error, and don't transmit when the route cannot be verified.
+const char *NX_CheckHeadset( void ) {
+	Result rc;
+	bool connected = false;
+
+	if( !watching ) {
+		rc = audctlInitialize();
+		if( R_FAILED( rc ) ) {
+			Com_Printf( S_COLOR_YELLOW "audctlInitialize failed: 0x%x\n", rc );
+			return "Audio control unavailable";
+		}
+		interrupted = qfalse;
+		appletHook( &voiceHook, NX_VoiceFocus, NULL );
+		watching = qtrue;
+	}
+	if( interrupted || appletGetFocusState() != AppletFocusState_InFocus )
+		return "Mic interrupted";
+
+	// IsTargetConnected was removed in 18.0.0. Require the wired jack
+	// to be the active output there, including while push-to-mute is held.
+	if( hosversionAtLeast( 18, 0, 0 ) ) {
+		AudioTarget target = AudioTarget_Invalid;
+
+		rc = audctlGetActiveOutputTarget( &target );
+		connected = target == AudioTarget_Headphone;
+	} else {
+		rc = audctlIsTargetConnected( &connected, AudioTarget_Headphone );
+	}
+	if( R_FAILED( rc ) ) {
+		Com_Printf( S_COLOR_YELLOW "Headset check failed: 0x%x\n", rc );
+		return "Headset check failed";
+	}
+	return connected ? NULL : "Wired headset inactive";
+}
+
+void NX_UnwatchHeadset( void ) {
+	if( watching ) {
+		appletUnhook( &voiceHook );
+		audctlExit();
+		watching = qfalse;
+	}
+}
 
 static void NX_CloseCapture( void )
 {
@@ -189,14 +243,23 @@ int NX_AvailableCaptureSamples( void )
 		AudioInBuffer	*buffer = NULL;
 		u32				count = 0;
 
-		if( R_FAILED( audinGetReleasedAudioInBuffer( &buffer, &count ) ) || !count
-			|| buffer < capture.buffers || buffer >= capture.buffers + CAPTURE_BUFFERS )
+		Result rc = audinGetReleasedAudioInBuffer( &buffer, &count );
+		if( R_FAILED( rc ) || ( count && ( !buffer || buffer < capture.buffers || buffer >= capture.buffers + CAPTURE_BUFFERS ) ) ) {
+			NX_StopCapture();
+			NX_CaptureFailed( "audinGetReleasedAudioInBuffer", rc );
+			return 0;
+		}
+		if( !count )
 			break;
 		NX_ReadBuffer( buffer );
 		capture.dataTime = Sys_Milliseconds();
 		capture.retries = 0;
-		if( R_FAILED( audinAppendAudioInBuffer( buffer ) ) )
-			break;
+		rc = audinAppendAudioInBuffer( buffer );
+		if( R_FAILED( rc ) ) {
+			NX_StopCapture();
+			NX_CaptureFailed( "audinAppendAudioInBuffer", rc );
+			return 0;
+		}
 	}
 
 	// it can stop for good, after sleep mode for one

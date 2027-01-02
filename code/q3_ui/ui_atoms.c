@@ -144,8 +144,10 @@ void UI_PopMenu (void)
 		trap_Error ("UI_PopMenu: menu stack underflow");
 
 	if (uis.menusp) {
+		// The pointer belongs to the closing dialog. Keep the parent's
+		// selection until the pointer actually moves.
+		uis.firstdraw = !UI_ServerPopupActive();
 		uis.activemenu = uis.stack[uis.menusp-1];
-		uis.firstdraw = qtrue;
 	}
 	else {
 		UI_ForceMenuOff ();
@@ -333,6 +335,7 @@ static int propMapB[26][3] = {
 #define PROPB_GAP_WIDTH		4
 #define PROPB_SPACE_WIDTH	12
 #define PROPB_HEIGHT		36
+#define PROPB_DASH_WIDTH	14
 
 /*
 =================
@@ -365,6 +368,16 @@ static void UI_DrawBannerString2( int x, int y, const char* str, vec4_t color )
 		if ( ch == ' ' ) {
 			ax += ((float)PROPB_SPACE_WIDTH + (float)PROPB_GAP_WIDTH)* uis.xscale;
 		}
+		else if ( ch == '-' ) {
+			// The banner atlas has no dash. Use the crossbar of its T
+			// so the texture and colour follow the rest of the heading.
+			fcol = propMapB['T' - 'A'][0] / 256.0f;
+			frow = propMapB['T' - 'A'][1] / 256.0f;
+			aw = PROPB_DASH_WIDTH * uis.xscale;
+			trap_R_DrawStretchPic( ax, ay + 15 * uis.yscale, aw, 5 * uis.yscale,
+				fcol + 3.0f / 256.0f, frow + 1.0f / 256.0f, fcol + 19.0f / 256.0f, frow + 3.0f / 256.0f, uis.charsetPropB );
+			ax += aw + PROPB_GAP_WIDTH * uis.xscale;
+		}
 		else if ( ch >= 'A' && ch <= 'Z' ) {
 			ch -= 'A';
 			fcol = (float)propMapB[ch][0] / 256.0f;
@@ -395,6 +408,9 @@ void UI_DrawBannerString( int x, int y, const char* str, int style, vec4_t color
 		ch = *s;
 		if ( ch == ' ' ) {
 			width += PROPB_SPACE_WIDTH;
+		}
+		else if ( ch == '-' ) {
+			width += PROPB_DASH_WIDTH + PROPB_GAP_WIDTH;
 		}
 		else if ( ch >= 'A' && ch <= 'Z' ) {
 			width += propMapB[ch - 'A'][2] + PROPB_GAP_WIDTH;

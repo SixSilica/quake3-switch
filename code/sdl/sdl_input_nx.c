@@ -972,7 +972,7 @@ static void IN_PadMenuPress( int pad, int player, u64 down )
 
 	// while the Controls menu waits for a new key, a press is only that key
 	if ( !down || ( catcher & KEYCATCH_CONSOLE )
-		|| ( ( catcher & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "ui_waitingforkey" ) ) ) {
+		|| CL_NxMenu_WaitingForKey() ) {
 		return;
 	}
 
@@ -1003,7 +1003,8 @@ static void IN_PadMenuPress( int pad, int player, u64 down )
 	// X puts the pointer's cursor back in the middle. (It deletes while a text
 	// box is highlighted, and some screens have their own use for it)
 	if ( ( down & HidNpadButton_X ) && ( catcher & KEYCATCH_UI )
-		&& !Cvar_VariableIntegerValue( "nx_textfield" ) && !Cvar_VariableIntegerValue( "nx_xmenu" ) ) {
+		&& !Cvar_VariableIntegerValue( "nx_textfield" ) && !Cvar_VariableIntegerValue( "nx_xmenu" )
+		&& ( pad != 0 || !CL_NxMenu_BindOptionsAvailable() ) ) {
 		if ( shared ) {
 			if ( CL_Split_Pointer( player ) ) {
 				CL_Cursor_Centre( player );
@@ -1084,7 +1085,7 @@ static qboolean IN_NoPad( void )
 	if ( clc.state == CA_DISCONNECTED ) {
 		return IN_KeyboardHere( ) && !CL_Cursor_CanAct( CL_Split_PadPlayer( 0 ) );
 	}
-	return CL_Local_Count( ) != 0;
+	return CL_Local_Count( ) != 0 || CL_Lobby_KeyboardHost();
 }
 
 static void IN_ReadExtraPads( qboolean menu )
@@ -1106,6 +1107,21 @@ static void IN_ReadExtraPads( qboolean menu )
 		held = padIsConnected( &splitPads[i] ) ? padGetButtons( &splitPads[i] ) : 0;
 		down = held & ~splitHeld[i];
 		splitHeld[i] = held;
+
+		// The lobby reads each pad separately through IN_LocalPad.
+		// It can close between two input polls. Wait for a neutral sample
+		// before forwarding buttons to the menu underneath it.
+		{
+			static qboolean lobbyWait[SPLIT_PADS];
+
+			lobbyWait[i] = CL_Lobby_Open() || ( lobbyWait[i] && held );
+			if ( lobbyWait[i] ) {
+				splitOwn[i] = qtrue;
+				splitPoints[i] = splitAllowed[i] = qfalse;
+				splitIgnored[i] = held;
+				continue;
+			}
+		}
 
 		// in a match only player 1 uses player 1's menu
 		splitPoints[i] = menu && player && padIsConnected( &splitPads[i] )
@@ -1544,7 +1560,7 @@ static void IN_GamepadMove( void )
 		int mousedy = stick_state.oldaaxes[1];
 		CL_NxMenu_Stick( stick_state.oldaaxes[SDL_CONTROLLER_AXIS_RIGHTY] );
 		// while the Controls menu waits for a new key, a press is only that key
-		const qboolean binding = ( Key_GetCatcher( ) & KEYCATCH_UI ) && Cvar_VariableIntegerValue( "ui_waitingforkey" );
+		const qboolean binding = CL_NxMenu_WaitingForKey();
 
 		// (releases still go through, so nothing is left held down)
 		if ( binding )
@@ -1559,7 +1575,14 @@ static void IN_GamepadMove( void )
 		if ( CL_Cursor_Handles( ) )
 			IN_SplitSticks( );
 		else if ( !( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) && ( abs(mousedx) > 32 || abs(mousedy) > 32 ) )
-			Com_QueueEvent( in_eventTime, SE_MOUSE, mousedx / 4096, mousedy / 4096, 0, NULL );
+		{
+			static cursorStep_t step;
+			int dx = mousedx / 4096, dy = mousedy / 4096;
+
+			CL_Cursor_ScaleStick( &step, &dx, &dy );
+			if ( dx || dy )
+				Com_QueueEvent( in_eventTime, SE_MOUSE, dx, dy, 0, NULL );
+		}
 
 		// NOTE: A-B and X-Y are swapped in switch-sdl2, so keep this in mind when reading this code
 		// Same as the console: A is enter (it uses whatever is highlighted) and B goes back.
@@ -2141,9 +2164,17 @@ static void IN_PollTouch( void )
 
 // Filter at the device boundary. Pads, gyro, touch and the software
 // keyboard can still generate their normal engine key and mouse events.
-static qboolean IN_ControllerOnlyEventBlocked( Uint32 type )
+static qboolean IN_ControllerOnlyEventBlocked( const SDL_Event *event )
 {
-	return CL_ControllerOnly() && ( type == SDL_KEYDOWN || type == SDL_KEYUP
+	const Uint32 type = event->type;
+
+	if ( !CL_ControllerOnly() ) {
+		return qfalse;
+	}
+	if ( type == SDL_KEYDOWN && !event->key.repeat ) {
+		CL_BlockedKeyboard();
+	}
+	return ( type == SDL_KEYDOWN || type == SDL_KEYUP
 		|| type == SDL_TEXTINPUT || type == SDL_TEXTEDITING
 		|| type == SDL_MOUSEMOTION || type == SDL_MOUSEBUTTONDOWN
 		|| type == SDL_MOUSEBUTTONUP || type == SDL_MOUSEWHEEL );
@@ -2169,7 +2200,7 @@ static void IN_ProcessEvents( void )
 	}
 	while( SDL_PollEvent( &e ) )
 	{
-		if ( IN_ControllerOnlyEventBlocked( e.type ) ) {
+		if ( IN_ControllerOnlyEventBlocked( &e ) ) {
 			continue;
 		}
 		switch( e.type )
@@ -4367,8 +4398,19 @@ IN_Restart
 */
 void IN_Restart( void )
 {
+	// UrT requests in_restart after assigning each key. SDL would
+	// otherwise report held buttons (including A and its menu click)
+	// as fresh presses, or miss their releases during the restart.
+	const qboolean keep = ( Key_GetCatcher() & KEYCATCH_UI ) && CL_NxMenu_ModMenus()
+		&& !Q_stricmp( Cvar_VariableString( "fs_game" ), "q3ut4" );
+	byte previous[sizeof( stick_state )];
+
+	if ( keep )
+		Com_Memcpy( previous, &stick_state, sizeof( stick_state ) );
 	IN_ShutdownJoystick( );
 	IN_Init( SDL_window );
+	if ( keep )
+		Com_Memcpy( &stick_state, previous, sizeof( stick_state ) );
 	CL_ReleaseStrafe( );	// a mod's controls menu restarts input as it closes
 }
 

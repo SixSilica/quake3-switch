@@ -1373,6 +1373,12 @@ void R_SetColorMappings( void ) {
 	}
 
 	g = r_gamma->value;
+#ifdef __SWITCH__	// display brightness
+	// Match the gamma curve at mid-grey. Do not also bake it into textures:
+	// a slider adjustment must affect existing and newly loaded assets alike.
+	tr.frameGain = g == 1.0f ? 1.0f : 2.0f * powf( 0.5f, 1.0f / g );
+	g = 1.0f;
+#endif
 
 	shift = tr.overbrightBits;
 

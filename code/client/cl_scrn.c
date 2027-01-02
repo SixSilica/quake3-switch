@@ -31,6 +31,7 @@ cvar_t		*cl_graphheight;
 cvar_t		*cl_graphscale;
 cvar_t		*cl_graphshift;
 static cvar_t	*cl_showTimes;
+static void SCR_ResetTimes( void );
 
 /*
 ================
@@ -1064,6 +1065,7 @@ void SCR_Init( void ) {
 	cl_graphshift = Cvar_Get ("graphshift", "0", CVAR_CHEAT);
 	cl_showTimes = Cvar_Get ("cl_showTimes", "0", CVAR_ARCHIVE);
 
+	SCR_ResetTimes();
 	scr_initialized = qtrue;
 }
 
@@ -1202,53 +1204,209 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 	}
 }
 
-/*
-==================
-SCR_DrawTimes
+// Durations are wall milliseconds on the CPU, including driver calls.
+// A worker overlaps the main thread. Never add it to the frame duration.
+typedef struct {
+	int total, front, render, sync, pace;
+	qboolean threaded;
+} screenSample_t;
 
-Where the time of a frame goes, in ms, averaged over half a second
-(cl_showTimes), and the frame rate of the slowest one. "draw" is the graphics
-driver's, which with r_smp is at the same time as the rest. "wait" is for it to
-catch up.
-==================
-*/
+#define TIME_SAMPLES 120
+
 static struct {
-	int		game, views, wait, draw;	// added up
-	int		frames, start, lastEnd;
-	int		longest;					// frame
-	char	text[96];
+	int history[TIME_SAMPLES];
+	int next, count, missed, p95, p99;
+	unsigned lastEnd;
+	int serverId, width, height, mode;
+	connstate_t state;
+	qboolean armed, pending;
+	screenSample_t previous;
+	screenSample_t sum;
+	int frames, longest;
+	char text[144];
 } scr_times;
 
-static void SCR_DrawTimes( void ) {
-	static const vec4_t	shadow = { 0.0f, 0.0f, 0.0f, 0.8f };
-	static const vec4_t	white = { 1.0f, 1.0f, 1.0f, 1.0f };
-	const float			h = cls.glconfig.vidHeight * 14.0f / 720.0f;
-	const float			x = h, y = cls.glconfig.vidHeight * 0.5f - h * 2;
-
-	SCR_DrawToastString( scr_times.text, x + h * 0.08f, y + h * 0.08f, h * 0.8f, h, shadow );
-	SCR_DrawToastString( scr_times.text, x, y, h * 0.8f, h, white );
+static void SCR_ResetTimes( void ) {
+	Com_Memset( &scr_times, 0, sizeof( scr_times ) );
 }
 
-static void SCR_AddTimes( int begun, int drawn, int draw ) {
-	const int	now = Sys_Milliseconds();
+// Nearest number of 60 Hz refresh intervals. Submission timestamps do
+// not tell us which frames reached the display.
+static int SCR_Missed( float ms ) {
+	return MAX( 0, (int)( ms * 0.06f + 0.5f ) - 1 );
+}
 
-	scr_times.longest = MAX( scr_times.longest, now - scr_times.lastEnd );
-	scr_times.game += begun - scr_times.lastEnd - cls.pacedTime;
-	cls.pacedTime = 0;
-	scr_times.views += drawn - begun;
-	scr_times.wait += now - drawn;
-	scr_times.draw += draw;
-	scr_times.lastEnd = now;
+static int SCR_CompareTimes( const void *a, const void *b ) {
+	return *(const int *)a - *(const int *)b;
+}
+
+static void SCR_PushTime( int ms ) {
+	int sorted[TIME_SAMPLES];
+	const int i = scr_times.next;
+
+	scr_times.missed -= SCR_Missed( scr_times.history[i] );
+	scr_times.missed += SCR_Missed( ms );
+	scr_times.history[i] = ms;
+	scr_times.next = ( i + 1 ) % TIME_SAMPLES;
+	if ( scr_times.count < TIME_SAMPLES ) {
+		scr_times.count++;
+	}
+	// Sort a snapshot only at the text refresh, preserving display order.
+	if ( scr_times.sum.total + ms >= 500 ) {
+		int n = scr_times.count;
+
+		Com_Memcpy( sorted, scr_times.history, n * sizeof( int ) );
+		qsort( sorted, n, sizeof( int ), SCR_CompareTimes );
+		scr_times.p95 = sorted[( n * 95 - 1 ) / 100];
+		scr_times.p99 = sorted[( n * 99 - 1 ) / 100];
+	}
+}
+
+static void SCR_TimeRect( float x, float y, float w, float h, const vec4_t color ) {
+	re.SetColor( color );
+	re.DrawStretchPic( x, y, w, h, 0, 0, 0, 0, cls.whiteShader );
+}
+
+static void SCR_DrawFrameGraph( float x, float y, float h ) {
+	static const vec4_t bg = { 0.02f, 0.03f, 0.05f, 0.85f };
+	static const vec4_t normal = { 0.2f, 0.82f, 1, 1 };
+	static const vec4_t late = { 1, 0.32f, 0.16f, 1 };
+	static const vec4_t line = { 1, 0.9f, 0.35f, 1 };
+	static const vec4_t white = { 1, 1, 1, 1 };
+	const float width = h * 68, step = width / TIME_SAMPLES;
+	const float bottom = y + h * 5;
+	char label[96];
+	int i;
+
+	SCR_TimeRect( x - h * 0.5f, y - h * 1.4f, width + h, h * 8, bg );
+	for ( i = 0; i < scr_times.count; i++ ) {
+		int index = ( scr_times.next + TIME_SAMPLES - 1 - i ) % TIME_SAMPLES;
+		int ms = scr_times.history[index];
+		float bar = MAX( 1, MIN( 4 * h, ms * 0.06f * h ) );
+
+		SCR_TimeRect( x + width - ( i + 1 ) * step, bottom - bar,
+			step, bar, SCR_Missed( ms ) ? late : normal );
+	}
+	SCR_TimeRect( x, bottom - h, width, MAX( 1, h / 10 ), line );
+	re.SetColor( NULL );
+	if ( scr_times.text[0] ) {
+		Com_sprintf( label, sizeof( label ), "16.7 ms budget  |  p95 %i  p99 %i ms  |  est. missed %i in %i frames",
+			scr_times.p95, scr_times.p99, scr_times.missed, scr_times.count );
+	} else {
+		Q_strncpyz( label, "16.7 ms budget  |  Sampling...", sizeof( label ) );
+	}
+	SCR_DrawToastString( label, x, bottom + h * 0.25f, h * 0.75f, h, white );
+}
+
+static void SCR_DrawTimes( void ) {
+	static const vec4_t shadow = { 0, 0, 0, 0.8f };
+	static const vec4_t white = { 1, 1, 1, 1 };
+	const float h = MIN( cls.glconfig.vidHeight * 14.0f / 720, cls.glconfig.vidWidth / 88.0f );
+	const qboolean graph = cl_showTimes->integer >= 2;
+	const float x = h, y = graph ? h * 3 : cls.glconfig.vidHeight * 0.5f - h * 2;
+
+	const float w = graph ? MIN( h * 0.8f, h * 68 / MAX( 1, strlen( scr_times.text ) ) ) : h * 0.8f;
+
+	if ( graph ) {
+		SCR_DrawFrameGraph( x, y + h * 1.2f, h );
+	}
+
+	SCR_DrawToastString( scr_times.text, x + h * 0.08f, y + h * 0.08f, w, h, shadow );
+	SCR_DrawToastString( scr_times.text, x, y, w, h, white );
+}
+
+static void SCR_RecordTime( screenSample_t s ) {
+	screenSample_t *sum = &scr_times.sum;
+
+	if ( cl_showTimes->integer >= 2 ) {
+		SCR_PushTime( s.total );
+	}
+	scr_times.longest = MAX( scr_times.longest, s.total );
+	sum->total += s.total;
+	sum->front += s.front;
+	sum->render += s.render;
+	sum->sync += s.sync;
+	sum->pace += s.pace;
 	scr_times.frames++;
-	if ( now - scr_times.start >= 500 ) {
-		const float	f = 1.0f / scr_times.frames;
+	if ( sum->total >= 500 ) {
+		const float f = 1.0f / scr_times.frames;
 
-		Com_sprintf( scr_times.text, sizeof( scr_times.text ), "%i fps (low %i)  game %.1f  views %.1f  wait %.1f  draw %.1f",
-			(int)( 1000.0f * scr_times.frames / ( now - scr_times.start ) + 0.5f ),
-			1000 / MAX( scr_times.longest, 1 ),
-			scr_times.game * f, scr_times.views * f, scr_times.wait * f, scr_times.draw * f );
-		scr_times.game = scr_times.views = scr_times.wait = scr_times.draw = scr_times.frames = scr_times.longest = 0;
-		scr_times.start = now;
+		Com_sprintf( scr_times.text, sizeof( scr_times.text ),
+			"%i fps (low %i)  ms %.1f  front %.1f  render %.1f  sync %.1f  pace %.1f  %s",
+			(int)( 1000.0f * scr_times.frames / sum->total + 0.5f ),
+			1000 / MAX( scr_times.longest, 1 ), sum->total * f, sum->front * f,
+			sum->render * f, sum->sync * f, sum->pace * f, s.threaded ? "SMP" : "single" );
+		Com_Memset( sum, 0, sizeof( *sum ) );
+		scr_times.frames = scr_times.longest = 0;
+	}
+}
+
+static qboolean SCR_TimingEnabled( void ) {
+	if ( !cl_showTimes->integer || !re.FrameTiming || CL_IsPaused() ) {
+		return qfalse;
+	}
+#ifdef __SWITCH__	// background
+	if ( CL_Away() ) {
+		return qfalse;
+	}
+#endif
+	return clc.state < CA_LOADING || clc.state == CA_ACTIVE;
+}
+
+static void SCR_AddTimes( qboolean enabled ) {
+	frameTiming_t t;
+	screenSample_t s;
+	unsigned now, elapsed;
+	const int paced = cls.pacedTime;
+
+	cls.pacedTime = 0;
+	if ( !enabled && !scr_times.armed ) {
+		return;
+	}
+	if ( re.FrameTiming ) {
+		re.FrameTiming( &t, enabled ? Sys_Milliseconds : NULL );
+	}
+	if ( !enabled ) {
+		SCR_ResetTimes();
+		return;
+	}
+
+	now = Sys_Milliseconds();
+	elapsed = now - scr_times.lastEnd;
+	// Seed only after submission. Discard partial intervals across loads,
+	// display changes, suspended clocks or a missing swap command.
+	if ( !scr_times.armed || scr_times.mode != cl_showTimes->integer || elapsed >= 1000 || !t.submitted ||
+		scr_times.state != clc.state || scr_times.serverId != cl.serverId ||
+		scr_times.width != cls.glconfig.vidWidth || scr_times.height != cls.glconfig.vidHeight ) {
+		SCR_ResetTimes();
+		scr_times.armed = qtrue;
+		scr_times.mode = cl_showTimes->integer;
+		scr_times.state = clc.state;
+		scr_times.serverId = cl.serverId;
+		scr_times.width = cls.glconfig.vidWidth;
+		scr_times.height = cls.glconfig.vidHeight;
+		scr_times.lastEnd = now;
+		return;
+	}
+	scr_times.lastEnd = now;
+
+	// At most one job is outstanding. Drain it before recording the
+	// current interval, even when the renderer just went single-threaded.
+	if ( scr_times.pending && t.completed ) {
+		scr_times.previous.render += t.workerMsec;
+		SCR_RecordTime( scr_times.previous );
+	}
+	s.total = elapsed;
+	s.sync = t.waitMsec;
+	s.pace = MAX( 0, paced );
+	s.render = t.inlineMsec;
+	s.front = MAX( 0, s.total - s.sync - s.pace - s.render );
+	s.threaded = t.threaded;
+	scr_times.pending = s.threaded;
+	if ( s.threaded ) {
+		scr_times.previous = s;
+	} else {
+		SCR_RecordTime( s );
 	}
 }
 
@@ -1278,7 +1436,7 @@ void SCR_UpdateScreen( void ) {
 	{
 		// XXX
 		int in_anaglyphMode = Cvar_VariableIntegerValue("r_anaglyphMode");
-		const int begun = Sys_Milliseconds();
+		const qboolean timing = SCR_TimingEnabled();
 		// if running in stereo, we need to draw the frame twice
 		if ( cls.glconfig.stereoEnabled || in_anaglyphMode) {
 			SCR_DrawScreenField( STEREO_LEFT );
@@ -1287,18 +1445,34 @@ void SCR_UpdateScreen( void ) {
 			SCR_DrawScreenField( STEREO_CENTER );
 		}
 
-		if ( cl_showTimes->integer ) {
-			const int	drawn = Sys_Milliseconds();
-			int			draw = 0;
-
+		// Global overlays go here, once after all local and stereo views.
+		if ( timing && scr_times.mode == cl_showTimes->integer ) {
 			SCR_DrawTimes();
-			re.EndFrame( NULL, &draw );
-			SCR_AddTimes( begun, drawn, draw );
-		} else if ( com_speeds->integer ) {
+		}
+#ifdef __SWITCH__	// split screen
+		// Above gameplay and menus, once for all views. Leave room for the timing graph.
+		if ( CL_ShowKeyboardNotice() ) {
+			static const char message[] = "Keyboard and mouse are disabled on this server.";
+			static const vec4_t white = { 1, 1, 1, 1 };
+			static const vec4_t shade = { 0, 0, 0, 0.8f };
+			const float h = cls.glconfig.vidHeight / 32.0f;
+			const float w = MIN( h * 0.8f, cls.glconfig.vidWidth * 0.92f / ( sizeof( message ) - 1 ) );
+			const float width = w * ( sizeof( message ) - 1 );
+			const float x = ( cls.glconfig.vidWidth - width ) * 0.5f;
+			const float y = timing && cl_showTimes->integer >= 2 ? h * 6 : h * 1.6f;
+
+			re.SetColor( shade );
+			re.DrawStretchPic( x - w, y - h * 0.25f, width + 2 * w, h * 1.5f, 0, 0, 1, 1, cls.whiteShader );
+			re.SetColor( NULL );
+			SCR_DrawToastString( message, x, y, w, h, white );
+		}
+#endif
+		if ( com_speeds->integer ) {
 			re.EndFrame( &time_frontend, &time_backend );
 		} else {
 			re.EndFrame( NULL, NULL );
 		}
+		SCR_AddTimes( timing );
 	}
 	
 	recursive = 0;

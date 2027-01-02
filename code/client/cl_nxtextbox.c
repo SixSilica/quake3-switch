@@ -332,6 +332,9 @@ static void TextBox_Stop( void ) {
 
 void CL_TextBox_StopEditing( void ) {
 	TextBox_Stop();
+	// A cursor jump ends the old field's highlight immediately. Otherwise
+	// Left/Right can send Enter to the new button during LIT_LASTS.
+	lit = NULL;
 }
 
 static void TextBox_SetText( const textBox_t *box, const char *text ) {
@@ -369,6 +372,10 @@ void CL_TextBox_Frame( qboolean usable ) {
 		if ( lit ) {
 			TextBox_SetText( lit, Cvar_VariableString( "nx_field" ) );
 		}
+		// UrT ignores cursor motion while editing. End the edit now so
+		// the next tap goes to its target, even on the first-run name box.
+		TextBox_Stop();
+		lit = NULL;
 	}
 
 	if ( lit && ( !usable || cls.realtime - litTime > LIT_LASTS || cls.realtime < litTime ) ) {

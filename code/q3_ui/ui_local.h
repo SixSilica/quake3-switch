@@ -455,6 +455,7 @@ extern void ArenaServers_ToggleFavourite( const char *adrstr );
 // ui_serveroptions.c
 //
 extern void UI_ServerPopupMenu( const char *address, const char *name );
+extern qboolean UI_ServerPopupActive( void );
 extern void UI_SplitAddress( const char *address, char *ip, int ipSize, char *port, int portSize );
 
 //

@@ -54,6 +54,9 @@ kbutton_t	in_up, in_down;
 
 #ifdef USE_VOIP
 kbutton_t	in_voiprecord;
+#ifdef __SWITCH__	// voice chat
+static kbutton_t in_voipmute;
+#endif
 #endif
 
 kbutton_t	in_buttons[16];
@@ -243,6 +246,22 @@ void CL_ReleaseStrafe( void ) {
 #endif
 
 #ifdef USE_VOIP
+#ifdef __SWITCH__	// voice chat
+static void IN_VoipMuteDown( void ) {
+	if ( CL_Local_Current() <= 1 ) {
+		IN_KeyDown( &in_voipmute );
+		CL_Voip_Mute( qtrue );
+	}
+}
+
+static void IN_VoipMuteUp( void ) {
+	if ( CL_Local_Current() <= 1 ) {
+		IN_KeyUp( &in_voipmute );
+		CL_Voip_Mute( in_voipmute.active );
+	}
+}
+#endif
+
 void IN_VoipRecordDown(void)
 {
 #ifdef __SWITCH__	// split screen
@@ -250,8 +269,16 @@ void IN_VoipRecordDown(void)
 		return;		// the microphone is player 1's
 	}
 #endif
+#ifdef __SWITCH__	// voice chat
+	// A repeated down from a held key must not rearm after device loss.
+	if ( !in_voiprecord.active ) {
+		CL_Voip_Talk( qtrue );
+	}
+	IN_KeyDown( &in_voiprecord );
+#else
 	IN_KeyDown(&in_voiprecord);
 	Cvar_Set("cl_voipSend", "1");
+#endif
 }
 
 void IN_VoipRecordUp(void)
@@ -262,7 +289,13 @@ void IN_VoipRecordUp(void)
 	}
 #endif
 	IN_KeyUp(&in_voiprecord);
+#ifdef __SWITCH__	// voice chat
+	if ( !in_voiprecord.active ) {
+		CL_Voip_Talk( qfalse );
+	}
+#else
 	Cvar_Set("cl_voipSend", "0");
+#endif
 }
 #endif
 
@@ -1108,7 +1141,7 @@ CL_MouseEvent
 */
 void CL_MouseEvent( int dx, int dy, int time ) {
 #ifdef __SWITCH__	// mod menus
-	if ( CL_NxMenu_MouseEvent( dx, dy ) ) {
+	if ( CL_Lobby_Open() || CL_NxMenu_MouseEvent( dx, dy ) ) {
 		return;
 	}
 #endif
@@ -1710,6 +1743,12 @@ void CL_WritePacket( void ) {
 	}
 
 #ifdef USE_VOIP
+#ifdef __SWITCH__	// voice chat
+	// The packet can predate mute, a focus change or loss of the jack.
+	if ( clc.voipOutgoingDataSize && ( CL_Local_Current() > 1 || !CL_Voip_Ready() ) ) {
+		clc.voipOutgoingDataSize = clc.voipOutgoingDataFrames = 0;
+	}
+#endif
 	if (clc.voipOutgoingDataSize > 0)
 	{
 		if((clc.voipFlags & VOIP_SPATIAL) || Com_IsVoipTarget(clc.voipTargets, sizeof(clc.voipTargets), -1))
@@ -2522,6 +2561,10 @@ void CL_InitInput( void ) {
 #ifdef USE_VOIP
 	Cmd_AddCommand ("+voiprecord", IN_VoipRecordDown);
 	Cmd_AddCommand ("-voiprecord", IN_VoipRecordUp);
+#ifdef __SWITCH__	// voice chat
+	Cmd_AddCommand ("+voipmute", IN_VoipMuteDown);
+	Cmd_AddCommand ("-voipmute", IN_VoipMuteUp);
+#endif
 #endif
 
 	Cmd_AddCommand ("turn180", IN_Turn180_f);
@@ -2625,6 +2668,10 @@ void CL_ShutdownInput(void)
 #ifdef USE_VOIP
 	Cmd_RemoveCommand("+voiprecord");
 	Cmd_RemoveCommand("-voiprecord");
+#ifdef __SWITCH__	// voice chat
+	Cmd_RemoveCommand("+voipmute");
+	Cmd_RemoveCommand("-voipmute");
+#endif
 #endif
 }
 

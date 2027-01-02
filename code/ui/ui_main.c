@@ -1744,7 +1744,7 @@ static int UI_OwnerDrawWidth(int ownerDraw, float scale) {
 			if (Display_KeyBindPending()) {
 				s = "Waiting for new key... Press ESCAPE to cancel";
 			} else {
-				s = "Press ENTER or CLICK to change, Press X to unbind";
+				s = "ENTER or CLICK to change, X for bind options";
 			}
 			break;
 		case UI_SERVERREFRESHDATE:
@@ -1933,7 +1933,7 @@ static void UI_DrawKeyBindStatus(rectDef_t *rect, float scale, vec4_t color, int
 	if (Display_KeyBindPending()) {
 		Text_Paint(rect->x, rect->y, scale, color, "Waiting for new key... Press ESCAPE to cancel", 0, 0, textStyle);
 	} else {
-		Text_Paint(rect->x, rect->y, scale, color, "Press ENTER or CLICK to change, Press X to unbind", 0, 0, textStyle);
+		Text_Paint(rect->x, rect->y, scale, color, "ENTER or CLICK to change, X for bind options", 0, 0, textStyle);
 	}
 }
 
@@ -3905,6 +3905,16 @@ typedef struct
 
 serverStatusCvar_t serverStatusCvars[] = {
 	{"sv_hostname", "Name"},
+	{"Required mod", ""},
+	{"Local data", ""},
+	{"Mod version", ""},
+	{"Aim assist", ""},
+	{"Limits", ""},
+	{"Classic", ""},
+	{"CoD", ""},
+	{"Required packages", ""},
+	{"Download needed", ""},
+	{"Downloads", ""},
 	{"Address", ""},
 	{"gamename", "Game name"},
 	{"g_gametype", "Game type"},
@@ -3958,6 +3968,9 @@ UI_GetServerStatusInfo
 ==================
 */
 static int UI_GetServerStatusInfo( const char *serverAddress, serverStatusInfo_t *info ) {
+	static char selected[4096];
+	char *response = info == &uiInfo.serverStatusInfo ? selected : info ? info->text : NULL;
+	int capacity = info == &uiInfo.serverStatusInfo ? sizeof(selected) : MAX_SERVERSTATUS_TEXT;
 	char *p, *score, *ping, *name;
 	int i, len;
 
@@ -3976,9 +3989,11 @@ static int UI_GetServerStatusInfo( const char *serverAddress, serverStatusInfo_t
 		return qfalse;
 	}
 
-	if ( trap_LAN_ServerStatus( serverAddress, info->text, sizeof(info->text)) ) {
+	// Keep the selected response alive for the feeder. Find Player
+	// continues to use its own short-lived buffer.
+	if ( trap_LAN_ServerStatus( serverAddress, response, capacity ) ) {
 		Q_strncpyz(info->address, serverAddress, sizeof(info->address));
-		p = info->text;
+		p = response;
 		info->numLines = 0;
 		info->lines[info->numLines][0] = "Address";
 		info->lines[info->numLines][1] = "";
@@ -4021,7 +4036,7 @@ static int UI_GetServerStatusInfo( const char *serverAddress, serverStatusInfo_t
 			// parse players
 			i = 0;
 			len = 0;
-			while (p && *p) {
+			while (p && *p && i < MAX_CLIENTS) {
 				if (*p == '\\')
 					*p++ = '\0';
 				score = p;
@@ -4367,7 +4382,7 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 		return UI_SelectedMap(index, &actual);
 	} else if (feederID == FEEDER_SERVERS) {
 		if (index >= 0 && index < uiInfo.serverStatus.numDisplayServers) {
-			int ping, game, punkbuster;
+			int ping, game;
 			if (lastColumn != column || lastTime > uiInfo.uiDC.realTime + 5000) {
 				trap_LAN_GetServerInfo(UI_SourceForLAN(), uiInfo.serverStatus.displayServers[index], info, MAX_STRING_CHARS);
 				lastColumn = column;
@@ -4418,12 +4433,7 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 						return Info_ValueForKey(info, "ping");
 					}
 				case SORT_PUNKBUSTER:
-					punkbuster = atoi(Info_ValueForKey(info, "punkbuster"));
-					if ( punkbuster ) {
-						return "Yes";
-					} else {
-						return "No";
-					}
+					return "";
 			}
 		}
 	} else if (feederID == FEEDER_SERVERSTATUS) {
@@ -5844,14 +5854,14 @@ static cvarTable_t		cvarTable[] = {
 
 	{ &ui_arenasFile, "g_arenasFile", "", CVAR_INIT|CVAR_ROM },
 	{ &ui_botsFile, "g_botsFile", "", CVAR_INIT|CVAR_ROM },
-	{ &ui_spScores1, "g_spScores1", "", CVAR_ARCHIVE },
-	{ &ui_spScores2, "g_spScores2", "", CVAR_ARCHIVE },
-	{ &ui_spScores3, "g_spScores3", "", CVAR_ARCHIVE },
-	{ &ui_spScores4, "g_spScores4", "", CVAR_ARCHIVE },
-	{ &ui_spScores5, "g_spScores5", "", CVAR_ARCHIVE },
-	{ &ui_spAwards, "g_spAwards", "", CVAR_ARCHIVE },
-	{ &ui_spVideos, "g_spVideos", "", CVAR_ARCHIVE },
-	{ &ui_spSkill, "g_spSkill", "2", CVAR_ARCHIVE },
+	{ &ui_spScores1, "g_spScores1", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spScores2, "g_spScores2", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spScores3, "g_spScores3", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spScores4, "g_spScores4", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spScores5, "g_spScores5", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spAwards, "g_spAwards", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spVideos, "g_spVideos", "", CVAR_ARCHIVE | CVAR_NORESTART },
+	{ &ui_spSkill, "g_spSkill", "2", CVAR_ARCHIVE | CVAR_NORESTART },
 
 	{ &ui_spSelection, "ui_spSelection", "", CVAR_ROM },
 

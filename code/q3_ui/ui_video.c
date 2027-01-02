@@ -251,6 +251,7 @@ GRAPHICS OPTIONS MENU
 #define ID_PACING		111
 #define ID_LIGHTMAPS	112
 #define ID_RESTART		113
+#define ID_WARMUP		114
 
 typedef struct {
 	menuframework_s	menu;
@@ -277,6 +278,7 @@ typedef struct {
 	menulist_s  	geometry;
 	menulist_s  	filter;
 	menulist_s		pacing;
+	menulist_s		warmup;
 	menulist_s		lightmaps;
 	menutext_s		driverinfo;
 	menutext_s		restart;
@@ -801,6 +803,10 @@ static void GraphicsOptions_Event( void* ptr, int event ) {
 		trap_Cvar_SetValue( "cl_framePacing", s_graphicsoptions.pacing.curvalue );
 		break;
 
+	case ID_WARMUP:
+		trap_Cvar_SetValue( "r_smpWarmup", s_graphicsoptions.warmup.curvalue ? 2 : 0 );
+		break;
+
 	case ID_LIGHTMAPS:
 		trap_Cvar_SetValue( "r_mergeLightmaps", s_graphicsoptions.lightmaps.curvalue );
 		break;
@@ -1163,7 +1169,7 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.list.generic.callback = GraphicsOptions_Event;
 	s_graphicsoptions.list.generic.id       = ID_LIST;
 	s_graphicsoptions.list.itemnames        = s_graphics_options_names;
-	y += 2 * ( BIGCHAR_HEIGHT + 2 );
+	y += BIGCHAR_HEIGHT+2;
 
 	s_graphicsoptions.driver.generic.type  = MTYPE_SPINCONTROL;
 	s_graphicsoptions.driver.generic.name  = "GL Driver:";
@@ -1281,6 +1287,17 @@ void GraphicsOptions_MenuInit( void )
 	s_graphicsoptions.pacing.curvalue         = Com_Clamp( 0, 2, trap_Cvar_VariableValue( "cl_framePacing" ) );
 	y += BIGCHAR_HEIGHT+2;
 
+	s_graphicsoptions.warmup.generic.type     = MTYPE_SPINCONTROL;
+	s_graphicsoptions.warmup.generic.name     = "CPU Warmup:";
+	s_graphicsoptions.warmup.generic.flags    = QMF_PULSEIFFOCUS|QMF_SMALLFONT;
+	s_graphicsoptions.warmup.generic.x        = 400;
+	s_graphicsoptions.warmup.generic.y        = y;
+	s_graphicsoptions.warmup.generic.callback = GraphicsOptions_Event;
+	s_graphicsoptions.warmup.generic.id       = ID_WARMUP;
+	s_graphicsoptions.warmup.itemnames        = enabled_names;
+	s_graphicsoptions.warmup.curvalue         = trap_Cvar_VariableValue( "r_smpWarmup" ) != 0;
+	y += BIGCHAR_HEIGHT+2;
+
 	// references/modifies "r_mergeLightmaps", for the next restart or map
 	s_graphicsoptions.lightmaps.generic.type     = MTYPE_SPINCONTROL;
 	s_graphicsoptions.lightmaps.generic.name     = "Merge Lightmaps:";
@@ -1356,6 +1373,7 @@ void GraphicsOptions_MenuInit( void )
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.texturebits );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.filter );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.pacing );
+	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.warmup );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.lightmaps );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.driverinfo );
 	Menu_AddItem( &s_graphicsoptions.menu, ( void * ) &s_graphicsoptions.restart );

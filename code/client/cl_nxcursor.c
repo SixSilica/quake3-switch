@@ -46,6 +46,7 @@ typedef struct {
 	int			moved;		// when it last moved on purpose
 	qboolean	keys;		// last got around with the D-pad
 	int			shownUntil;	// hidden from then, unless it moves
+	cursorStep_t stick;
 } playerCursor_t;
 
 typedef struct {
@@ -102,7 +103,7 @@ void CL_Cursor_UIShutdown( void ) {
 qboolean CL_Cursor_Handles( void ) {
 	const int	catcher = Key_GetCatcher();
 
-	return uivm && menuShaders[1].shader && ( catcher & KEYCATCH_UI ) && !( catcher & KEYCATCH_CONSOLE );
+	return !CL_Lobby_Open() && uivm && menuShaders[1].shader && ( catcher & KEYCATCH_UI ) && !( catcher & KEYCATCH_CONSOLE );
 }
 
 // whether a player can highlight and click on the screen that is up
@@ -271,7 +272,39 @@ void CL_Cursor_Move( int player, int dx, int dy ) {
 }
 
 // the left stick moves one too, and shows it for a while if the pointer is off
+// A stick reports a speed, unlike mouse and pointer deltas. Preserve the
+// old 60 Hz response and keep fractions separately for each cursor.
+void CL_Cursor_ScaleStick( cursorStep_t *step, int *dx, int *dy ) {
+	const unsigned now = Sys_Milliseconds();
+	const unsigned elapsed = now - step->time;
+	int *axis[2] = { dx, dy };
+	int i;
+
+	if ( !step->active || (unsigned)cls.framecount - step->frame != 1 || elapsed > 100 ) {
+		// First motion, missed input or a stall: just one normal step.
+		step->remainder[0] = step->remainder[1] = 0;
+	} else {
+		for ( i = 0; i < 2; i++ ) {
+			int delta = *axis[i] * 60 * (int)elapsed;
+			int carry = step->remainder[i];
+
+			if ( ( *axis[i] > 0 && carry > 0 ) || ( *axis[i] < 0 && carry < 0 ) ) {
+				delta += carry;
+			}
+			*axis[i] = delta / 1000;
+			step->remainder[i] = delta % 1000;
+		}
+	}
+	step->active = *dx || *dy || step->remainder[0] || step->remainder[1];
+	step->time = now;
+	step->frame = cls.framecount;
+}
+
 void CL_Cursor_Stick( int player, int dx, int dy ) {
+	CL_Cursor_ScaleStick( &cursors[player].stick, &dx, &dy );
+	if ( !dx && !dy ) {
+		return;
+	}
 	CL_Cursor_Show( player, qtrue );
 	CL_Cursor_Move( player, dx, dy );
 }

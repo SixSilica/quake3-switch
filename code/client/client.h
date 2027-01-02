@@ -512,10 +512,29 @@ qboolean CL_CheckPaused(void);
 
 // cl_nxsplit.c
 #ifdef __SWITCH__	// split screen
+// Player numbers 1..4 are stable. Pads are zero based (-1 = keyboard).
+typedef struct {
+	int pad;
+	qboolean connected, editing, automatic, joined, ready;
+	char profile[MAX_QPATH];
+	unsigned departures;
+} clLobbySeat_t;
+
+qboolean	CL_Lobby_Seat( int player, clLobbySeat_t *out );
+qboolean	CL_Lobby_Open( void );
+qboolean	CL_Lobby_Key( int key, qboolean down );
+qboolean	CL_Lobby_KeyboardHost( void );
+qboolean	CL_Lobby_Allows( int player );
+void		CL_Lobby_Departed( int player );
+qboolean	CL_Local_PadUsable( int pad );
+qboolean	CL_Local_ViewRect( int player, float rect[4] );
+
 void		CL_Split_Init( void );
 void		CL_Split_Frame( void );
 qboolean	CL_ControllerOnly( void );
 void		CL_SetControllerOnly( qboolean enabled );
+void		CL_BlockedKeyboard( void );
+qboolean	CL_ShowKeyboardNotice( void );
 void		CL_Split_End( void );
 void		CL_Split_Draw( void );
 int			CL_Split_Pad( void );
@@ -530,6 +549,13 @@ qboolean	IN_MouseInUse( void );			// sdl_input_nx.c
 //
 // cl_nxcursor.c
 //
+typedef struct {
+	unsigned time, frame;
+	int remainder[2];	// thousandths of a menu unit
+	qboolean active;
+} cursorStep_t;
+
+void		CL_Cursor_ScaleStick( cursorStep_t *step, int *dx, int *dy );
 void		CL_Cursor_Frame( void );
 void		CL_Cursor_Draw( void );
 void		CL_Cursor_Reset( void );
@@ -681,8 +707,10 @@ qboolean	IN_BindAxis( const char *bind, int *axis, int *sign );
 void		CL_NxMenu_InitUI( void );
 void		CL_NxMenu_Font( const fontInfo_t *font );
 void		CL_NxMenu_BeginFrame( void );
+void		CL_NxMenu_Color( const float *color );
 void		CL_NxMenu_Quad( float x, float y, float w, float h, float s, float t, qhandle_t shader );
 void		CL_NxMenu_Bound( void );
+void		CL_NxMenu_FinishBinds( void );
 qboolean	CL_NxMenu_KeyEvent( int *key, qboolean down );
 qboolean	CL_NxMenu_MouseEvent( int dx, int dy );
 void		CL_NxMenu_Draw( void );
@@ -735,6 +763,9 @@ void		CL_InitServerInfo( serverInfo_t *server, netadr_t *address );
 // cl_nxq3menu.c
 //
 void		CL_Q3Menu_Init( void );
+const char	*CL_Q3Menu_BindAction( const char **label );
+qboolean	CL_NxMenu_BindOptionsAvailable( void );
+qboolean	CL_NxMenu_SyncingBinds( void );
 qboolean	CL_Q3Menu_Cursor( float *x, float *y );
 qboolean	CL_Q3Menu_SetCursor( float x, float y );
 void		CL_Q3Menu_Moved( void );
@@ -881,7 +912,15 @@ void NX_Capture( int samples, byte *data );
 void NX_StopCapture( void );
 const nxCaptureInfo_t *NX_CaptureInfo( void );
 
+const char *NX_CheckHeadset( void );	// NULL when ready, otherwise the reason
+void NX_UnwatchHeadset( void );
+
 // cl_nxvoip.c
+void CL_Voip_Reset( void );
+void CL_Voip_Mute( qboolean held );
+void CL_Voip_Talk( qboolean held );
+qboolean CL_Voip_Ready( void );
+qboolean CL_Voip_Capture( qboolean *initialFrame );
 void CL_Voip_Init( void );
 void CL_Voip_Shutdown( void );
 void CL_Voip_Frame( void );
